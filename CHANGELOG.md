@@ -1,3 +1,9 @@
+## v7.21.0 (2026-11-29)
+
+### Feat
+
+- **rt-index**: key trip updates by trip descriptor
+
 ## v7.20.1 (2026-11-29)
 
 ### Fix
