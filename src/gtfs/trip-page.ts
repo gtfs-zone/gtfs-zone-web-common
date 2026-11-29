@@ -9,6 +9,7 @@
 
 import type { FeedSession } from './feed-session';
 import type { Prediction, RtIndex } from './rt-index';
+import { updateMatches } from './rt-index';
 import type { TripUpdate, VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import type { GTFSScheduled, Route, Trip } from './scheduled';
@@ -47,16 +48,6 @@ import { t } from '../i18n/messages';
 
 type Ctx = RenderContext<TreeLocation>;
 
-/** The first trip update in the last poll that names the trip. */
-function tripUpdateFor(
-  session: FeedSession,
-  loc: TripLocation
-): TripUpdate | undefined {
-  return session.tripUpdates.find((u) =>
-    tripMatches(loc, descriptorFields(u.trip))
-  );
-}
-
 /** The vehicles in the last poll running the trip. */
 function tripVehicles<V extends VehiclePosition>(
   session: FeedSession<V>,
@@ -71,7 +62,7 @@ export function tripInRealtime(
   loc: TripLocation
 ): boolean {
   return (
-    tripUpdateFor(session, loc) !== undefined ||
+    session.tripUpdates.some((r) => updateMatches(loc, r)) ||
     [...session.vehicles.values()].some((v) => tripMatches(loc, v))
   );
 }
@@ -239,8 +230,11 @@ export function tripPage<
   const feed = session.scheduledFeed;
   const tripId = loc.trip_id;
   const trip = tripId ? feed?.findTrip(tripId, loc.route_id) : undefined;
-  const update = tripUpdateFor(session, loc);
-  const vehicles = tripVehicles(session, loc);
+  const entry = rt.entryFor(loc);
+  const update = entry?.update;
+  const vehicles = entry
+    ? (rt.vehiclesByKey.get(entry.key) ?? [])
+    : tripVehicles(session, loc);
   const eyebrow = t('crumb.trip');
   const label =
     tripId ?? [loc.route_id, loc.start_time].filter(Boolean).join(' ');
@@ -289,11 +283,7 @@ export function tripPage<
     presentNumber(update?.trip, 'scheduleRelationship') ??
     vehicles[0]?.scheduleRelationship;
 
-  // Predictions of this update only: the index keys them by trip_id, which a
-  // second service day of the same trip shares.
-  const predictions = (
-    tripId ? (rt.predictionsByTrip.get(tripId) ?? []) : []
-  ).filter((p) => p.update === update);
+  const predictions = entry?.predictions ?? [];
   const first = vehicles[0];
   const currentSequence = first
     ? rt.stopSequenceFor(first)?.sequence

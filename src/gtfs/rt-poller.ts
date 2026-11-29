@@ -4,7 +4,7 @@ import type {
   AlertRecord,
   FeedEntity,
   FeedHeader,
-  TripUpdate,
+  TripUpdateRecord,
   VehiclePosition,
   VehiclePositionMessage,
 } from './rt-types';
@@ -328,10 +328,10 @@ export class GTFSRealtime extends EventTarget {
       );
     } else if (name === 'tripUpdates') {
       const updates = feed.entity.flatMap((e) =>
-        e.tripUpdate ? [e.tripUpdate] : []
+        e.tripUpdate ? [{ entityId: e.id, update: e.tripUpdate }] : []
       );
       this.dispatchEvent(
-        new CustomEvent<TripUpdate[]>('tripUpdates', { detail: updates })
+        new CustomEvent<TripUpdateRecord[]>('tripUpdates', { detail: updates })
       );
     } else {
       const alerts = feed.entity.flatMap((e) =>

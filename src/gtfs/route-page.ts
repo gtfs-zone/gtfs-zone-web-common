@@ -11,14 +11,19 @@
  * as ellipses under that scale, which is why the dots are HTML spans.
  */
 
-import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
+import type { AlertRecord, VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import type { GTFSScheduled, Route, Trip } from './scheduled';
 import { alertsForRoute, alertsForRouteStop, feedWideAlerts } from './alerts';
 import { renderTriangleIcon, renderWarningIcon } from '../ui/modal-utils';
 import { GTFSScheduledRouteSource } from './scheduled-route-source';
 import { routeGraph } from './route-graph';
-import type { Prediction, RtIndex, VehicleStopSequence } from './rt-index';
+import type {
+  Prediction,
+  RtIndex,
+  TripEntry,
+  VehicleStopSequence,
+} from './rt-index';
 import type { DirectionInfo, RouteSequence, StopStats } from './route-sequence';
 import { directionsForRoute, routeSequence } from './route-sequence';
 import {
@@ -65,7 +70,6 @@ import { feedServiceDate, formatServiceDate } from './feed-time';
 import {
   descriptorFields,
   tripLocationFor,
-  updateTripLocation,
   type TripLocation,
 } from './tree-location';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
@@ -478,40 +482,23 @@ function renderUnplaced<S extends PageRef, V extends VehiclePosition>(
 
 /** One row of a direction's Trips list. */
 interface TripRow {
+  /** `''` for an update that names no trip_id. */
   tripId: string;
   trip?: Trip;
-  /** First departure, `HH:MM:SS`; empty for a trip outside the schedule. */
+  /** First departure, `HH:MM:SS`; the start time for a trip outside the schedule. */
   departure: string;
-  update?: TripUpdate;
+  entry?: TripEntry;
   loc?: TripLocation;
 }
 
-/** The update for a trip on `date`: an undated update counts for any day. */
-function updateOn(
-  rt: RtIndex,
-  tripId: string,
-  date: string
-): TripUpdate | undefined {
-  const update = rt.updateByTrip.get(tripId);
-  const startDate = update?.trip?.startDate;
-  return update && (!startDate || startDate === date) ? update : undefined;
-}
-
 /** The trip-level delay, else the delay at the trip's next predicted stop. */
-function tripDelay(
-  rt: RtIndex,
-  tripId: string,
-  update: TripUpdate
-): number | undefined {
-  const delay = presentNumber(update, 'delay');
+function tripDelay(entry: TripEntry): number | undefined {
+  const delay = presentNumber(entry.update, 'delay');
   if (delay !== undefined) {
     return delay;
   }
   const now = Date.now() / 1000;
-  for (const p of rt.predictionsByTrip.get(tripId) ?? []) {
-    if (p.update !== update) {
-      continue;
-    }
+  for (const p of entry.predictions) {
     const ev = primaryEvent(p);
     if (ev.delay !== undefined && (ev.time === undefined || ev.time >= now)) {
       return ev.delay;
@@ -521,15 +508,15 @@ function tripDelay(
 }
 
 /** Canceled, added and the like, then the delay. */
-function realtimeMark(rt: RtIndex, row: TripRow): string {
-  if (!row.update) {
+function realtimeMark(row: TripRow): string {
+  if (!row.entry) {
     return '';
   }
-  const relationship = presentNumber(row.update.trip, 'scheduleRelationship');
-  const delay =
-    relationship === CANCELED
-      ? undefined
-      : tripDelay(rt, row.tripId, row.update);
+  const relationship = presentNumber(
+    row.entry.update.trip,
+    'scheduleRelationship'
+  );
+  const delay = relationship === CANCELED ? undefined : tripDelay(row.entry);
   return `<span class="flex items-center gap-1 text-xs whitespace-nowrap">${tripRelationshipMark(
     relationship
   )}${formatDelay(delay)}</span>`;
@@ -540,7 +527,8 @@ const CANCELED = 3;
 
 /**
  * The route's trips on the service day, per direction, plus the trip updates
- * on the route whose trip the schedule does not have (added trips).
+ * on the route for that day whose trip the schedule does not have (added
+ * trips, and updates that name no trip_id).
  */
 function tripRows(
   feed: GTFSScheduled,
@@ -566,20 +554,25 @@ function tripRows(
   };
   for (const { trip_id, departure } of day) {
     const trip = feed.findTrip(trip_id, route.id);
+    const entry = rt.updateOn(trip_id, date, departure);
     push(trip?.direction_id ?? '', {
       tripId: trip_id,
       trip,
       departure,
-      update: updateOn(rt, trip_id, date),
-      loc: tripLocationFor({ tripId: trip_id, startDate: date }, route.id),
+      entry,
+      loc:
+        entry?.loc ??
+        tripLocationFor({ tripId: trip_id, startDate: date }, route.id),
     });
   }
-  for (const update of rt.updateByTrip.values()) {
-    const desc = descriptorFields(update.trip);
+  for (const entry of rt.entries) {
+    const loc = entry.loc;
+    const desc = descriptorFields(entry.update.trip);
     if (
+      !loc ||
       desc.routeId !== route.id ||
-      !desc.tripId ||
-      feed.findTrip(desc.tripId, route.id)
+      (loc.start_date && loc.start_date !== date) ||
+      (loc.trip_id && feed.findTrip(loc.trip_id, route.id))
     ) {
       continue;
     }
@@ -588,10 +581,10 @@ function tripRows(
         ? fallback
         : String(desc.directionId),
       {
-        tripId: desc.tripId,
-        departure: '',
-        update,
-        loc: updateTripLocation(feed, update),
+        tripId: loc.trip_id ?? '',
+        departure: desc.startTime ?? '',
+        entry,
+        loc,
       }
     );
   }
@@ -606,7 +599,7 @@ function loadingLine(text: string): string {
 }
 
 function tripListSection<S extends PageRef, V extends VehiclePosition>(
-  { ctx, rt, hooks }: Page<S, V>,
+  { ctx, hooks }: Page<S, V>,
   title: string,
   key: string,
   rows: TripRow[] | null
@@ -625,10 +618,13 @@ function tripListSection<S extends PageRef, V extends VehiclePosition>(
           leadHtml: `<span class="text-xs tabular-nums opacity-70 w-10 shrink-0">${escHtml(
             row.departure ? formatScheduledTime(row.departure, false) : ''
           )}</span>`,
-          label: row.trip?.headsign || row.tripId,
+          label: row.trip?.headsign || row.tripId || t('trip.unnamed'),
           sublabel: row.trip?.raw.trip_short_name?.trim() || undefined,
           badgeHtml:
-            [realtimeMark(rt, row), hooks.tripBadge?.(row.tripId)]
+            [
+              realtimeMark(row),
+              row.tripId ? hooks.tripBadge?.(row.tripId) : undefined,
+            ]
               .filter(Boolean)
               .join(' ') || undefined,
         }),

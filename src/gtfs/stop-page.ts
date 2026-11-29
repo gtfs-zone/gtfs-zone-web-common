@@ -38,7 +38,6 @@ import {
 import { entityRow } from './entity-row';
 import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
-import { updateTripLocation } from './tree-location';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
@@ -167,13 +166,13 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
       )}</span>
       <span class="${derivedClass(ev.delayFrom).trim()}">${formatDelay(ev.delay)}</span>`;
 
-  const loc = updateTripLocation(feed, p.update);
+  const loc = p.entry.loc;
   return entityRow(ctx, {
     state: loc ? hooks.tripLink?.(loc) : undefined,
     leadHtml: route
       ? routeBadge(ctx, route)
       : `<span class="badge badge-ghost badge-sm">${escHtml(p.update.trip?.routeId ?? '?')}</span>`,
-    label: trip?.headsign || p.trip_id,
+    label: trip?.headsign || p.trip_id || t('trip.unnamed'),
     sublabel: detail.join(' - '),
     badgeHtml: `<span class="text-xs flex items-center gap-2 whitespace-nowrap ${TOOLTIP_TRIGGER_CLASS}" tabindex="0" ${tooltipContentAttr(
       predictionTooltip(p)
