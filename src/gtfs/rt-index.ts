@@ -158,10 +158,11 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     for (const stu of update.stopTimeUpdate ?? []) {
       // Producers may give `stop_id`, `stop_sequence`, or both. When only the
       // sequence is given the stop has to come from the scheduled trip, which is
-      // also the only way to place the prediction on the strip.
+      // also the only way to place the prediction on the strip. An absent
+      // `stop_id` decodes as the prototype's '', so `||`, not `??`.
       const sequence = presentNumber(stu, 'stopSequence');
       const stopId =
-        stu.stopId ??
+        stu.stopId ||
         (sequence !== undefined
           ? times?.find((t) => t.stop_sequence === sequence)?.stop_id
           : undefined);
