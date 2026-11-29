@@ -116,7 +116,8 @@ describe('GTFSRealtime decode', () => {
     });
 
     assert.equal(tripUpdates.length, 1);
-    assert.equal(tripUpdates[0].trip?.tripId, trips.east0530);
+    assert.equal(tripUpdates[0].entityId, 'tu1');
+    assert.equal(tripUpdates[0].update.trip?.tripId, trips.east0530);
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0].id, 'al1');
     assert.equal(alerts[0].alert.headerText?.translation?.[0].text, 'Detour');

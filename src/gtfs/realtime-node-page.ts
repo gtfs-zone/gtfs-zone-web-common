@@ -6,7 +6,12 @@
  */
 
 import type { EndpointStatus } from './rt-poller';
-import type { FeedGaps, RtIndex, ScheduleRelationshipCounts } from './rt-index';
+import type {
+  FeedGaps,
+  RtIndex,
+  ScheduleRelationshipCounts,
+  TripCollision,
+} from './rt-index';
 import type { VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import type { LinkContext, PageRef, RenderContext } from './entity-render';
@@ -30,7 +35,7 @@ import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { treeNodeCrumb } from './breadcrumbs';
-import { updateTripLocation, type TripLocation } from './tree-location';
+import type { TripLocation } from './tree-location';
 import { t } from '../i18n/messages';
 
 /** An endpoint's status and how to show its URL. */
@@ -208,6 +213,44 @@ function relationshipsSection(
   };
 }
 
+/** A trip location as one line: the trip_id, else route and start, then the day. */
+function tripLabel(loc: TripLocation): string {
+  return [
+    loc.trip_id ?? [loc.route_id, loc.start_time].filter(Boolean).join(' '),
+    loc.trip_id ? loc.start_time : undefined,
+    loc.start_date,
+  ]
+    .filter(Boolean)
+    .join(' - ');
+}
+
+/**
+ * Trip updates that share a whole trip descriptor, with the entity ids that
+ * tell them apart. Null when there are none.
+ */
+function collisionsSection(collisions: TripCollision[]): TreeSection | null {
+  if (collisions.length === 0) {
+    return null;
+  }
+  const rows = collisions.map(
+    (c) => `
+    <div class="flex justify-between gap-2 text-xs">
+      <span class="font-mono">${escHtml(tripLabel(c.loc))}</span>
+      <span class="font-mono text-right">${c.entityIds.map(escHtml).join(', ')}</span>
+    </div>`
+  );
+  return {
+    title: t('node.collisionsTitle', { count: collisions.length }),
+    body: `
+      <div class="rounded-lg border border-warning/40 p-3 space-y-2">
+        ${rows.join('')}
+        <p class="text-xs opacity-50">${t('node.collisionsNote', {
+          field: '<span class="font-mono">FeedEntity.id</span>',
+        })}</p>
+      </div>`,
+  };
+}
+
 function present(sections: (TreeSection | null | undefined)[]): TreeSection[] {
   return sections.filter((s): s is TreeSection => !!s);
 }
@@ -289,8 +332,8 @@ export function tripUpdatesPage<S extends PageRef>(
   options: TripUpdatesOptions<S>
 ): TreePage {
   const feed = ctx.session.scheduledFeed;
-  const rows = ctx.session.tripUpdates.map((update, i) => {
-    const desc = update.trip;
+  const rows = index.entries.map((entry, i) => {
+    const desc = entry.update.trip;
     const tripId = desc?.tripId ?? '';
     const trip = tripId ? feed?.trips.get(tripId) : undefined;
     const routeId = desc?.routeId || trip?.route_id || '';
@@ -299,11 +342,19 @@ export function tripUpdatesPage<S extends PageRef>(
       ? route.short_name || route.long_name || route.id
       : routeId;
     const start = [desc?.startDate, desc?.startTime].filter(Boolean).join(' ');
+    const label =
+      trip?.headsign ||
+      entry.loc?.trip_id ||
+      (entry.loc ? t('trip.unnamed') : t('node.updateFallback', { n: i + 1 }));
     return {
-      update,
-      loc: updateTripLocation(feed, update),
-      label: trip?.headsign || tripId || t('node.updateFallback', { n: i + 1 }),
-      sublabel: [routeName, tripId && trip?.headsign ? tripId : '', start]
+      loc: entry.loc,
+      label,
+      sublabel: [
+        routeName,
+        entry.loc?.trip_id && trip?.headsign ? entry.loc.trip_id : '',
+        start,
+        entry.loc?.entity_id ? entry.entityId : '',
+      ]
         .filter(Boolean)
         .join(' - '),
       color: route?.color,
@@ -317,6 +368,7 @@ export function tripUpdatesPage<S extends PageRef>(
     sections: present([
       endpointSection(options),
       relationshipsSection(index.relationships),
+      collisionsSection(index.collisions),
       ...(options.extraSections ?? []),
       listSection(t('node.updates'), {
         name: 'trip-updates',

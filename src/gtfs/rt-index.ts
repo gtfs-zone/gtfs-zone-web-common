@@ -1,6 +1,6 @@
 /**
- * Lookups over the last realtime poll: predictions by trip and by stop,
- * vehicles by trip, route and stop.
+ * Lookups over the last realtime poll: trip updates by trip key, predictions
+ * by trip and by stop, vehicles by trip, route and stop.
  *
  * Rebuilt whenever any payload array is replaced rather than on a timer, so a
  * page rendered twice between polls does the work once. Every page needs a
@@ -8,18 +8,102 @@
  * stop row would be quadratic on the route strip.
  */
 
-import type { StopTimeUpdate, TripUpdate, VehiclePosition } from './rt-types';
+import type {
+  StopTimeUpdate,
+  TripUpdate,
+  TripUpdateRecord,
+  VehiclePosition,
+} from './rt-types';
 import { presentNumber } from './rt-types';
 import type { GTFSScheduled } from './scheduled';
 import type { FeedSession } from './feed-session';
 import type { ResolvedEvent, ScheduleMatch } from './stop-time-event';
 import { matchStopTime, resolveStopTimeUpdate } from './stop-time-event';
+import { feedServiceDate } from './feed-time';
+import {
+  descriptorFields,
+  tripLocationFor,
+  tripLocationKey,
+  tripMatches,
+  vehicleTripLocation,
+  type TripFields,
+  type TripLocation,
+} from './tree-location';
+
+/** TripDescriptor.ScheduleRelationship DUPLICATED. */
+const DUPLICATED = 6;
+
+/**
+ * How much of the descriptor a trip key needs within one poll: the trip and
+ * its service day, plus the start time, plus the entity id.
+ */
+type TripKeyLevel = 'date' | 'time' | 'entity';
+
+/**
+ * The trip location a trip update is keyed by, in D1's order: the trip_id
+ * (for DUPLICATED, `trip_properties.trip_id`) and start_date; else the route,
+ * direction, start_date and start_time. `level` adds the start time and then
+ * the entity id, for updates that would otherwise share a key. A DUPLICATED
+ * update without `trip_properties.trip_id` always carries its start time,
+ * since that is what tells it from the original. Undefined when the
+ * descriptor names no trip.
+ */
+export function tripKeyLocation(
+  update: TripUpdate,
+  options: { level?: TripKeyLevel; entityId?: string; routeHint?: string } = {}
+): TripLocation | undefined {
+  const desc = descriptorFields(update.trip);
+  let fields: TripFields = desc;
+  let alwaysTime = false;
+  if (presentNumber(update.trip, 'scheduleRelationship') === DUPLICATED) {
+    const props = update.tripProperties;
+    fields = {
+      ...desc,
+      tripId: props?.tripId || desc.tripId,
+      startDate: props?.startDate || desc.startDate,
+      startTime: props?.startTime || desc.startTime,
+    };
+    alwaysTime = !props?.tripId;
+  }
+  const loc = tripLocationFor(fields, options.routeHint);
+  if (!loc) {
+    return undefined;
+  }
+  const level = options.level ?? 'date';
+  if (loc.trip_id && fields.startTime && (alwaysTime || level !== 'date')) {
+    loc.start_time = fields.startTime;
+  }
+  if (level === 'entity' && options.entityId) {
+    loc.entity_id = options.entityId;
+  }
+  return loc;
+}
+
+/** One trip update of the poll, with its key and its predictions. */
+export interface TripEntry {
+  /** `tripLocationKey(loc)`, or the entity id when the descriptor names no trip. */
+  key: string;
+  /** The trip page this update is shown on; undefined when it names no trip. */
+  loc?: TripLocation;
+  entityId: string;
+  update: TripUpdate;
+  predictions: Prediction[];
+}
+
+/** Trip updates in one poll that share a whole trip descriptor. */
+export interface TripCollision {
+  loc: TripLocation;
+  entityIds: string[];
+}
 
 /** One prediction, with the trip it came from and its resolved stop. */
 export interface Prediction {
   update: TripUpdate;
+  /** The keyed trip update this prediction belongs to. */
+  entry: TripEntry;
   /** The StopTimeUpdate this prediction was read from, verbatim. */
   stu: StopTimeUpdate;
+  /** The descriptor's trip_id, `''` when it names none. */
   trip_id: string;
   stop_id: string;
   stop_sequence: number | undefined;
@@ -98,10 +182,18 @@ export interface ScheduleRelationshipCounts {
 const PAST_PREDICTION_GRACE = 60;
 
 export class RtIndex<V extends VehiclePosition = VehiclePosition> {
-  readonly predictionsByTrip = new Map<string, Prediction[]>();
+  /** Every trip update of the poll, in feed order. */
+  readonly entries: TripEntry[] = [];
+  readonly entryByKey = new Map<string, TripEntry>();
+  /**
+   * Entries by the trip_id of their key: the schedule side's lookup, where a
+   * trip_id may have an update on more than one service day.
+   */
+  readonly updatesByTripId = new Map<string, TripEntry[]>();
+  readonly collisions: TripCollision[] = [];
   readonly predictionsByStop = new Map<string, Prediction[]>();
-  readonly updateByTrip = new Map<string, TripUpdate>();
-  readonly vehiclesByTrip = new Map<string, V[]>();
+  /** Vehicles by the key of the trip update they run, else of their own trip. */
+  readonly vehiclesByKey = new Map<string, V[]>();
   readonly vehiclesByRoute = new Map<string, V[]>();
   /** Only vehicles reporting `STOPPED_AT` with a resolvable stop. */
   readonly vehiclesAtStop = new Map<string, V[]>();
@@ -118,8 +210,9 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     stopTimes: new Map(),
   };
 
-  /** Derivation is per-trip, and several vehicles can share a trip. */
-  private readonly derivedByTrip = new Map<string, number | undefined>();
+  /** Derivation is per trip update, and several vehicles can share one. */
+  private readonly derivedByKey = new Map<string, number | undefined>();
+  private readonly entryByVehicle = new Map<string, TripEntry>();
   private readonly feed: GTFSScheduled | null;
   private readonly nowSeconds: number;
 
@@ -128,8 +221,9 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     this.feed = feed;
     this.nowSeconds = nowSeconds;
 
-    for (const update of session.tripUpdates) {
-      this.ingestUpdate(update, feed);
+    this.keyUpdates(session.tripUpdates, feed);
+    for (const entry of this.entries) {
+      this.ingestUpdate(entry, feed);
     }
     for (const vehicle of session.vehicles.values()) {
       this.ingestVehicle(vehicle, feed);
@@ -140,15 +234,73 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     }
   }
 
-  private ingestUpdate(update: TripUpdate, feed: GTFSScheduled | null): void {
-    const tripId = update.trip?.tripId;
-    if (!tripId) {
-      return;
-    }
-    this.updateByTrip.set(tripId, update);
+  /**
+   * Give each update the shortest key that is unique in the poll: trip and
+   * day, then with the start time (frequency trips), then with the entity id
+   * (a descriptor collision, reported in `collisions`).
+   */
+  private keyUpdates(
+    records: readonly TripUpdateRecord[],
+    feed: GTFSScheduled | null
+  ): void {
+    const levels = records.map((): TripKeyLevel => 'date');
+    const locate = (i: number): TripLocation | undefined => {
+      const { update, entityId } = records[i];
+      const tripId = update.trip?.tripId;
+      return tripKeyLocation(update, {
+        level: levels[i],
+        entityId,
+        routeHint: tripId ? feed?.trips.get(tripId)?.route_id : undefined,
+      });
+    };
+    const shared = (): number[][] => {
+      const groups = new Map<string, number[]>();
+      records.forEach((_, i) => {
+        const loc = locate(i);
+        if (loc) {
+          push(groups, tripLocationKey(loc), i);
+        }
+      });
+      return [...groups.values()].filter((g) => g.length > 1);
+    };
 
-    const times = feed?.stopTimesByTrip.get(tripId);
-    const predictions: Prediction[] = [];
+    for (const group of shared()) {
+      for (const i of group) {
+        levels[i] = 'time';
+      }
+    }
+    for (const group of shared()) {
+      this.collisions.push({
+        loc: locate(group[0])!,
+        entityIds: group.map((i) => records[i].entityId),
+      });
+      for (const i of group) {
+        levels[i] = 'entity';
+      }
+    }
+
+    records.forEach(({ update, entityId }, i) => {
+      const loc = locate(i);
+      const entry: TripEntry = {
+        key: loc ? tripLocationKey(loc) : JSON.stringify(['entity', entityId]),
+        loc,
+        entityId,
+        update,
+        predictions: [],
+      };
+      this.entries.push(entry);
+      this.entryByKey.set(entry.key, entry);
+      if (loc?.trip_id) {
+        push(this.updatesByTripId, loc.trip_id, entry);
+      }
+    });
+  }
+
+  private ingestUpdate(entry: TripEntry, feed: GTFSScheduled | null): void {
+    const update = entry.update;
+    const tripId = update.trip?.tripId ?? '';
+    const times = tripId ? feed?.stopTimesByTrip.get(tripId) : undefined;
+    const predictions = entry.predictions;
     const tripRelationship = presentNumber(update.trip, 'scheduleRelationship');
     if (tripRelationship !== undefined) {
       this.relationships.reported++;
@@ -192,6 +344,7 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
 
       predictions.push({
         update,
+        entry,
         stu,
         trip_id: tripId,
         stop_id: stopId,
@@ -208,15 +361,20 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
       });
     }
 
-    this.predictionsByTrip.set(tripId, predictions);
     for (const p of predictions) {
       push(this.predictionsByStop, p.stop_id, p);
     }
   }
 
   private ingestVehicle(vehicle: V, feed: GTFSScheduled | null): void {
-    if (vehicle.tripId) {
-      push(this.vehiclesByTrip, vehicle.tripId, vehicle);
+    const entry = this.matchVehicle(vehicle);
+    if (entry) {
+      this.entryByVehicle.set(vehicle.key, entry);
+    }
+    const own = entry ? undefined : vehicleTripLocation(feed, vehicle);
+    const key = entry?.key ?? (own ? tripLocationKey(own) : undefined);
+    if (key) {
+      push(this.vehiclesByKey, key, vehicle);
     }
 
     const routeId =
@@ -284,11 +442,17 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
       return fromStopId;
     }
 
-    const tripId = vehicle.tripId;
-    if (!this.derivedByTrip.has(tripId)) {
-      this.derivedByTrip.set(tripId, this.deriveStopSequence(tripId));
+    const entry = this.entryByVehicle.get(vehicle.key);
+    if (!entry) {
+      return undefined;
     }
-    const sequence = this.derivedByTrip.get(tripId);
+    if (!this.derivedByKey.has(entry.key)) {
+      this.derivedByKey.set(
+        entry.key,
+        this.deriveStopSequence(vehicle.tripId, entry)
+      );
+    }
+    const sequence = this.derivedByKey.get(entry.key);
     return sequence === undefined
       ? undefined
       : { sequence, source: 'derived', ambiguous: false };
@@ -324,19 +488,22 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
   }
 
   /**
-   * The `stop_sequence` of the trip's soonest prediction that is not already in
-   * the past.
+   * The `stop_sequence` of the trip update's soonest prediction that is not
+   * already in the past.
    *
    * A prediction that carries only `stop_id` has to be looked up in the schedule
    * trip. On a trip that visits a stop twice that lookup takes the first visit —
    * a known approximation, reachable only when the producer gave no sequence.
    */
-  private deriveStopSequence(tripId: string): number | undefined {
+  private deriveStopSequence(
+    tripId: string,
+    entry: TripEntry
+  ): number | undefined {
     const times = this.feed?.stopTimesByTrip.get(tripId);
     const floor = this.nowSeconds - PAST_PREDICTION_GRACE;
 
     let best: { sequence: number; time: number } | undefined;
-    for (const p of this.predictionsByTrip.get(tripId) ?? []) {
+    for (const p of entry.predictions) {
       // An untimed prediction cannot be ordered against the others, so it says
       // nothing about which stop comes next.
       if (p.time === undefined || p.time < floor) {
@@ -369,6 +536,83 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     return feed?.stopTimesByTrip
       .get(vehicle.tripId)
       ?.find((t) => t.stop_sequence === current.sequence)?.stop_id;
+  }
+
+  /**
+   * The trip update a vehicle runs: one whose key names the vehicle's trip,
+   * on its day where both give one.
+   */
+  private matchVehicle(vehicle: VehiclePosition): TripEntry | undefined {
+    const candidates = vehicle.tripId
+      ? this.updatesByTripId.get(vehicle.tripId)
+      : this.entries.filter((e) => e.loc && !e.loc.trip_id);
+    return candidates?.find((e) => e.loc && tripMatches(e.loc, vehicle));
+  }
+
+  /** The trip update a vehicle runs, if the poll has one. */
+  entryForVehicle(vehicle: VehiclePosition): TripEntry | undefined {
+    return this.entryByVehicle.get(vehicle.key);
+  }
+
+  /**
+   * The trip page a vehicle links to: its trip update's, which carries the
+   * start time or entity id when the poll needs them, else its own trip's.
+   */
+  vehicleLocation(vehicle: VehiclePosition): TripLocation | undefined {
+    return (
+      this.entryByVehicle.get(vehicle.key)?.loc ??
+      vehicleTripLocation(this.feed, vehicle)
+    );
+  }
+
+  /**
+   * The trip update a trip page shows. An exact key first; else the updates
+   * the location matches, a field it leaves out matching anything. Among
+   * those, an undated location prefers the current service day.
+   */
+  entryFor(loc: TripLocation): TripEntry | undefined {
+    const exact = this.entryByKey.get(tripLocationKey(loc));
+    if (exact) {
+      return exact;
+    }
+    const candidates = (
+      loc.trip_id
+        ? (this.updatesByTripId.get(loc.trip_id) ?? [])
+        : this.entries.filter((e) => e.loc && !e.loc.trip_id)
+    ).filter((e) => keyedMatches(loc, e.loc, e.entityId));
+    if (loc.start_date || candidates.length < 2) {
+      return candidates[0];
+    }
+    const today = feedServiceDate(this.nowSeconds * 1000);
+    return (
+      candidates.find((e) => e.loc?.start_date === today) ??
+      candidates.find((e) => !e.loc?.start_date) ??
+      candidates[0]
+    );
+  }
+
+  /**
+   * The update for a scheduled trip on `date`. A dated update wins over an
+   * undated one, which counts for any day; with several on the day (a
+   * frequency trip), the one starting at `startTime`.
+   */
+  updateOn(
+    tripId: string,
+    date: string,
+    startTime?: string
+  ): TripEntry | undefined {
+    const list = this.updatesByTripId.get(tripId) ?? [];
+    const onDay = list.filter((e) => e.loc?.start_date === date);
+    const pool = onDay.length ? onDay : list.filter((e) => !e.loc?.start_date);
+    if (pool.length > 1 && startTime) {
+      const startAt = pool.find(
+        (e) => descriptorFields(e.update.trip).startTime === startTime
+      );
+      if (startAt) {
+        return startAt;
+      }
+    }
+    return pool[0];
   }
 
   /** The next few predictions at a stop, ignoring ones already in the past. */
@@ -442,7 +686,8 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
         // The schedule wins; the realtime field is a number, so both are stringified.
         // `''` from the schedule is a known direction (the column was absent for that
         // trip) and must still match the `''` tab — only null/undefined is unknown.
-        const dir = trip?.direction_id ?? p.update.trip?.directionId;
+        const dir =
+          trip?.direction_id ?? descriptorFields(p.update.trip).directionId;
         if (dir === undefined || dir === null || String(dir) !== directionId) {
           continue;
         }
@@ -455,6 +700,43 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     }
     return best;
   }
+}
+
+/**
+ * Whether a trip location names a keyed update, a field it leaves out
+ * matching anything.
+ */
+function keyedMatches(
+  loc: TripLocation,
+  keyed: TripLocation | undefined,
+  entityId: string
+): boolean {
+  return (
+    keyed !== undefined &&
+    tripMatches(loc, {
+      tripId: keyed.trip_id,
+      routeId: keyed.route_id,
+      directionId: keyed.direction_id,
+      startDate: keyed.start_date,
+      startTime: keyed.start_time,
+    }) &&
+    (!loc.entity_id || entityId === loc.entity_id)
+  );
+}
+
+/**
+ * Whether a trip location names a trip update of the poll, without building
+ * the index: the update's own trip key at its fullest.
+ */
+export function updateMatches(
+  loc: TripLocation,
+  record: TripUpdateRecord
+): boolean {
+  return keyedMatches(
+    loc,
+    tripKeyLocation(record.update, { level: 'time' }),
+    record.entityId
+  );
 }
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {

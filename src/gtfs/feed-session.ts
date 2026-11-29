@@ -19,7 +19,11 @@
  */
 
 import { GTFSScheduled, type ScheduledOptions } from './scheduled';
-import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
+import type {
+  AlertRecord,
+  TripUpdateRecord,
+  VehiclePosition,
+} from './rt-types';
 import { adoptFeedTimezone } from './feed-time';
 import {
   downloadPercent,
@@ -47,8 +51,8 @@ export interface FeedSession<V extends VehiclePosition = VehiclePosition> {
   vehicles: ReadonlyMap<string, V>;
   /** Live alerts by `AlertRecord.id`. */
   alerts: ReadonlyMap<string, AlertRecord>;
-  /** The latest trip updates, as the producer sent them. */
-  tripUpdates: readonly TripUpdate[];
+  /** The latest trip updates, as the producer sent them, in feed order. */
+  tripUpdates: readonly TripUpdateRecord[];
 }
 
 /**
@@ -95,7 +99,7 @@ export class FeedSessionBase<V extends VehiclePosition = VehiclePosition>
 
   vehicles = new Map<string, V>();
   alerts = new Map<string, AlertRecord>();
-  tripUpdates: TripUpdate[] = [];
+  tripUpdates: TripUpdateRecord[] = [];
 
   /** How schedules are loaded; an app that only sees small feeds mirrors `all`. */
   protected scheduleOptions: ScheduledOptions = {};

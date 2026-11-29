@@ -6,7 +6,7 @@
  */
 
 import type { PageSpecs } from '../ui/page-state-schema';
-import type { TripUpdate, VehiclePosition } from './rt-types';
+import type { VehiclePosition } from './rt-types';
 import type { GTFSScheduled } from './scheduled';
 
 /**
@@ -192,14 +192,4 @@ export function vehicleTripLocation(
     ? feed?.trips.get(vehicle.tripId)?.route_id
     : undefined;
   return tripLocationFor(vehicle, routeId);
-}
-
-/** The trip page a trip update links to, or undefined with no trip named. */
-export function updateTripLocation(
-  feed: GTFSScheduled | null,
-  update: TripUpdate
-): TripLocation | undefined {
-  const tripId = update.trip?.tripId;
-  const routeId = tripId ? feed?.trips.get(tripId)?.route_id : undefined;
-  return tripLocationFor(descriptorFields(update.trip), routeId);
 }

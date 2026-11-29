@@ -2,13 +2,15 @@
  * Holds: `RtIndex` resolves predictions against the schedule (stop from
  * stop_sequence, time or delay derived only where the schedule applies), sorts
  * them per stop, indexes vehicles by trip, route and stop, and tallies schedule
- * relationships and current-stop gaps. Keyed by bare trip_id until Phase 4.2.
+ * relationships and current-stop gaps. Each trip update gets the shortest
+ * trip key unique in its poll, and links resolve through it.
  */
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { transit_realtime } from 'gtfs-realtime-bindings';
 
-import { RtIndex } from '../src/gtfs/rt-index';
+import { RtIndex, type Prediction } from '../src/gtfs/rt-index';
+import { tripLocationKey } from '../src/gtfs/tree-location';
 import { adoptFeedTimezone } from '../src/gtfs/feed-time';
 import type { GTFSScheduled } from '../src/gtfs/scheduled';
 import {
@@ -64,6 +66,13 @@ async function indexOf(
   );
 }
 
+/** The predictions of the one update keyed for a trip_id. */
+function predictionsOf(rt: RtIndex, tripId: string): Prediction[] {
+  const list = rt.updatesByTripId.get(tripId) ?? [];
+  assert.equal(list.length, 1);
+  return list[0].predictions;
+}
+
 describe('RtIndex predictions', () => {
   it('resolves the stop from stop_sequence and derives the time from a delay', async () => {
     const rt = await indexOf({
@@ -74,7 +83,7 @@ describe('RtIndex predictions', () => {
         },
       ],
     });
-    const [p] = rt.predictionsByTrip.get(trips.east0530)!;
+    const [p] = predictionsOf(rt, trips.east0530);
     assert.equal(p.stop_id, stops.second);
     assert.equal(p.stop_sequence, 2);
     assert.equal(p.delay, 120);
@@ -102,7 +111,7 @@ describe('RtIndex predictions', () => {
         },
       ],
     });
-    const [p] = rt.predictionsByTrip.get(trips.east0530)!;
+    const [p] = predictionsOf(rt, trips.east0530);
     assert.equal(p.stop_sequence, undefined);
     assert.equal(p.schedule.stopTime?.stop_sequence, 3);
     assert.equal(p.schedule.serviceDateInferred, true);
@@ -157,13 +166,13 @@ describe('RtIndex predictions', () => {
         },
       ],
     });
-    const [scheduled, skipped] = rt.predictionsByTrip.get(trips.east0530)!;
+    const [scheduled, skipped] = predictionsOf(rt, trips.east0530);
     assert.equal(scheduled.arrivalEvent.timeFrom, 'derived');
     assert.equal(skipped.scheduleRelationship, StopRel.SKIPPED);
     assert.equal(skipped.arrivalEvent.time, undefined);
     assert.equal(skipped.arrivalEvent.scheduled, syntheticTime('05:33'));
 
-    const [canceled] = rt.predictionsByTrip.get(trips.east0540)!;
+    const [canceled] = predictionsOf(rt, trips.east0540);
     assert.equal(canceled.tripScheduleRelationship, TripRel.CANCELED);
     assert.equal(canceled.arrivalEvent.time, undefined);
 
@@ -185,7 +194,7 @@ describe('RtIndex predictions', () => {
         },
       ],
     });
-    const list = rt.predictionsByTrip.get(trips.east0530)!;
+    const list = predictionsOf(rt, trips.east0530);
     assert.deepEqual(
       list.map((p) => p.stop_id),
       [stops.second]
@@ -193,36 +202,194 @@ describe('RtIndex predictions', () => {
     assert.equal(list[0].arrivalEvent.scheduled, undefined);
     assert.equal(list[0].arrivalEvent.time, undefined);
   });
+});
 
-  // Today's trip_id keying, which Phase 4.2 replaces: the overwritten update's
-  // predictions stay in predictionsByStop.
-  it('skips an update with no trip_id and keeps the last one per trip_id', async () => {
+describe('RtIndex trip keys', () => {
+  const at = (trip: Record<string, unknown>, delay: number) => ({
+    trip,
+    stopTimeUpdate: [{ stopId: stops.first, arrival: { delay } }],
+  });
+
+  it('keeps two service days of one trip_id apart', async () => {
     const rt = await indexOf({
       updates: [
-        { trip: { routeId, directionId: 0, startTime: '05:30:00' } },
-        {
-          trip: { tripId: trips.east0530, startDate: serviceDate },
-          stopTimeUpdate: [{ stopId: stops.first, arrival: { delay: 1 } }],
-        },
-        {
-          trip: { tripId: trips.east0530, startDate: '20261008' },
-          stopTimeUpdate: [{ stopId: stops.first, arrival: { delay: 2 } }],
-        },
+        at({ tripId: trips.east0530, startDate: serviceDate }, 1),
+        at({ tripId: trips.east0530, startDate: '20261008' }, 2),
       ],
     });
-    assert.equal(rt.updateByTrip.size, 1);
+    const [today, tomorrow] = rt.updatesByTripId.get(trips.east0530)!;
+    assert.deepEqual(today.loc, {
+      type: 'trip',
+      trip_id: trips.east0530,
+      start_date: serviceDate,
+      route_id: routeId,
+    });
+    assert.equal(tomorrow.loc?.start_date, '20261008');
+    assert.equal(rt.updateOn(trips.east0530, serviceDate), today);
+    assert.equal(rt.updateOn(trips.east0530, '20261008'), tomorrow);
+    assert.equal(rt.updateOn(trips.east0530, '20261009'), undefined);
     assert.equal(
-      rt.updateByTrip.get(trips.east0530)?.trip?.startDate,
-      '20261008'
-    );
-    assert.deepEqual(
-      rt.predictionsByTrip.get(trips.east0530)!.map((p) => p.delay),
-      [2]
+      rt.entryFor({ type: 'trip', trip_id: trips.east0530 }),
+      today,
+      'an undated link takes the current service day'
     );
     assert.deepEqual(
       rt.predictionsByStop.get(stops.first)!.map((p) => p.delay),
       [1, 2]
     );
+    assert.deepEqual(rt.collisions, []);
+  });
+
+  it('adds the start time for a frequency trip run twice in a day', async () => {
+    const rt = await indexOf({
+      updates: [
+        at(
+          {
+            tripId: trips.east0530,
+            startDate: serviceDate,
+            startTime: '05:30:00',
+          },
+          1
+        ),
+        at(
+          {
+            tripId: trips.east0530,
+            startDate: serviceDate,
+            startTime: '06:30:00',
+          },
+          2
+        ),
+        at(
+          {
+            tripId: trips.east0540,
+            startDate: serviceDate,
+            startTime: '05:40:00',
+          },
+          3
+        ),
+      ],
+    });
+    const [first, second] = rt.updatesByTripId.get(trips.east0530)!;
+    assert.equal(first.loc?.start_time, '05:30:00');
+    assert.equal(second.loc?.start_time, '06:30:00');
+    assert.equal(
+      rt.updatesByTripId.get(trips.east0540)![0].loc?.start_time,
+      undefined,
+      'a trip run once that day needs no start time'
+    );
+    assert.equal(rt.updateOn(trips.east0530, serviceDate, '06:30:00'), second);
+    assert.equal(rt.entryFor(second.loc!), second);
+  });
+
+  it('keys an update with no trip_id by route, direction, day and start', async () => {
+    const rt = await indexOf({
+      updates: [
+        {
+          trip: {
+            routeId,
+            directionId: 0,
+            startDate: serviceDate,
+            startTime: '05:30:00',
+          },
+          stopTimeUpdate: [{ stopId: stops.second, arrival: { delay: 30 } }],
+        },
+        { trip: { routeId } },
+      ],
+    });
+    const [keyed, unnamed] = rt.entries;
+    assert.deepEqual(keyed.loc, {
+      type: 'trip',
+      route_id: routeId,
+      direction_id: '0',
+      start_date: serviceDate,
+      start_time: '05:30:00',
+    });
+    assert.equal(keyed.predictions[0].trip_id, '');
+    assert.deepEqual(rt.predictionsByStop.get(stops.second), [
+      keyed.predictions[0],
+    ]);
+    assert.equal(
+      rt.entryFor({
+        type: 'trip',
+        route_id: routeId,
+        start_time: '05:30:00',
+      }),
+      keyed
+    );
+    assert.equal(unnamed.loc, undefined, 'a descriptor naming no trip');
+    assert.equal(unnamed.key, JSON.stringify(['entity', 'tu1']));
+  });
+
+  it('reports two updates sharing a whole descriptor and keys them by entity', async () => {
+    const trip = { tripId: trips.east0530, startDate: serviceDate };
+    const rt = await indexOf({ updates: [at(trip, 1), at(trip, 2)] });
+    assert.deepEqual(rt.collisions, [
+      {
+        loc: {
+          type: 'trip',
+          trip_id: trips.east0530,
+          start_date: serviceDate,
+          route_id: routeId,
+        },
+        entityIds: ['tu0', 'tu1'],
+      },
+    ]);
+    const [a, b] = rt.entries;
+    assert.equal(a.loc?.entity_id, 'tu0');
+    assert.equal(b.loc?.entity_id, 'tu1');
+    assert.equal(rt.entryByKey.get(tripLocationKey(b.loc!)), b);
+    assert.equal(
+      rt.entryFor({ type: 'trip', trip_id: trips.east0530, entity_id: 'tu1' }),
+      b
+    );
+  });
+
+  it('keys a DUPLICATED update by the duplicate trip_id', async () => {
+    const rt = await indexOf({
+      updates: [
+        {
+          trip: {
+            tripId: trips.east0530,
+            startDate: serviceDate,
+            scheduleRelationship: 'DUPLICATED',
+          },
+          tripProperties: { tripId: 'dup-1', startTime: '07:30:00' },
+        },
+        {
+          trip: {
+            tripId: trips.east0530,
+            startDate: serviceDate,
+            scheduleRelationship: 'DUPLICATED',
+          },
+          tripProperties: { startTime: '08:30:00' },
+        },
+      ],
+    });
+    const [named, unnamed] = rt.entries;
+    assert.equal(named.loc?.trip_id, 'dup-1');
+    assert.equal(named.loc?.start_time, undefined);
+    assert.equal(unnamed.loc?.trip_id, trips.east0530);
+    assert.equal(unnamed.loc?.start_time, '08:30:00');
+  });
+
+  it('links a vehicle to the update of its day', async () => {
+    const rt = await indexOf({
+      updates: [
+        at({ tripId: trips.east0530, startDate: serviceDate }, 1),
+        at({ tripId: trips.east0530, startDate: '20261008' }, 2),
+      ],
+      vehicles: [
+        {
+          vehicle: { id: 'a' },
+          trip: { tripId: trips.east0530, startDate: '20261008' },
+          position: POSITION,
+        },
+      ],
+    });
+    const [, tomorrow] = rt.entries;
+    const [vehicle] = rt.vehiclesByKey.get(tomorrow.key)!;
+    assert.equal(rt.entryForVehicle(vehicle), tomorrow);
+    assert.deepEqual(rt.vehicleLocation(vehicle), tomorrow.loc);
   });
 });
 
@@ -245,7 +412,14 @@ describe('RtIndex vehicles', () => {
       ],
     });
     assert.deepEqual(
-      rt.vehiclesByTrip.get(trips.east0530)!.map((v) => v.key),
+      rt.vehiclesByKey
+        .get(
+          tripLocationKey({
+            type: 'trip',
+            trip_id: trips.east0530,
+          })
+        )!
+        .map((v) => v.key),
       ['a']
     );
     assert.deepEqual(
@@ -296,8 +470,10 @@ describe('RtIndex vehicles', () => {
         },
       ],
     });
-    const [byStop] = rt.vehiclesByTrip.get(trips.east0530)!;
-    const [derived] = rt.vehiclesByTrip.get(trips.east0540)!;
+    const byKey = (tripId: string) =>
+      rt.vehiclesByKey.get(tripLocationKey({ type: 'trip', trip_id: tripId }));
+    const [byStop] = byKey(trips.east0530)!;
+    const [derived] = rt.vehiclesByKey.get(rt.entries[0].key)!;
     assert.deepEqual(rt.stopSequenceFor(byStop), {
       sequence: 3,
       source: 'stop_id',

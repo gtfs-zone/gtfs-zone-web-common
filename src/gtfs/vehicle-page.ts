@@ -28,7 +28,7 @@ import { vehicleProps } from './vehicle-props';
 import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
-import { vehicleTripLocation, type TripLocation } from './tree-location';
+import type { TripLocation } from './tree-location';
 import { t } from '../i18n/messages';
 
 type Ctx = RenderContext<RtPageRef | TripLocation>;
@@ -108,9 +108,9 @@ function renderAddedTripRoute(
 }
 
 /** The trip_id, linked to its trip page. */
-function tripLink(ctx: Ctx, vehicle: VehiclePosition): string {
+function tripLink(ctx: Ctx, rt: RtIndex, vehicle: VehiclePosition): string {
   const id = vehicle.tripId ?? '';
-  const loc = vehicleTripLocation(ctx.session.scheduledFeed, vehicle);
+  const loc = rt.vehicleLocation(vehicle);
   return loc
     ? entityLink(ctx, loc, id, 'link link-hover font-mono')
     : `<span class="font-mono">${escHtml(id)}</span>`;
@@ -174,7 +174,7 @@ function tripSection(
   return {
     title: t('vehicle.trip'),
     body: propList([
-      prop('trip_id', tripLink(ctx, vehicle)),
+      prop('trip_id', tripLink(ctx, rt, vehicle)),
       routeProp,
       vehicle.scheduled
         ? ''
@@ -222,7 +222,7 @@ function predictionsSection(
   if (!vehicle.tripId || vehicle.scheduled) {
     return null;
   }
-  const predictions = rt.predictionsByTrip.get(vehicle.tripId);
+  const predictions = rt.entryForVehicle(vehicle)?.predictions;
   if (!predictions?.length) {
     return {
       title: t('vehicle.predictions'),

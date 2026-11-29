@@ -254,6 +254,10 @@ export const en = {
   'node.relUpdates_other': '{count} trip updates reporting trip {label}',
   'node.relStopTimes_one': '{count} stop time reporting {label}',
   'node.relStopTimes_other': '{count} stop times reporting {label}',
+  'node.collisionsTitle_one': '{count} trip shared by several trip updates',
+  'node.collisionsTitle_other': '{count} trips shared by several trip updates',
+  'node.collisionsNote':
+    'The specification allows one trip update per trip. These updates name the same trip, so their links are told apart by {field}.',
   'node.relTitle': 'Trips outside the schedule',
   'node.relNote':
     'These are statements the feed made about specific trips, not gaps in what it reported. CANCELED and SKIPPED mean the times shown are not times anyone can catch.',
@@ -372,6 +376,7 @@ export const en = {
   'trip.notInSchedule':
     'This trip is not in the loaded schedule; what follows comes from the realtime feed.',
   'trip.route': 'Route',
+  'trip.unnamed': 'Trip with no trip ID',
   'trip.noRoute': 'not reported',
   'trip.headsign': 'Headsign',
   'trip.shortName': 'Short name',

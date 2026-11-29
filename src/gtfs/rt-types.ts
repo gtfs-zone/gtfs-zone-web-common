@@ -52,6 +52,15 @@ export interface AlertRecord {
 }
 
 /**
+ * A trip update plus the `FeedEntity.id` it came in, the identity of last
+ * resort when two updates share a whole trip descriptor.
+ */
+export interface TripUpdateRecord {
+  entityId: string;
+  update: TripUpdate;
+}
+
+/**
  * One vehicle's reported position, normalized.
  *
  * Consumers extend this where they carry more: rt-manager's adds the tracker

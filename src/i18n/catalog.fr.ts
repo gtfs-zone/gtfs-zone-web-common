@@ -260,6 +260,12 @@ export const fr: Translation<typeof en> = {
     '{count} mises à jour de course indiquant la course {label}',
   'node.relStopTimes_one': '{count} horaire de passage indiquant {label}',
   'node.relStopTimes_other': '{count} horaires de passage indiquant {label}',
+  'node.collisionsTitle_one':
+    '{count} course partagée par plusieurs mises à jour',
+  'node.collisionsTitle_other':
+    '{count} courses partagées par plusieurs mises à jour',
+  'node.collisionsNote':
+    'La spécification autorise une mise à jour par course. Ces mises à jour désignent la même course, leurs liens sont donc distingués par {field}.',
   'node.relTitle': 'Courses hors horaires',
   'node.relNote':
     "Ce sont des déclarations du flux sur des courses précises, pas des lacunes dans ce qu'il a transmis. CANCELED et SKIPPED signifient que les horaires affichés ne peuvent être pris par personne.",
@@ -381,6 +387,7 @@ export const fr: Translation<typeof en> = {
   'trip.notInSchedule':
     "Cette course n'est pas dans l'horaire chargé ; ce qui suit vient du flux en temps réel.",
   'trip.route': 'Ligne',
+  'trip.unnamed': 'Course sans identifiant',
   'trip.noRoute': 'non indiquée',
   'trip.headsign': 'Destination',
   'trip.shortName': 'Nom court',

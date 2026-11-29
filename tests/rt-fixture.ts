@@ -21,7 +21,7 @@ import type {
   AlertRecord,
   FeedEntity,
   FeedHeader,
-  TripUpdate,
+  TripUpdateRecord,
   VehiclePosition,
   VehiclePositionMessage,
 } from '../src/gtfs/rt-types';
@@ -185,7 +185,7 @@ export function decodedVehicle(vehicle: Plain): VehiclePositionMessage {
 /** What one poll of the stubbed endpoints produced. */
 export interface PollResult {
   vehicles: VehiclePosition[];
-  tripUpdates: TripUpdate[];
+  tripUpdates: TripUpdateRecord[];
   alerts: AlertRecord[];
   status: FeedStatus;
 }
@@ -233,7 +233,7 @@ export async function pollOnce(
     result.vehicles = (e as CustomEvent<VehiclePosition[]>).detail;
   });
   poller.addEventListener('tripUpdates', (e) => {
-    result.tripUpdates = (e as CustomEvent<TripUpdate[]>).detail;
+    result.tripUpdates = (e as CustomEvent<TripUpdateRecord[]>).detail;
   });
   poller.addEventListener('alerts', (e) => {
     result.alerts = (e as CustomEvent<AlertRecord[]>).detail;

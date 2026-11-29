@@ -261,6 +261,12 @@ export const de: Translation<typeof en> = {
     '{count} Fahrtaktualisierungen melden die Fahrt als {label}',
   'node.relStopTimes_one': '{count} Haltezeit meldet {label}',
   'node.relStopTimes_other': '{count} Haltezeiten melden {label}',
+  'node.collisionsTitle_one':
+    '{count} Fahrt mit mehreren Fahrtaktualisierungen',
+  'node.collisionsTitle_other':
+    '{count} Fahrten mit mehreren Fahrtaktualisierungen',
+  'node.collisionsNote':
+    'Die Spezifikation erlaubt eine Fahrtaktualisierung pro Fahrt. Diese Aktualisierungen nennen dieselbe Fahrt, ihre Links werden daher über {field} unterschieden.',
   'node.relTitle': 'Fahrten außerhalb des Fahrplans',
   'node.relNote':
     'Dies sind Angaben des Feeds zu bestimmten Fahrten, keine Lücken in dem, was er übermittelt hat. CANCELED und SKIPPED bedeuten, dass die angezeigten Fahrplanzeiten von niemandem genutzt werden können.',
@@ -386,6 +392,7 @@ export const de: Translation<typeof en> = {
   'trip.notInSchedule':
     'Diese Fahrt ist nicht im geladenen Fahrplan; das Folgende stammt aus dem Echtzeit-Feed.',
   'trip.route': 'Linie',
+  'trip.unnamed': 'Fahrt ohne Kennung',
   'trip.noRoute': 'nicht gemeldet',
   'trip.headsign': 'Ziel',
   'trip.shortName': 'Kurzname',
