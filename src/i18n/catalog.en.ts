@@ -532,6 +532,24 @@ export const en = {
   'tripRelationship.duplicated': 'Duplicate',
   'tripRelationship.deleted': 'Deleted',
   'tripRelationship.new': 'New',
+  'stopRelationship.skipped': 'Skipped',
+  'stopRelationship.noData': 'No data',
+  'stopRelationship.unscheduled': 'Frequency',
+  'boarding.regular': 'Regular',
+  'boarding.none': 'None',
+  'boarding.phoneAgency': 'Phone the agency',
+  'boarding.coordinateWithDriver': 'Arrange with the driver',
+  'stopChange.platform': 'Platform changed: {from} to {to}',
+  'stopChange.platformMark': 'Platform changed',
+  'stopChange.platformTitle':
+    'The feed moves this stop from {from} to {to} (stop_time_properties.assigned_stop_id).',
+  'stopChange.headsign': 'Headsign: {headsign}',
+  'stopChange.headsignChanged': 'Headsign changed: {headsign}',
+  'stopChange.pickup': 'Pickup: {type}',
+  'stopChange.pickupChanged': 'Pickup changed: {type}',
+  'stopChange.dropOff': 'Drop-off: {type}',
+  'stopChange.dropOffChanged': 'Drop-off changed: {type}',
+  'stopChange.occupancy': 'Occupancy at departure: {occupancy}',
   'common.notReported': 'not reported',
   'render.calculated': 'calculated: {how}',
   'render.fromFeed': 'from feed',
@@ -568,7 +586,7 @@ export const en = {
   'render.stopNoData':
     'The feed reports NO_DATA for this stop: no prediction is given, and any time shown comes from the schedule.',
   'render.stopUnscheduled':
-    'The feed reports this stop as UNSCHEDULED: it is not in the static schedule for this trip (experimental).',
+    'The feed reports this stop as UNSCHEDULED: the trip runs on a frequency (frequencies.txt with exact_times=0), so the schedule gives it no fixed time.',
   'render.tripRelationship':
     "The feed reports this trip's schedule_relationship as {relationship}.",
   'render.stopRelationship':

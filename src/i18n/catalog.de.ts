@@ -550,6 +550,24 @@ export const de: Translation<typeof en> = {
   'tripRelationship.duplicated': 'Kopie',
   'tripRelationship.deleted': 'Gelöscht',
   'tripRelationship.new': 'Neu',
+  'stopRelationship.skipped': 'Entfällt',
+  'stopRelationship.noData': 'Keine Daten',
+  'stopRelationship.unscheduled': 'Takt',
+  'boarding.regular': 'Regulär',
+  'boarding.none': 'Keine',
+  'boarding.phoneAgency': 'Beim Verkehrsunternehmen anrufen',
+  'boarding.coordinateWithDriver': 'Mit dem Fahrpersonal absprechen',
+  'stopChange.platform': 'Gleis/Steig geändert: {from} nach {to}',
+  'stopChange.platformMark': 'Gleis/Steig geändert',
+  'stopChange.platformTitle':
+    'Der Feed verlegt diesen Halt von {from} nach {to} (stop_time_properties.assigned_stop_id).',
+  'stopChange.headsign': 'Ziel: {headsign}',
+  'stopChange.headsignChanged': 'Ziel geändert: {headsign}',
+  'stopChange.pickup': 'Einstieg: {type}',
+  'stopChange.pickupChanged': 'Einstieg geändert: {type}',
+  'stopChange.dropOff': 'Ausstieg: {type}',
+  'stopChange.dropOffChanged': 'Ausstieg geändert: {type}',
+  'stopChange.occupancy': 'Auslastung bei Abfahrt: {occupancy}',
   'common.notReported': 'nicht angegeben',
   'render.calculated': 'berechnet: {how}',
   'render.fromFeed': 'aus dem Feed',
@@ -587,7 +605,7 @@ export const de: Translation<typeof en> = {
   'render.stopNoData':
     'Der Feed meldet NO_DATA für diesen Halt: Es gibt keine Prognose, angezeigte Zeiten stammen aus dem Fahrplan.',
   'render.stopUnscheduled':
-    'Der Feed meldet diesen Halt als UNSCHEDULED: Er ist für diese Fahrt nicht im Fahrplan (experimentell).',
+    'Der Feed meldet diesen Halt als UNSCHEDULED: Die Fahrt verkehrt im Takt (frequencies.txt mit exact_times=0), der Fahrplan nennt also keine feste Zeit.',
   'render.tripRelationship':
     'Der Feed meldet die schedule_relationship dieser Fahrt als {relationship}.',
   'render.stopRelationship':

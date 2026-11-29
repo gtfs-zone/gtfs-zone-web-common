@@ -11,7 +11,7 @@
  */
 
 import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
-import { tripRemoved } from './rt-types';
+import { StopTimeRelationship, tripRemoved } from './rt-types';
 import { tripRun, type TripRun } from './trip-run';
 import type { GTFSScheduled, Route, Stop } from './scheduled';
 import { alertsForStop } from './alerts';
@@ -26,9 +26,9 @@ import {
   derivedClass,
   entityLink,
   escHtml,
+  eventScheduledTime,
   formatDelay,
   formatEpochTime,
-  formatScheduledTime,
   predictionTooltip,
   primaryEvent,
   prop,
@@ -40,6 +40,11 @@ import {
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow } from './entity-row';
+import {
+  platformChangeMark,
+  stopTimeChangeTexts,
+  stopTimeChanges,
+} from './stop-time-changes';
 import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
@@ -149,17 +154,21 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
   const route = run.routeId ? feed.routes.get(run.routeId) : undefined;
   const ev = primaryEvent(p);
   const removed = tripRemoved(run.relationship);
-  const skipped = p.scheduleRelationship === 1;
+  const skipped = p.scheduleRelationship === StopTimeRelationship.SKIPPED;
+  const changes = stopTimeChanges(feed, p);
+  const scheduled = eventScheduledTime(ev, false);
 
   // Scheduled time, and the platform it leaves from where that is not the
   // page's own stop. Both are what tells two departures of one route apart.
+  // Then what the update changes at this stop.
   const detail = [
-    ev.scheduledText
-      ? t('stop.scheduledAt', {
-          time: formatScheduledTime(ev.scheduledText, false),
-        })
-      : '',
-    isStation ? platformName(feed, p.stop_id) : '',
+    scheduled ? t('stop.scheduledAt', { time: scheduled }) : '',
+    isStation ? platformName(feed, p.assignedStopId ?? p.stop_id) : '',
+    // The label already shows the headsign; only a change is worth a line.
+    ...stopTimeChangeTexts({
+      ...changes,
+      headsign: changes.headsign?.changed ? changes.headsign : undefined,
+    }),
   ].filter(Boolean);
 
   // Calculated values are italic; a skipped stop or a trip that will not run
@@ -178,13 +187,17 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
     leadHtml: route
       ? routeBadge(ctx, route)
       : `<span class="badge badge-ghost badge-sm">${escHtml(run.routeId ?? '?')}</span>`,
-    label: run.headsign || p.entry.loc?.trip_id || t('trip.unnamed'),
+    label:
+      changes.headsign?.value ||
+      run.headsign ||
+      p.entry.loc?.trip_id ||
+      t('trip.unnamed'),
     labelClass: removed ? REMOVED_TRIP_CLASS : undefined,
     sublabel: detail.join(' - '),
     badgeHtml: `<span class="text-xs flex items-center gap-2 whitespace-nowrap ${TOOLTIP_TRIGGER_CLASS}" tabindex="0" ${tooltipContentAttr(
       predictionTooltip(p)
     )}>
-      ${times}${tripRelationshipMark(run.relationship)}${stopTimeRelationshipMark(p.scheduleRelationship)}
+      ${times}${tripRelationshipMark(run.relationship)}${stopTimeRelationshipMark(p.scheduleRelationship)}${platformChangeMark(feed, p)}
     </span>`,
   });
 }

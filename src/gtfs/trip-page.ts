@@ -36,6 +36,7 @@ import { alertsForRoute, alertsForTrip } from './alerts';
 import { alertListOptions } from './alert-page';
 import { formatServiceDate } from './feed-time';
 import { renderPredictionTable } from './prediction-table';
+import { stopTimeChangeNotes } from './stop-time-changes';
 import { STRIP_ROW_CLASS } from './route-strip';
 import { serviceSection } from './service-days';
 import {
@@ -106,12 +107,17 @@ export function tripStopTimesTable(
       byStop.set(p.stop_id, p);
     }
   }
+  const notesFor = (p: Prediction | undefined) =>
+    p ? stopTimeChangeNotes(ctx, feed, p) : undefined;
   return `<div class="overflow-x-auto">${renderPredictionTable(
     times.map((time) => ({
       sequence: time.stop_sequence,
       stopHtml: stopCell(ctx, feed, time.stop_id),
       prediction:
         bySequence.get(time.stop_sequence) ?? byStop.get(time.stop_id),
+      notesHtml: notesFor(
+        bySequence.get(time.stop_sequence) ?? byStop.get(time.stop_id)
+      ),
       scheduled: {
         arrival: time.arrival_time || undefined,
         departure: time.departure_time || undefined,
@@ -136,6 +142,7 @@ function predictionsTable(
     predictions.map((p) => ({
       sequence: p.stop_sequence,
       stopHtml: stopCell(ctx, ctx.session.scheduledFeed, p.stop_id),
+      notesHtml: stopTimeChangeNotes(ctx, ctx.session.scheduledFeed, p),
       prediction: p,
       current:
         currentSequence !== undefined && p.stop_sequence === currentSequence,

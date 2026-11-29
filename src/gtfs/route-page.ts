@@ -12,7 +12,7 @@
  */
 
 import type { AlertRecord, VehiclePosition } from './rt-types';
-import { presentNumber, tripRemoved } from './rt-types';
+import { StopTimeRelationship, presentNumber, tripRemoved } from './rt-types';
 import type { GTFSScheduled, Route, Trip } from './scheduled';
 import { alertsForRoute, alertsForRouteStop, feedWideAlerts } from './alerts';
 import { renderTriangleIcon, renderWarningIcon } from '../ui/modal-utils';
@@ -54,6 +54,7 @@ import {
   formatEpochTime,
   formatScheduledTime,
   predictionTooltip,
+  stopTimeRelationshipMark,
   primaryEvent,
   prop,
   propList,
@@ -65,6 +66,7 @@ import {
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow, entityRowList } from './entity-row';
+import { platformChangeMark } from './stop-time-changes';
 import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
 import { feedServiceDate, formatServiceDate } from './feed-time';
@@ -232,13 +234,19 @@ function stripRow(
  * "2m" until the predicted time, or the clock time when it is further out, and
  * the delay. Calculated values are italic; the hover is the prediction row's.
  */
-function eta(prediction: Prediction | undefined): string {
+function eta(
+  feed: GTFSScheduled | null,
+  prediction: Prediction | undefined
+): string {
   if (!prediction) {
     return '';
   }
   const ev = primaryEvent(prediction);
   const parts: string[] = [];
-  if (ev.time !== undefined) {
+  // A skipped stop shows its badge, not a time nobody can catch.
+  const skipped =
+    prediction.scheduleRelationship === StopTimeRelationship.SKIPPED;
+  if (ev.time !== undefined && !skipped) {
     const secs = ev.time - Date.now() / 1000;
     const cls = `tabular-nums${derivedClass(ev.timeFrom)}`;
     parts.push(
@@ -249,10 +257,16 @@ function eta(prediction: Prediction | undefined): string {
           : `<span class="${cls}">${escHtml(formatEpochTime(ev.time))}</span>`
     );
   }
-  if (ev.delay !== undefined) {
+  if (ev.delay !== undefined && !skipped) {
     parts.push(
       `<span class="${derivedClass(ev.delayFrom).trim()}">${formatDelay(ev.delay)}</span>`
     );
+  }
+  const marks =
+    stopTimeRelationshipMark(prediction.scheduleRelationship) +
+    platformChangeMark(feed, prediction);
+  if (marks) {
+    parts.push(marks);
   }
   return parts.length
     ? `<span class="text-xs flex gap-2 shrink-0 ${TOOLTIP_TRIGGER_CLASS}" tabindex="0" ${tooltipContentAttr(
@@ -422,7 +436,7 @@ function renderStrip<S extends PageRef, V extends VehiclePosition>(
             : ''
         }
         ${alertPips(ctx, stopAlerts)}
-        ${eta(prediction)}
+        ${eta(feed ?? null, prediction)}
       </div>`,
     });
 

@@ -157,6 +157,14 @@ export const TripRelationship = {
   NEW: 8,
 } as const;
 
+/** StopTimeUpdate.ScheduleRelationship values. */
+export const StopTimeRelationship = {
+  SCHEDULED: 0,
+  SKIPPED: 1,
+  NO_DATA: 2,
+  UNSCHEDULED: 3,
+} as const;
+
 /** CANCELED or DELETED: the trip will not run as published. */
 export function tripRemoved(relationship: number | undefined): boolean {
   return (

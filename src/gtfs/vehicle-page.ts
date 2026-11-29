@@ -24,6 +24,7 @@ import {
 } from './entity-render';
 import { localClock } from './feed-time';
 import { renderPredictionTable } from './prediction-table';
+import { stopTimeChangeNotes } from './stop-time-changes';
 import { vehicleProps } from './vehicle-props';
 import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
@@ -246,6 +247,7 @@ function predictionsSection(
                 stop.name || stop.id
               )
             : escHtml(p.stop_id),
+          notesHtml: stopTimeChangeNotes(ctx, feed, p),
           prediction: p,
           current:
             current !== undefined && p.stop_sequence === current.sequence,
