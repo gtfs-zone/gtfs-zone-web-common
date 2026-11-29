@@ -1,6 +1,13 @@
 import { transit_realtime } from 'gtfs-realtime-bindings';
 import { t } from '../i18n/messages';
-import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
+import type {
+  AlertRecord,
+  FeedEntity,
+  FeedHeader,
+  TripUpdate,
+  VehiclePosition,
+  VehiclePositionMessage,
+} from './rt-types';
 import { presentNumber } from './rt-types';
 import type { RealtimeEndpointName } from './feed-selection';
 import {
@@ -253,8 +260,8 @@ export class GTFSRealtime extends EventTarget {
       // Collect first: the key derivation needs every entity's vehicle.id up
       // front, since uniqueness is only knowable after seeing them all.
       const rows: {
-        entity: transit_realtime.IFeedEntity;
-        v: transit_realtime.IVehiclePosition;
+        entity: FeedEntity;
+        v: VehiclePositionMessage;
       }[] = [];
       for (const entity of feed.entity) {
         const v = entity.vehicle;
@@ -385,9 +392,7 @@ async function decodeFeed(url: string): Promise<transit_realtime.FeedMessage> {
   }
 }
 
-function readHeader(
-  header: transit_realtime.IFeedHeader | null | undefined
-): RawFeedHeader {
+function readHeader(header: FeedHeader | null | undefined): RawFeedHeader {
   // `timestamp` arrives as a protobuf Long, not a JS number.
   const ts = header?.timestamp;
   return {

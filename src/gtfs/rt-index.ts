@@ -8,15 +8,11 @@
  * stop row would be quadratic on the route strip.
  */
 
-import type { TripUpdate, VehiclePosition } from './rt-types';
+import type { StopTimeUpdate, TripUpdate, VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import type { GTFSScheduled } from './scheduled';
 import type { FeedSession } from './feed-session';
-import type {
-  ResolvedEvent,
-  ScheduleMatch,
-  StopTimeUpdate,
-} from './stop-time-event';
+import type { ResolvedEvent, ScheduleMatch } from './stop-time-event';
 import { matchStopTime, resolveStopTimeUpdate } from './stop-time-event';
 
 /** One prediction, with the trip it came from and its resolved stop. */
