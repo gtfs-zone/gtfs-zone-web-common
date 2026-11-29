@@ -8,15 +8,11 @@
  * stop row would be quadratic on the route strip.
  */
 
-import type { TripUpdate, VehiclePosition } from './rt-types';
+import type { StopTimeUpdate, TripUpdate, VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import type { GTFSScheduled } from './scheduled';
 import type { FeedSession } from './feed-session';
-import type {
-  ResolvedEvent,
-  ScheduleMatch,
-  StopTimeUpdate,
-} from './stop-time-event';
+import type { ResolvedEvent, ScheduleMatch } from './stop-time-event';
 import { matchStopTime, resolveStopTimeUpdate } from './stop-time-event';
 
 /** One prediction, with the trip it came from and its resolved stop. */
@@ -162,10 +158,11 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     for (const stu of update.stopTimeUpdate ?? []) {
       // Producers may give `stop_id`, `stop_sequence`, or both. When only the
       // sequence is given the stop has to come from the scheduled trip, which is
-      // also the only way to place the prediction on the strip.
+      // also the only way to place the prediction on the strip. An absent
+      // `stop_id` decodes as the prototype's '', so `||`, not `??`.
       const sequence = presentNumber(stu, 'stopSequence');
       const stopId =
-        stu.stopId ??
+        stu.stopId ||
         (sequence !== undefined
           ? times?.find((t) => t.stop_sequence === sequence)?.stop_id
           : undefined);

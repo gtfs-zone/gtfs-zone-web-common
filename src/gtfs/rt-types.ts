@@ -17,8 +17,23 @@
 
 import type { transit_realtime } from 'gtfs-realtime-bindings';
 
+export type FeedHeader = transit_realtime.IFeedHeader;
+export type FeedEntity = transit_realtime.IFeedEntity;
+export type TripDescriptor = transit_realtime.ITripDescriptor;
 export type TripUpdate = transit_realtime.ITripUpdate;
+export type TripProperties = transit_realtime.TripUpdate.ITripProperties;
+export type StopTimeUpdate = transit_realtime.TripUpdate.IStopTimeUpdate;
+export type StopTimeProperties =
+  transit_realtime.TripUpdate.StopTimeUpdate.IStopTimeProperties;
+export type StopTimeEvent = transit_realtime.TripUpdate.IStopTimeEvent;
+/** The decoded message, before it is normalized to `VehiclePosition`. */
+export type VehiclePositionMessage = transit_realtime.IVehiclePosition;
+export type CarriageDetails = transit_realtime.VehiclePosition.ICarriageDetails;
 export type ServiceAlert = transit_realtime.IAlert;
+export type TranslatedImage = transit_realtime.ITranslatedImage;
+export type TripModifications = transit_realtime.ITripModifications;
+export type Shape = transit_realtime.IShape;
+export type Stop = transit_realtime.IStop;
 
 /**
  * An alert plus the identity it is addressed by.

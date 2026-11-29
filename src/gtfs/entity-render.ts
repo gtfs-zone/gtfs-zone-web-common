@@ -9,10 +9,10 @@
  */
 
 import type { GTFSScheduled, RawRow, Route } from './scheduled';
-import type { VehiclePosition } from './rt-types';
 import type { FeedSession } from './feed-session';
 import type { Prediction, VehicleStopSequence } from './rt-index';
-import type { ResolvedEvent, StopTimeUpdate } from './stop-time-event';
+import type { ResolvedEvent } from './stop-time-event';
+import type { StopTimeUpdate, VehiclePosition } from './rt-types';
 import { presentNumber } from './rt-types';
 import {
   clockAt,

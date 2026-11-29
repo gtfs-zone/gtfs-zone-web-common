@@ -11,13 +11,10 @@
  * stops, and arrival-to-departure within a stop, are not applied.
  */
 
-import type { transit_realtime } from 'gtfs-realtime-bindings';
 import type { StopTime } from './scheduled';
 import { presentNumber } from './rt-types';
-import type { TripUpdate } from './rt-types';
+import type { StopTimeEvent, StopTimeUpdate, TripUpdate } from './rt-types';
 import { feedServiceDate, parseGtfsClock, serviceDayStart } from './feed-time';
-
-export type StopTimeUpdate = transit_realtime.TripUpdate.IStopTimeUpdate;
 
 type ValueOrigin = 'feed' | 'derived';
 
@@ -137,7 +134,7 @@ export function resolveStopTimeUpdate(
 
 function readEvent(
   kind: ResolvedEvent['kind'],
-  ev: transit_realtime.TripUpdate.IStopTimeEvent | null | undefined
+  ev: StopTimeEvent | null | undefined
 ): ResolvedEvent {
   const time = presentNumber(ev, 'time');
   const delay = presentNumber(ev, 'delay');
