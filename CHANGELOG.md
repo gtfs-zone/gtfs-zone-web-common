@@ -1,3 +1,10 @@
+## v7.22.0 (2026-11-29)
+
+### Feat
+
+- **trip**: show stop-level changes from stop time updates
+- **trip**: show the trip lifecycle on trip, route and stop pages
+
 ## v7.21.0 (2026-11-29)
 
 ### Feat
