@@ -13,10 +13,12 @@ import type {
   TripCollision,
 } from './rt-index';
 import type { VehiclePosition } from './rt-types';
-import { presentNumber } from './rt-types';
+import { tripRemoved } from './rt-types';
 import type { LinkContext, PageRef, RenderContext } from './entity-render';
 import {
+  REMOVED_TRIP_CLASS,
   STOP_TIME_SCHEDULE_RELATIONSHIP_LABELS,
+  TRIP_RELATIONSHIP_NAMES,
   TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   escHtml,
   formatRelative,
@@ -36,6 +38,7 @@ import type { RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { treeNodeCrumb } from './breadcrumbs';
 import type { TripLocation } from './tree-location';
+import { tripRun } from './trip-run';
 import { t } from '../i18n/messages';
 
 /** An endpoint's status and how to show its URL. */
@@ -333,32 +336,30 @@ export function tripUpdatesPage<S extends PageRef>(
 ): TreePage {
   const feed = ctx.session.scheduledFeed;
   const rows = index.entries.map((entry, i) => {
-    const desc = entry.update.trip;
-    const tripId = desc?.tripId ?? '';
-    const trip = tripId ? feed?.trips.get(tripId) : undefined;
-    const routeId = desc?.routeId || trip?.route_id || '';
-    const route = routeId ? feed?.routes.get(routeId) : undefined;
+    const run = tripRun(feed, entry.update);
+    const route = run.routeId ? feed?.routes.get(run.routeId) : undefined;
     const routeName = route
       ? route.short_name || route.long_name || route.id
-      : routeId;
-    const start = [desc?.startDate, desc?.startTime].filter(Boolean).join(' ');
+      : (run.routeId ?? '');
+    const start = [run.startDate, run.startTime].filter(Boolean).join(' ');
+    const tripId = entry.loc?.trip_id;
     const label =
-      trip?.headsign ||
-      entry.loc?.trip_id ||
+      run.headsign ||
+      tripId ||
       (entry.loc ? t('trip.unnamed') : t('node.updateFallback', { n: i + 1 }));
     return {
       loc: entry.loc,
       label,
       sublabel: [
         routeName,
-        entry.loc?.trip_id && trip?.headsign ? entry.loc.trip_id : '',
+        tripId && run.headsign ? tripId : '',
         start,
         entry.loc?.entity_id ? entry.entityId : '',
       ]
         .filter(Boolean)
         .join(' - '),
       color: route?.color,
-      relationship: presentNumber(desc, 'scheduleRelationship'),
+      relationship: run.relationship,
     };
   });
 
@@ -379,9 +380,17 @@ export function tripUpdatesPage<S extends PageRef>(
             label: row.label,
             sublabel: row.sublabel,
             color: row.color,
+            labelClass: tripRemoved(row.relationship)
+              ? REMOVED_TRIP_CLASS
+              : undefined,
             leadHtml: tripRelationshipMark(row.relationship),
           }),
-        searchText: (row) => `${row.label} ${row.sublabel}`,
+        searchText: (row) =>
+          `${row.label} ${row.sublabel} ${
+            row.relationship === undefined
+              ? ''
+              : (TRIP_RELATIONSHIP_NAMES[row.relationship] ?? '')
+          }`,
         empty: t('node.noUpdates'),
       }),
     ]),

@@ -10,7 +10,9 @@
  * in `stop_times`.
  */
 
-import type { AlertRecord, VehiclePosition } from './rt-types';
+import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
+import { tripRemoved } from './rt-types';
+import { tripRun, type TripRun } from './trip-run';
 import type { GTFSScheduled, Route, Stop } from './scheduled';
 import { alertsForStop } from './alerts';
 import { stopTypeLabel } from '../ui/breadcrumb-trail';
@@ -19,6 +21,7 @@ import type { Prediction, RtIndex } from './rt-index';
 import { TOOLTIP_TRIGGER_CLASS, tooltipContentAttr } from '../ui/field-label';
 import type { PageRef, RenderContext } from './entity-render';
 import {
+  REMOVED_TRIP_CLASS,
   VEHICLE_STATUS_LABELS,
   derivedClass,
   entityLink,
@@ -33,6 +36,7 @@ import {
   renderRawFields,
   routeBadge,
   stopTimeRelationshipMark,
+  tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow } from './entity-row';
@@ -139,11 +143,12 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
   feed: GTFSScheduled,
   hooks: StopPageOptions<S, V>,
   p: Prediction,
+  run: TripRun,
   isStation: boolean
 ): string {
-  const trip = feed.trips.get(p.trip_id);
-  const route = trip ? feed.routes.get(trip.route_id) : undefined;
+  const route = run.routeId ? feed.routes.get(run.routeId) : undefined;
   const ev = primaryEvent(p);
+  const removed = tripRemoved(run.relationship);
   const skipped = p.scheduleRelationship === 1;
 
   // Scheduled time, and the platform it leaves from where that is not the
@@ -157,13 +162,14 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
     isStation ? platformName(feed, p.stop_id) : '',
   ].filter(Boolean);
 
-  // Calculated values are italic; a skipped stop shows only its badge. The
-  // hover is the prediction row's.
-  const times = skipped
-    ? ''
-    : `<span class="tabular-nums${derivedClass(ev.timeFrom)}">${escHtml(
-        ev.time === undefined ? '-' : formatEpochTime(ev.time, false)
-      )}</span>
+  // Calculated values are italic; a skipped stop or a trip that will not run
+  // shows only its badge. The hover is the prediction row's.
+  const times =
+    skipped || removed
+      ? ''
+      : `<span class="tabular-nums${derivedClass(ev.timeFrom)}">${escHtml(
+          ev.time === undefined ? '-' : formatEpochTime(ev.time, false)
+        )}</span>
       <span class="${derivedClass(ev.delayFrom).trim()}">${formatDelay(ev.delay)}</span>`;
 
   const loc = p.entry.loc;
@@ -171,13 +177,14 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
     state: loc ? hooks.tripLink?.(loc) : undefined,
     leadHtml: route
       ? routeBadge(ctx, route)
-      : `<span class="badge badge-ghost badge-sm">${escHtml(p.update.trip?.routeId ?? '?')}</span>`,
-    label: trip?.headsign || p.trip_id || t('trip.unnamed'),
+      : `<span class="badge badge-ghost badge-sm">${escHtml(run.routeId ?? '?')}</span>`,
+    label: run.headsign || p.entry.loc?.trip_id || t('trip.unnamed'),
+    labelClass: removed ? REMOVED_TRIP_CLASS : undefined,
     sublabel: detail.join(' - '),
     badgeHtml: `<span class="text-xs flex items-center gap-2 whitespace-nowrap ${TOOLTIP_TRIGGER_CLASS}" tabindex="0" ${tooltipContentAttr(
       predictionTooltip(p)
     )}>
-      ${times}${stopTimeRelationshipMark(p.scheduleRelationship)}
+      ${times}${tripRelationshipMark(run.relationship)}${stopTimeRelationshipMark(p.scheduleRelationship)}
     </span>`,
   });
 }
@@ -193,6 +200,15 @@ function departuresSection<S extends PageRef, V extends VehiclePosition>(
   const upcoming = isStation
     ? rt.upcomingAtStops(serviceIds, MAX_DEPARTURES)
     : rt.upcomingAtStop(serviceIds[0], MAX_DEPARTURES);
+  // One run per trip update, shared by its rows and their search text.
+  const runs = new Map<TripUpdate, TripRun>();
+  const runOf = (p: Prediction): TripRun => {
+    let run = runs.get(p.update);
+    if (!run) {
+      runs.set(p.update, (run = tripRun(feed, p.update)));
+    }
+    return run;
+  };
   const notes = [
     isStation ? aggregationNote(new Set(serviceIds).size) : '',
     upcoming.length
@@ -204,11 +220,11 @@ function departuresSection<S extends PageRef, V extends VehiclePosition>(
     {
       name: 'stop-departures',
       items: upcoming,
-      row: (p) => departureRow(ctx, feed, hooks, p, isStation),
+      row: (p) => departureRow(ctx, feed, hooks, p, runOf(p), isStation),
       searchText: (p) => {
-        const trip = feed.trips.get(p.trip_id);
-        const route = trip ? feed.routes.get(trip.route_id) : undefined;
-        return `${route?.short_name ?? ''} ${route?.long_name ?? ''} ${trip?.headsign ?? ''} ${p.trip_id}`;
+        const run = runOf(p);
+        const route = run.routeId ? feed.routes.get(run.routeId) : undefined;
+        return `${route?.short_name ?? ''} ${route?.long_name ?? ''} ${run.headsign ?? ''} ${p.entry.loc?.trip_id ?? p.trip_id}`;
       },
       empty: t('stop.noDepartures'),
     },

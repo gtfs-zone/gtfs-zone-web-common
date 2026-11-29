@@ -12,7 +12,7 @@
  */
 
 import type { AlertRecord, VehiclePosition } from './rt-types';
-import { presentNumber } from './rt-types';
+import { presentNumber, tripRemoved } from './rt-types';
 import type { GTFSScheduled, Route, Trip } from './scheduled';
 import { alertsForRoute, alertsForRouteStop, feedWideAlerts } from './alerts';
 import { renderTriangleIcon, renderWarningIcon } from '../ui/modal-utils';
@@ -43,6 +43,7 @@ import { TOOLTIP_TRIGGER_CLASS, tooltipContentAttr } from '../ui/field-label';
 import type { PageRef, RenderContext } from './entity-render';
 import {
   OCCUPANCY_LABELS,
+  REMOVED_TRIP_CLASS,
   TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   VEHICLE_STATUS_LABELS,
   derivedClass,
@@ -67,11 +68,8 @@ import { entityRow, entityRowList } from './entity-row';
 import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
 import { feedServiceDate, formatServiceDate } from './feed-time';
-import {
-  descriptorFields,
-  tripLocationFor,
-  type TripLocation,
-} from './tree-location';
+import { tripLocationFor, type TripLocation } from './tree-location';
+import { tripRun, type TripRun } from './trip-run';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
@@ -488,6 +486,8 @@ interface TripRow {
   /** First departure, `HH:MM:SS`; the start time for a trip outside the schedule. */
   departure: string;
   entry?: TripEntry;
+  /** What the trip update says about the run, when there is one. */
+  run?: TripRun;
   loc?: TripLocation;
 }
 
@@ -512,18 +512,22 @@ function realtimeMark(row: TripRow): string {
   if (!row.entry) {
     return '';
   }
-  const relationship = presentNumber(
-    row.entry.update.trip,
-    'scheduleRelationship'
-  );
-  const delay = relationship === CANCELED ? undefined : tripDelay(row.entry);
+  const relationship = row.run?.relationship;
+  const delay = tripRemoved(relationship) ? undefined : tripDelay(row.entry);
   return `<span class="flex items-center gap-1 text-xs whitespace-nowrap">${tripRelationshipMark(
     relationship
   )}${formatDelay(delay)}</span>`;
 }
 
-/** TripDescriptor.ScheduleRelationship CANCELED. */
-const CANCELED = 3;
+/** `HH:MM:SS` order, a row with no time last. */
+function byDeparture(a: TripRow, b: TripRow): number {
+  if (!a.departure || !b.departure) {
+    return a.departure ? -1 : b.departure ? 1 : 0;
+  }
+  return a.departure
+    .padStart(8, '0')
+    .localeCompare(b.departure.padStart(8, '0'));
+}
 
 /**
  * The route's trips on the service day, per direction, plus the trip updates
@@ -560,6 +564,7 @@ function tripRows(
       trip,
       departure,
       entry,
+      run: entry ? tripRun(feed, entry.update, route.id) : undefined,
       loc:
         entry?.loc ??
         tripLocationFor({ tripId: trip_id, startDate: date }, route.id),
@@ -567,26 +572,30 @@ function tripRows(
   }
   for (const entry of rt.entries) {
     const loc = entry.loc;
-    const desc = descriptorFields(entry.update.trip);
+    const descRoute = entry.update.trip?.routeId;
     if (
       !loc ||
-      desc.routeId !== route.id ||
+      (descRoute && descRoute !== route.id) ||
       (loc.start_date && loc.start_date !== date) ||
       (loc.trip_id && feed.findTrip(loc.trip_id, route.id))
     ) {
       continue;
     }
-    push(
-      desc.directionId === undefined || desc.directionId === null
-        ? fallback
-        : String(desc.directionId),
-      {
-        tripId: loc.trip_id ?? '',
-        departure: desc.startTime ?? '',
-        entry,
-        loc,
-      }
-    );
+    // A duplicate's route and direction come from the trip it copies.
+    const run = tripRun(feed, entry.update, route.id);
+    if (run.routeId !== route.id) {
+      continue;
+    }
+    push(run.directionId ?? fallback, {
+      tripId: loc.trip_id ?? '',
+      departure: run.startTime ?? '',
+      entry,
+      run,
+      loc,
+    });
+  }
+  for (const list of byDirection.values()) {
+    list.sort(byDeparture);
   }
   return byDirection;
 }
@@ -618,8 +627,18 @@ function tripListSection<S extends PageRef, V extends VehiclePosition>(
           leadHtml: `<span class="text-xs tabular-nums opacity-70 w-10 shrink-0">${escHtml(
             row.departure ? formatScheduledTime(row.departure, false) : ''
           )}</span>`,
-          label: row.trip?.headsign || row.tripId || t('trip.unnamed'),
-          sublabel: row.trip?.raw.trip_short_name?.trim() || undefined,
+          label:
+            row.run?.headsign ||
+            row.trip?.headsign ||
+            row.tripId ||
+            t('trip.unnamed'),
+          labelClass: tripRemoved(row.run?.relationship)
+            ? REMOVED_TRIP_CLASS
+            : undefined,
+          sublabel:
+            row.run?.shortName ||
+            row.trip?.raw.trip_short_name?.trim() ||
+            undefined,
           badgeHtml:
             [
               realtimeMark(row),
@@ -629,7 +648,7 @@ function tripListSection<S extends PageRef, V extends VehiclePosition>(
               .join(' ') || undefined,
         }),
       searchText: (row) =>
-        `${row.departure} ${row.trip?.headsign ?? ''} ${row.trip?.raw.trip_short_name ?? ''} ${row.tripId}`,
+        `${row.departure} ${row.run?.headsign ?? row.trip?.headsign ?? ''} ${row.run?.shortName ?? row.trip?.raw.trip_short_name ?? ''} ${row.tripId}`,
       empty: t('route.noTrips'),
     },
     { key }

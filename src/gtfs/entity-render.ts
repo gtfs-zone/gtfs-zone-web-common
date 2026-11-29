@@ -546,18 +546,36 @@ const STOP_TIME_RELATIONSHIP_TITLES: Record<number, string> = {
   3: t('render.stopUnscheduled'),
 };
 
-/** The badge for a trip's schedule_relationship, or '' when it is SCHEDULED or unreported. */
+/** A trip's schedule_relationship in plain language. */
+export const TRIP_RELATIONSHIP_NAMES: Record<number, string> = {
+  0: t('tripRelationship.scheduled'),
+  1: t('tripRelationship.added'),
+  2: t('tripRelationship.unscheduled'),
+  3: t('tripRelationship.canceled'),
+  5: t('tripRelationship.replacement'),
+  6: t('tripRelationship.duplicated'),
+  7: t('tripRelationship.deleted'),
+  8: t('tripRelationship.new'),
+};
+
+/**
+ * The badge for a trip's schedule_relationship, or '' when it is SCHEDULED or
+ * unreported. The label is plain language; the spec value is in the title.
+ */
 export function tripRelationshipMark(relationship: number | undefined): string {
   if (relationship === undefined || relationship === 0) {
     return '';
   }
-  const label =
+  const spec =
     TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ?? String(relationship);
   const title =
     TRIP_RELATIONSHIP_TITLES[relationship] ??
-    t('render.tripRelationship', { relationship: label });
-  return feedMark(label, title);
+    t('render.tripRelationship', { relationship: spec });
+  return feedMark(TRIP_RELATIONSHIP_NAMES[relationship] ?? spec, title);
 }
+
+/** Classes for the label of a trip that will not run (CANCELED, DELETED). */
+export const REMOVED_TRIP_CLASS = 'line-through opacity-60';
 
 /** The badge for a stop_time_update's schedule_relationship, or '' when SCHEDULED or unreported. */
 export function stopTimeRelationshipMark(

@@ -19,6 +19,8 @@ export interface EntityRow<S extends PageRef = PageRef> {
   /** Where the row goes. A row with no state is text, not a link. */
   state?: S;
   label: string;
+  /** Extra classes on the label line, such as a strike-through. */
+  labelClass?: string;
   /** The second line, under the label. Escaped. */
   sublabel?: string;
   /** A dot in this CSS colour before the label. */
@@ -56,7 +58,7 @@ function text<S extends PageRef>(
       ? entityLink(ctx, row.state, row.label, 'link link-hover')
       : escHtml(row.label);
   return `<span class="min-w-0 flex-1">
-    <span class="block truncate text-xs font-medium">${label}</span>
+    <span class="block truncate text-xs font-medium${row.labelClass ? ` ${row.labelClass}` : ''}">${label}</span>
     ${
       row.sublabel
         ? `<span class="block truncate text-xs opacity-60">${escHtml(row.sublabel)}</span>`

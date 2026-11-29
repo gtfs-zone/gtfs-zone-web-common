@@ -627,7 +627,11 @@ export class LayerManager<
 
   // ── Focus ──────────────────────────────────────────────────────────────────
 
-  setFocus(target: FocusTarget): void {
+  /**
+   * `stopIds` spotlights those stops, as a route focus does its own: a trip
+   * the schedule lacks, focused with its vehicle (or nothing) as the target.
+   */
+  setFocus(target: FocusTarget, stopIds?: string[]): void {
     // A platform is never drawn, so focusing one highlights and eases to its
     // drawn station instead. The panel still shows the
     // platform page; only the map resolves upward.
@@ -638,7 +642,9 @@ export class LayerManager<
 
     // Route focus spotlights the route and its stops; anything else clears it.
     this.wantedRouteStopIds =
-      target?.kind === 'route' ? this.stopIdsForRoute(target.id) : [];
+      target?.kind === 'route'
+        ? this.stopIdsForRoute(target.id)
+        : this.drawnStopIds(stopIds ?? []);
     const routeIds = target?.kind === 'route' ? [target.id] : null;
     this.applyStopDim();
     this.applySpotlight(this.spotlightRouteIds());
@@ -1018,6 +1024,26 @@ export class LayerManager<
   /** `[[west, south], [east, north]]`, or null when the route has no geometry. */
   routeBounds(routeId: string): [[number, number], [number, number]] | null {
     return corners(this.feed?.routeBounds.get(routeId) ?? null);
+  }
+
+  /** Bounds of the stops the feed has among `stopIds`. */
+  stopsBounds(stopIds: string[]): [[number, number], [number, number]] | null {
+    let box: [number, number, number, number] | null = null;
+    for (const id of stopIds) {
+      const stop = this.feed?.stops.get(id);
+      if (!stop || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lon)) {
+        continue;
+      }
+      box = box
+        ? [
+            Math.min(box[0], stop.lon),
+            Math.min(box[1], stop.lat),
+            Math.max(box[2], stop.lon),
+            Math.max(box[3], stop.lat),
+          ]
+        : [stop.lon, stop.lat, stop.lon, stop.lat];
+    }
+    return corners(box);
   }
 
   /** Bounds of every drawn stop and route line: the "fit the whole feed" box. */
@@ -1591,6 +1617,21 @@ export class LayerManager<
    * mapped up to its drawn ancestor — otherwise a subway route's `onRoute`
    * state lands on nothing and its stations get dimmed with everything else.
    */
+  /** The drawn stops for a set of stop ids the feed has. */
+  private drawnStopIds(stopIds: string[]): string[] {
+    const feed = this.feed;
+    if (!feed) {
+      return [];
+    }
+    const ids = new Set<string>();
+    for (const stopId of stopIds) {
+      if (feed.stops.has(stopId)) {
+        ids.add(this.drawnAncestor(stopId));
+      }
+    }
+    return [...ids];
+  }
+
   private stopIdsForRoute(routeId: string): string[] {
     const feed = this.feed;
     if (!feed) {
