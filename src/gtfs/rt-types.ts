@@ -144,3 +144,23 @@ export function presentNumber(
   const n = Number((msg as Record<string, unknown>)[field]);
   return Number.isFinite(n) ? n : undefined;
 }
+
+/** TripDescriptor.ScheduleRelationship values; 4 is unused by the spec. */
+export const TripRelationship = {
+  SCHEDULED: 0,
+  ADDED: 1,
+  UNSCHEDULED: 2,
+  CANCELED: 3,
+  REPLACEMENT: 5,
+  DUPLICATED: 6,
+  DELETED: 7,
+  NEW: 8,
+} as const;
+
+/** CANCELED or DELETED: the trip will not run as published. */
+export function tripRemoved(relationship: number | undefined): boolean {
+  return (
+    relationship === TripRelationship.CANCELED ||
+    relationship === TripRelationship.DELETED
+  );
+}

@@ -21,6 +21,7 @@ import type {
   AlertRecord,
   FeedEntity,
   FeedHeader,
+  TripUpdate,
   TripUpdateRecord,
   VehiclePosition,
   VehiclePositionMessage,
@@ -103,6 +104,7 @@ export function syntheticSchedule(tripIds: string[]): GTFSScheduled {
   return {
     trips,
     stopTimesByTrip,
+    findTrip: (tripId: string) => trips.get(tripId),
     agencies: [{ id: SYNTHETIC.agencyId, timezone: SYNTHETIC.zone }],
   } as unknown as GTFSScheduled;
 }
@@ -180,6 +182,12 @@ export function decodeMessage(bytes: Uint8Array): {
 export function decodedVehicle(vehicle: Plain): VehiclePositionMessage {
   return decodeMessage(feedMessage([vehicleEntity('v', vehicle)])).entity[0]
     .vehicle!;
+}
+
+/** One decoded trip update, for tests of the field helpers. */
+export function decodedTripUpdate(tripUpdate: Plain): TripUpdate {
+  return decodeMessage(feedMessage([tripUpdateEntity('tu', tripUpdate)]))
+    .entity[0].tripUpdate!;
 }
 
 /** What one poll of the stubbed endpoints produced. */

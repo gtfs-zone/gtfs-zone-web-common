@@ -11,11 +11,12 @@ import type { FeedSession } from './feed-session';
 import type { Prediction, RtIndex } from './rt-index';
 import { updateMatches } from './rt-index';
 import type { TripUpdate, VehiclePosition } from './rt-types';
-import { presentNumber } from './rt-types';
+import { TripRelationship, presentNumber, tripRemoved } from './rt-types';
 import type { GTFSScheduled, Route, Trip } from './scheduled';
 import type { LinkContext, PageRef, RenderContext } from './entity-render';
 import type { StopPageRef } from './breadcrumbs';
 import {
+  TRIP_RELATIONSHIP_NAMES,
   TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   entityLink,
   escHtml,
@@ -38,11 +39,11 @@ import { renderPredictionTable } from './prediction-table';
 import { STRIP_ROW_CLASS } from './route-strip';
 import { serviceSection } from './service-days';
 import {
-  descriptorFields,
   tripMatches,
   type TreeLocation,
   type TripLocation,
 } from './tree-location';
+import { tripRun } from './trip-run';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
@@ -148,8 +149,47 @@ function mono(value: string): string {
   return `<span class="font-mono">${escHtml(value)}</span>`;
 }
 
+/**
+ * The vehicle a trip update names (`TripUpdate.vehicle`), linked when a
+ * vehicle in the last poll has its id, else its label.
+ */
+function updateVehicle<S extends PageRef, V extends VehiclePosition>(
+  ctx: RenderContext<S | TreeLocation, FeedSession<V>>,
+  update: TripUpdate,
+  vehicleLink: ((vehicle: V) => S) | undefined
+): string {
+  const named = update.vehicle;
+  const id = named?.id || '';
+  const label = named?.label || '';
+  if (!id && !label) {
+    return '';
+  }
+  const vehicles = [...ctx.session.vehicles.values()];
+  const vehicle =
+    (id && vehicles.find((v) => v.vehicleId === id)) ||
+    (label && vehicles.find((v) => v.label === label)) ||
+    undefined;
+  const text = [label, id && id !== label ? id : '']
+    .filter(Boolean)
+    .join(' - ');
+  const plate = named?.licensePlate
+    ? ` <span class="opacity-60">${escHtml(named.licensePlate)}</span>`
+    : '';
+  const value = vehicle
+    ? entityLink(
+        ctx,
+        vehicleLink?.(vehicle) ?? { type: 'vehicle', vehicle_key: vehicle.key },
+        text
+      )
+    : `${escHtml(text)} <span class="opacity-60">${t('trip.vehicleNotReporting')}</span>`;
+  return prop(t('trip.updateVehicle'), `${value}${plate}`);
+}
+
 /** What the trip update says about the trip as a whole. */
-function updateSection(update: TripUpdate | undefined): TreeSection {
+function updateSection(
+  update: TripUpdate | undefined,
+  vehicleHtml: string
+): TreeSection {
   const title = t('trip.update');
   if (!update) {
     return {
@@ -168,10 +208,10 @@ function updateSection(update: TripUpdate | undefined): TreeSection {
         ? ''
         : prop(
             t('trip.relationship'),
-            escHtml(
+            `${escHtml(TRIP_RELATIONSHIP_NAMES[relationship] ?? String(relationship))} ${mono(
               TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ??
                 String(relationship)
-            )
+            )}`
           ),
       timestamp === undefined
         ? ''
@@ -179,9 +219,8 @@ function updateSection(update: TripUpdate | undefined): TreeSection {
             t('trip.updated'),
             `<span data-since="${timestamp * 1000}">${escHtml(formatRelative(timestamp * 1000))}</span>`
           ),
-      delay === undefined
-        ? ''
-        : prop(t('trip.delay'), escHtml(formatDelay(delay))),
+      delay === undefined ? '' : prop(t('trip.delay'), formatDelay(delay)),
+      vehicleHtml,
       optionalProp(
         t('trip.newTripId'),
         props?.tripId ? mono(props.tripId) : ''
@@ -266,22 +305,35 @@ export function tripPage<
     };
   }
 
-  const desc = descriptorFields(update?.trip);
+  const run = update ? tripRun(feed, update, loc.route_id) : undefined;
   const routeId =
     trip?.route_id ||
-    desc.routeId ||
+    run?.routeId ||
     vehicles.find((v) => v.routeId)?.routeId ||
     loc.route_id;
   const route: Route | undefined = routeId
     ? feed?.routes.get(routeId)
     : undefined;
-  const shortName = trip?.raw.trip_short_name?.trim() ?? '';
-  const startDate = loc.start_date || desc.startDate || vehicles[0]?.startDate;
-  const startTime = loc.start_time || desc.startTime || vehicles[0]?.startTime;
-  const direction = trip?.direction_id ?? desc.directionId ?? loc.direction_id;
-  const relationship =
-    presentNumber(update?.trip, 'scheduleRelationship') ??
-    vehicles[0]?.scheduleRelationship;
+  const headsign = run?.headsign || trip?.headsign || '';
+  const shortName = run?.shortName || trip?.raw.trip_short_name?.trim() || '';
+  const shapeId = run?.shapeId || trip?.shape_id || '';
+  const startDate = loc.start_date || run?.startDate || vehicles[0]?.startDate;
+  const startTime = loc.start_time || run?.startTime || vehicles[0]?.startTime;
+  const direction = trip?.direction_id ?? run?.directionId ?? loc.direction_id;
+  const relationship = run?.relationship ?? vehicles[0]?.scheduleRelationship;
+
+  // A duplicate's stop time updates resolve against the trip it copies, so
+  // that trip's stop_times are fetched too.
+  const original = run?.original;
+  const originalId = original?.trip_id;
+  if (feed && originalId && !feed.tripTimesLoaded(originalId)) {
+    feed.loadTripTimes(originalId).catch((err) => {
+      console.error(`[TripPage] loading trip ${originalId} failed`, err);
+    });
+  }
+  const originalTrip = originalId
+    ? feed?.findTrip(originalId, routeId)
+    : undefined;
 
   const predictions = entry?.predictions ?? [];
   const first = vehicles[0];
@@ -303,10 +355,21 @@ export function tripPage<
       : [];
 
   const sections: (TreeSection | null)[] = [
+    tripRemoved(relationship)
+      ? {
+          body: `<p class="text-sm">${escHtml(
+            relationship === TripRelationship.DELETED
+              ? t('trip.deletedNote')
+              : t('trip.canceledNote')
+          )}</p>`,
+        }
+      : null,
     trip || !feed
       ? null
       : {
-          body: `<p class="text-xs opacity-60">${t('trip.notInSchedule')}</p>`,
+          body: `<p class="text-xs opacity-60">${t(
+            original ? 'trip.duplicateNotInSchedule' : 'trip.notInSchedule'
+          )}</p>`,
         },
     {
       body: propList([
@@ -322,7 +385,19 @@ export function tripPage<
               ? mono(routeId)
               : `<span class="opacity-40">${t('trip.noRoute')}</span>`
         ),
-        optionalProp(t('trip.headsign'), escHtml(trip?.headsign ?? '')),
+        original
+          ? prop(
+              t('trip.duplicateOf'),
+              entityLink(
+                ctx,
+                original,
+                originalTrip?.headsign
+                  ? `${originalTrip.headsign} (${original.trip_id})`
+                  : (original.trip_id ?? '')
+              )
+            )
+          : '',
+        optionalProp(t('trip.headsign'), escHtml(headsign)),
         optionalProp(t('trip.shortName'), escHtml(shortName)),
         direction === undefined || direction === null || direction === ''
           ? ''
@@ -332,10 +407,7 @@ export function tripPage<
           startDate ? escHtml(formatServiceDate(startDate)) : ''
         ),
         optionalProp(t('trip.startTime'), escHtml(startTime ?? '')),
-        optionalProp(
-          t('trip.shape'),
-          trip?.shape_id ? mono(trip.shape_id) : ''
-        ),
+        optionalProp(t('trip.shape'), shapeId ? mono(shapeId) : ''),
       ]),
     },
     trip && feed
@@ -355,7 +427,10 @@ export function tripPage<
         }),
       empty: t('trip.noVehicles'),
     }),
-    updateSection(update),
+    updateSection(
+      update,
+      update ? updateVehicle(ctx, update, options.vehicleLink) : ''
+    ),
     { title: t('trip.stopTimes'), body: stopTimes },
     listSection(
       t('trip.alerts'),
@@ -368,7 +443,7 @@ export function tripPage<
 
   return {
     eyebrow,
-    title: shortName || trip?.headsign || label,
+    title: shortName || headsign || label,
     id: tripId,
     titleExtra:
       `${route ? routeBadge(ctx, route) : ''} ${tripRelationshipMark(relationship)}`.trim() ||

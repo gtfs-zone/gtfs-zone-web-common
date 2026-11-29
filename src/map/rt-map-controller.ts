@@ -445,6 +445,28 @@ export abstract class RtMapController<
     }
   }
 
+  /**
+   * A trip the schedule lacks: spotlight its vehicle when one reports, plus
+   * the stops its trip update names that the schedule has. With no vehicle,
+   * frame those stops.
+   */
+  protected focusTripStops(
+    resolve: (positions: V[]) => V | undefined,
+    stopIds: string[]
+  ): void {
+    const vehicle = resolve(this.positions);
+    this.layers.setFocus(
+      vehicle ? { kind: 'vehicle', id: vehicle.key } : null,
+      stopIds
+    );
+    this.following = resolve;
+    if (vehicle) {
+      this.easeToPoint([vehicle.lon, vehicle.lat]);
+    } else {
+      this.fitFocusBounds(this.layers.stopsBounds(stopIds));
+    }
+  }
+
   /** Frame bounds whenever auto-zoom allows it. */
   protected fitFocusBounds(bounds: Bounds | null): void {
     if (!bounds) {
