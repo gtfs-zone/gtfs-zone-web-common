@@ -393,14 +393,14 @@ async function decodeFeed(url: string): Promise<transit_realtime.FeedMessage> {
 }
 
 function readHeader(header: FeedHeader | null | undefined): RawFeedHeader {
-  // `timestamp` arrives as a protobuf Long, not a JS number.
-  const ts = header?.timestamp;
+  // An absent `timestamp` still reads as the prototype's Long 0.
+  const ts = presentNumber(header, 'timestamp');
   return {
     gtfsRealtimeVersion: header?.gtfsRealtimeVersion ?? '',
     incrementality:
       INCREMENTALITY_LABELS[header?.incrementality ?? 0] ??
       String(header?.incrementality ?? ''),
-    timestamp: ts === null || ts === undefined ? null : Number(ts),
+    timestamp: ts ?? null,
   };
 }
 
