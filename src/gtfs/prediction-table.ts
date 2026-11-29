@@ -5,6 +5,7 @@
 
 import type { Prediction } from './rt-index';
 import type { ResolvedEvent } from './stop-time-event';
+import { StopTimeRelationship } from './rt-types';
 import { clockAt, formatScheduleTime, zoneLabel } from './feed-time';
 import {
   derivedClass,
@@ -23,6 +24,8 @@ export interface PredictionRow {
   sequence?: number;
   /** The stop cell's HTML, usually an entity link. */
   stopHtml: string;
+  /** Lines under the stop: what the update changes there (`stopTimeChangeNotes`). */
+  notesHtml?: string;
   prediction?: Prediction;
   /** Scheduled times (HH:MM:SS) shown when there is no prediction. */
   scheduled?: { arrival?: string; departure?: string };
@@ -73,7 +76,7 @@ function headerCells(live: boolean): string {
  * All three cells open the same tooltip.
  */
 function predictionCells(p: Prediction): string {
-  const skipped = p.scheduleRelationship === 1;
+  const skipped = p.scheduleRelationship === StopTimeRelationship.SKIPPED;
   const events = shownEvents(p);
   const label = (ev: ResolvedEvent) =>
     events.length > 1 ? eventIcon(ev.kind) : '';
@@ -83,7 +86,11 @@ function predictionCells(p: Prediction): string {
   const sched = lines(
     (ev) =>
       `${label(ev)}<span class="opacity-50${skipped ? ' line-through' : ''}">${escHtml(
-        ev.scheduledText ? formatScheduleTime(ev.scheduledText) : '—'
+        ev.scheduledText
+          ? formatScheduleTime(ev.scheduledText)
+          : ev.scheduled !== undefined
+            ? clockAt(ev.scheduled)
+            : '—'
       )}</span>`
   );
   const expected = skipped
@@ -136,13 +143,14 @@ export function renderPredictionTable(rows: PredictionRow[]): string {
   const sequenceTitle = escHtml(t('prediction.sequence'));
   const body = rows
     .map((row) => {
-      const skipped = row.prediction?.scheduleRelationship === 1;
+      const skipped =
+        row.prediction?.scheduleRelationship === StopTimeRelationship.SKIPPED;
       const cls = [row.current ? 'bg-base-200' : '', row.rowClass ?? '']
         .join(' ')
         .trim();
       return `<tr class="${cls}" ${row.rowAttrs ?? ''}>
         <td class="text-right tabular-nums opacity-60 align-top">${escHtml(String(row.sequence ?? '—'))}</td>
-        <td class="max-w-0 truncate align-top${skipped ? ' opacity-50 line-through' : ''}">${row.stopHtml}</td>
+        <td class="max-w-0 align-top"><div class="truncate${skipped ? ' opacity-50 line-through' : ''}">${row.stopHtml}</div>${row.notesHtml ?? ''}</td>
         ${row.prediction ? predictionCells(row.prediction) : scheduledCells(row, live)}
       </tr>`;
     })

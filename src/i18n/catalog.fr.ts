@@ -545,6 +545,24 @@ export const fr: Translation<typeof en> = {
   'tripRelationship.duplicated': 'Copie',
   'tripRelationship.deleted': 'Supprimée',
   'tripRelationship.new': 'Nouvelle',
+  'stopRelationship.skipped': 'Non desservi',
+  'stopRelationship.noData': 'Sans données',
+  'stopRelationship.unscheduled': 'Fréquence',
+  'boarding.regular': 'Normal',
+  'boarding.none': 'Aucun',
+  'boarding.phoneAgency': "Appeler l'exploitant",
+  'boarding.coordinateWithDriver': "S'arranger avec le conducteur",
+  'stopChange.platform': 'Quai modifié : {from} vers {to}',
+  'stopChange.platformMark': 'Quai modifié',
+  'stopChange.platformTitle':
+    'Le flux déplace cet arrêt de {from} vers {to} (stop_time_properties.assigned_stop_id).',
+  'stopChange.headsign': 'Destination : {headsign}',
+  'stopChange.headsignChanged': 'Destination modifiée : {headsign}',
+  'stopChange.pickup': 'Montée : {type}',
+  'stopChange.pickupChanged': 'Montée modifiée : {type}',
+  'stopChange.dropOff': 'Descente : {type}',
+  'stopChange.dropOffChanged': 'Descente modifiée : {type}',
+  'stopChange.occupancy': 'Occupation au départ : {occupancy}',
   'common.notReported': 'non indiqué',
   'render.calculated': 'calculé : {how}',
   'render.fromFeed': 'du flux',
@@ -582,7 +600,7 @@ export const fr: Translation<typeof en> = {
   'render.stopNoData':
     "Le flux indique NO_DATA pour cet arrêt : aucune prévision n'est donnée, et toute heure affichée vient des horaires.",
   'render.stopUnscheduled':
-    "Le flux indique cet arrêt comme UNSCHEDULED : il n'est pas dans les horaires de cette course (expérimental).",
+    "Le flux indique cet arrêt comme UNSCHEDULED : la course circule à fréquence (frequencies.txt avec exact_times=0), les horaires ne lui donnent donc pas d'heure fixe.",
   'render.tripRelationship':
     'Le flux indique le schedule_relationship de cette course comme {relationship}.',
   'render.stopRelationship':

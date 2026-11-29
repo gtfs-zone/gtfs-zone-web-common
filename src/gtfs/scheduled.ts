@@ -64,6 +64,10 @@ export interface StopTime {
   stop_sequence: number;
   arrival_time: string;
   departure_time: string;
+  /** Set only when the row has a value. */
+  stop_headsign?: string;
+  pickup_type?: number;
+  drop_off_type?: number;
 }
 
 /** A trip's stop without times: what route sequences and geometry need. */
@@ -873,13 +877,26 @@ function toTrip(row: RawRow): Trip {
 // `stop_sequence` is a string in the CSV and must be compared numerically:
 // '10' < '9' lexically, which would scramble every trip.
 function toStopTime(row: RawRow): StopTime {
-  return {
+  const st: StopTime = {
     trip_id: row.trip_id,
     stop_id: row.stop_id ?? '',
     stop_sequence: parseInt(row.stop_sequence ?? '0'),
     arrival_time: row.arrival_time ?? '',
     departure_time: row.departure_time ?? '',
   };
+  const headsign = row.stop_headsign?.trim();
+  if (headsign) {
+    st.stop_headsign = headsign;
+  }
+  const pickup = finiteOrUndefined(row.pickup_type ?? '');
+  if (pickup !== undefined) {
+    st.pickup_type = pickup;
+  }
+  const dropOff = finiteOrUndefined(row.drop_off_type ?? '');
+  if (dropOff !== undefined) {
+    st.drop_off_type = dropOff;
+  }
+  return st;
 }
 
 function finiteOrUndefined(s: string): number | undefined {

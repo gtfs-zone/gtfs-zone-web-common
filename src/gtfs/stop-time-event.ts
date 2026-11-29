@@ -12,7 +12,12 @@
  */
 
 import type { StopTime } from './scheduled';
-import { presentNumber } from './rt-types';
+import {
+  StopTimeRelationship,
+  TripRelationship,
+  presentNumber,
+  tripRemoved,
+} from './rt-types';
 import type { StopTimeEvent, StopTimeUpdate, TripUpdate } from './rt-types';
 import { feedServiceDate, parseGtfsClock, serviceDayStart } from './feed-time';
 
@@ -22,8 +27,13 @@ export interface ResolvedEvent {
   kind: 'arrival' | 'departure';
   /** The `stop_times` value verbatim, when the stop was matched. */
   scheduledText?: string;
-  /** Epoch seconds of `scheduledText` on the resolved service date. */
+  /**
+   * Epoch seconds: `scheduledText` on the resolved service date, else the
+   * feed's `scheduled_time`.
+   */
   scheduled?: number;
+  /** `schedule` for stop_times, `feed` for `StopTimeEvent.scheduled_time`. */
+  scheduledFrom?: 'schedule' | 'feed';
   /** Epoch seconds. */
   time?: number;
   timeFrom?: ValueOrigin;
@@ -70,9 +80,13 @@ export function matchStopTime(
 /**
  * Resolve both events of one StopTimeUpdate.
  *
- * Derivation only runs where the schedule applies: a SCHEDULED (or unset) stop
- * on a SCHEDULED (or unset) trip. A SKIPPED or NO_DATA stop, or an ADDED,
- * CANCELED, REPLACEMENT or DUPLICATED trip, shows only what the feed sent.
+ * Derivation only runs where a scheduled time applies: a SCHEDULED (or unset)
+ * stop on a SCHEDULED (or unset) trip, or any event whose `scheduled_time` the
+ * feed sent. A SKIPPED or NO_DATA stop, or an ADDED, CANCELED, REPLACEMENT or
+ * DUPLICATED trip without `scheduled_time`, shows only what the feed sent.
+ *
+ * An UNSCHEDULED stop or trip runs on frequencies.txt with exact_times=0, so
+ * its stop_times clock values are a template, not times: they are left out.
  */
 export function resolveStopTimeUpdate(
   stu: StopTimeUpdate,
@@ -83,11 +97,14 @@ export function resolveStopTimeUpdate(
   const stopRel = presentNumber(stu, 'scheduleRelationship');
   const tripRel = presentNumber(update.trip, 'scheduleRelationship');
   const derive = !stopRel && !tripRel;
+  const frequency =
+    stopRel === StopTimeRelationship.UNSCHEDULED ||
+    tripRel === TripRelationship.UNSCHEDULED;
 
   const arrival = readEvent('arrival', stu.arrival);
   const departure = readEvent('departure', stu.departure);
   const st = match.stopTime;
-  if (st) {
+  if (st && !frequency) {
     arrival.scheduledText = st.arrival_time || undefined;
     departure.scheduledText = st.departure_time || undefined;
   }
@@ -104,12 +121,30 @@ export function resolveStopTimeUpdate(
         anchor
       );
 
+  const feedScheduled = {
+    arrival: presentNumber(stu.arrival, 'scheduledTime'),
+    departure: presentNumber(stu.departure, 'scheduledTime'),
+  };
   for (const ev of [arrival, departure]) {
+    // The feed's scheduled_time is for trips the schedule does not time: it
+    // wins on an ADDED/NEW/DUPLICATED/... trip, else fills a missing clock.
+    const fromFeed = feedScheduled[ev.kind];
     const clock = parseGtfsClock(ev.scheduledText);
-    if (clock !== null && dayStart !== null) {
+    if (fromFeed !== undefined && (tripRel || clock === null)) {
+      ev.scheduled = fromFeed;
+      ev.scheduledFrom = 'feed';
+      ev.scheduledText = undefined;
+    } else if (clock !== null && dayStart !== null) {
       ev.scheduled = dayStart + clock;
+      ev.scheduledFrom = 'schedule';
     }
-    if (!derive || ev.scheduled === undefined) {
+    const applies =
+      ev.scheduledFrom === 'feed'
+        ? stopRel !== StopTimeRelationship.SKIPPED &&
+          stopRel !== StopTimeRelationship.NO_DATA &&
+          !tripRemoved(tripRel)
+        : derive;
+    if (!applies || ev.scheduled === undefined) {
       continue;
     }
     if (ev.time === undefined && ev.delay !== undefined) {

@@ -189,6 +189,22 @@ export function formatScheduledTime(
   return `${clock} ${zoneLabel()}`;
 }
 
+/**
+ * An event's scheduled time: the `stop_times` clock, else the feed's
+ * `scheduled_time`. Undefined when it has neither.
+ */
+export function eventScheduledTime(
+  ev: ResolvedEvent,
+  withZone = true
+): string | undefined {
+  if (ev.scheduledText) {
+    return formatScheduledTime(ev.scheduledText, withZone);
+  }
+  return ev.scheduled === undefined
+    ? undefined
+    : formatEpochTime(ev.scheduled, withZone);
+}
+
 export function formatAbsolute(seconds: number | undefined): string {
   if (seconds === undefined) {
     return '—';
@@ -286,7 +302,7 @@ export function shownEvents(p: Prediction): ResolvedEvent[] {
   if (a.reported) {
     return [a];
   }
-  return [d.scheduledText ? d : a];
+  return [d.scheduledText || d.scheduled !== undefined ? d : a];
 }
 
 /** The one event a compact display shows: departure over arrival. */
@@ -316,10 +332,16 @@ function eventTooltip(ev: ResolvedEvent): string {
   const rows = [
     tipRow(
       t('prediction.scheduled'),
-      ev.scheduledText ? escHtml(formatScheduleTime(ev.scheduledText)) : none,
+      ev.scheduledText
+        ? escHtml(formatScheduleTime(ev.scheduledText))
+        : ev.scheduled !== undefined
+          ? escHtml(formatEpochTime(ev.scheduled))
+          : none,
       ev.scheduledText
         ? `stop_times ${ev.kind}_time <code>${escHtml(ev.scheduledText)}</code>`
-        : escHtml(t('render.noStopTimesRow'))
+        : ev.scheduledFrom === 'feed'
+          ? `${escHtml(t('render.fromFeed'))} <code>${ev.kind}.scheduled_time</code>`
+          : escHtml(t('render.noStopTimesRow'))
     ),
     tipRow(
       t('prediction.expected'),
@@ -402,8 +424,9 @@ function stopTimeUpdateFields(stu: StopTimeUpdate): string {
     const n = presentNumber(msg, field);
     return n === undefined ? absent : escHtml(String(n));
   };
-  const time = (msg: object | null | undefined): string => {
-    const n = presentNumber(msg, 'time');
+  const props = stu.stopTimeProperties;
+  const time = (msg: object | null | undefined, field = 'time'): string => {
+    const n = presentNumber(msg, field);
     return n === undefined
       ? absent
       : `${escHtml(String(n))} <span class="opacity-70">${escHtml(formatEpochTime(n))}</span>`;
@@ -418,6 +441,19 @@ function stopTimeUpdateFields(stu: StopTimeUpdate): string {
     ['departure.time', time(stu.departure)],
     ['departure.delay', value(stu.departure, 'delay')],
     ['departure.uncertainty', value(stu.departure, 'uncertainty')],
+    ['arrival.scheduled_time', time(stu.arrival, 'scheduledTime')],
+    ['departure.scheduled_time', time(stu.departure, 'scheduledTime')],
+    ['departure_occupancy_status', value(stu, 'departureOccupancyStatus')],
+    [
+      'stop_time_properties.assigned_stop_id',
+      props?.assignedStopId ? escHtml(props.assignedStopId) : absent,
+    ],
+    [
+      'stop_time_properties.stop_headsign',
+      props?.stopHeadsign ? escHtml(props.stopHeadsign) : absent,
+    ],
+    ['stop_time_properties.pickup_type', value(props, 'pickupType')],
+    ['stop_time_properties.drop_off_type', value(props, 'dropOffType')],
     [
       'schedule_relationship',
       rel === undefined
@@ -577,20 +613,31 @@ export function tripRelationshipMark(relationship: number | undefined): string {
 /** Classes for the label of a trip that will not run (CANCELED, DELETED). */
 export const REMOVED_TRIP_CLASS = 'line-through opacity-60';
 
-/** The badge for a stop_time_update's schedule_relationship, or '' when SCHEDULED or unreported. */
+/** A stop_time_update's schedule_relationship in plain language. */
+const STOP_TIME_RELATIONSHIP_NAMES: Record<number, string> = {
+  1: t('stopRelationship.skipped'),
+  2: t('stopRelationship.noData'),
+  3: t('stopRelationship.unscheduled'),
+};
+
+/**
+ * The badge for a stop_time_update's schedule_relationship, or '' when
+ * SCHEDULED or unreported. The label is plain language; the spec value is in
+ * the title.
+ */
 export function stopTimeRelationshipMark(
   relationship: number | undefined
 ): string {
   if (relationship === undefined || relationship === 0) {
     return '';
   }
-  const label =
+  const spec =
     STOP_TIME_SCHEDULE_RELATIONSHIP_LABELS[relationship] ??
     String(relationship);
   const title =
     STOP_TIME_RELATIONSHIP_TITLES[relationship] ??
-    t('render.stopRelationship', { relationship: label });
-  return feedMark(label, title);
+    t('render.stopRelationship', { relationship: spec });
+  return feedMark(STOP_TIME_RELATIONSHIP_NAMES[relationship] ?? spec, title);
 }
 
 /** The standard explanation behind every derived `current_stop_sequence`. */

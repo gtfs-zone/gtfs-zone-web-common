@@ -105,7 +105,14 @@ export interface Prediction {
   stu: StopTimeUpdate;
   /** The descriptor's trip_id, `''` when it names none. */
   trip_id: string;
+  /** The scheduled stop. */
   stop_id: string;
+  /**
+   * `stop_time_properties.assigned_stop_id` when it names another stop: the
+   * stop the vehicle calls at instead (a platform change). The prediction is
+   * indexed under both stops.
+   */
+  assignedStopId?: string;
   stop_sequence: number | undefined;
   /** Epoch seconds, when the producer gave an absolute time. */
   arrival?: number;
@@ -342,12 +349,14 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
         this.nowSeconds
       );
 
+      const assigned = stu.stopTimeProperties?.assignedStopId?.trim();
       predictions.push({
         update,
         entry,
         stu,
         trip_id: tripId,
         stop_id: stopId,
+        assignedStopId: assigned && assigned !== stopId ? assigned : undefined,
         stop_sequence: sequence,
         arrival,
         departure,
@@ -363,6 +372,9 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
 
     for (const p of predictions) {
       push(this.predictionsByStop, p.stop_id, p);
+      if (p.assignedStopId) {
+        push(this.predictionsByStop, p.assignedStopId, p);
+      }
     }
   }
 
@@ -638,10 +650,14 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     limit: number,
     nowSeconds = Date.now() / 1000
   ): Prediction[] {
-    const all: Prediction[] = [];
+    // A platform change lists one prediction under two of the platforms.
+    const seen = new Set<Prediction>();
     for (const id of stopIds) {
-      all.push(...(this.predictionsByStop.get(id) ?? []));
+      for (const p of this.predictionsByStop.get(id) ?? []) {
+        seen.add(p);
+      }
     }
+    const all = [...seen];
     const future = all.filter(
       (p) => p.time === undefined || p.time >= nowSeconds - 60
     );
