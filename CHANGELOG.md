@@ -1,3 +1,14 @@
+## v7.20.1 (2026-11-29)
+
+### Fix
+
+- **rt-index**: resolve stop time updates that carry only stop_sequence
+- **rt-poller**: read an absent FeedHeader timestamp as null
+
+### Refactor
+
+- **rt-types**: aliases for the GTFS-RT messages
+
 ## v7.20.0 (2026-11-27)
 
 ### Feat
