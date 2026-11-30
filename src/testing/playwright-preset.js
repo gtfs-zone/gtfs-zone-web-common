@@ -2,7 +2,8 @@
 /**
  * Shared Playwright config for the apps' screenshot and UI specs: light, dark
  * and mobile projects, fixed viewport, scale, locale and time zone, the built
- * app on `vite preview`, and the Argos reporter (uploads only on CI).
+ * app on `vite preview`, the Chromium args Argos recommends for stable font
+ * rendering, and the Argos reporter (uploads only on CI).
  *
  * In an app's `playwright.config.ts`:
  *
@@ -27,6 +28,8 @@ import { defineConfig } from '@playwright/test';
 
 const DESKTOP = { width: 1600, height: 1000 };
 const MOBILE = { width: 390, height: 844 };
+// Matches RECOMMENDED_CHROMIUM_ARGS in @argos-ci/playwright's reporter, which warns without them.
+const CHROMIUM_ARGS = ['--disable-lcd-text', '--font-render-hinting=none'];
 
 /**
  * @param {PlaywrightPresetOptions} [options]
@@ -59,6 +62,7 @@ export function playwrightPreset({
       locale: 'en-US',
       timezoneId: 'America/New_York',
       contextOptions: { reducedMotion: 'reduce' },
+      launchOptions: { args: CHROMIUM_ARGS },
       screenshot: 'only-on-failure',
       trace: ci ? 'on-first-retry' : 'off',
     },
