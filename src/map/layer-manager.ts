@@ -81,9 +81,20 @@ import {
   focusTopPaint,
   stationDotPaint,
   stopFillColor,
+  stopsBackgroundLayout,
   stopsBackgroundPaint,
   type StopStyleOptions,
 } from './stop-layer-style';
+import {
+  CROWD_LEVELS,
+  VEHICLE_ZOOMS,
+  crowdAt,
+  crowdLevels,
+  scaleAt,
+  sizeAt,
+  worldPoint,
+  type VehicleSizeKind,
+} from './vehicle-size';
 
 /**
  * Counts of feed data the map could not draw: a stop with no id, or a vehicle
@@ -111,6 +122,7 @@ const VEHICLES_HALO_LAYER = 'vehicles-halo';
 const VEHICLES_CASING_LAYER = 'vehicles-casing';
 const VEHICLES_DOT_LAYER = 'vehicles-dot';
 const VEHICLES_ARROW_CASING_LAYER = 'vehicles-arrow-casing';
+const VEHICLES_ARROW_RING_LAYER = 'vehicles-arrow-ring';
 const VEHICLES_ARROW_LAYER = 'vehicles-arrow';
 const VEHICLES_CLICKAREA_LAYER = 'vehicles-clickarea';
 
@@ -134,6 +146,7 @@ const LAYER_ORDER = [
   VEHICLES_CASING_LAYER,
   VEHICLES_DOT_LAYER,
   VEHICLES_ARROW_CASING_LAYER,
+  VEHICLES_ARROW_RING_LAYER,
   VEHICLES_ARROW_LAYER,
   VEHICLES_CLICKAREA_LAYER,
 ] as const;
@@ -180,6 +193,12 @@ const FADE_BANDS: StopFadeBands = {
  * dots to avoid, and its one nearby stop should show at any zoom.
  */
 const STOP_FADE_MIN_STOPS = 50;
+
+/**
+ * Relative change in the vehicles' ground spacing below which their sizes are
+ * left as they are.
+ */
+const RESCALE_TOLERANCE = 0.05;
 
 /** Opacity of stops, routes and vehicles off the spotlighted route. */
 const SPOTLIGHT_STOP_DIM = 0.15;
@@ -264,8 +283,7 @@ const byZoom = (...stops: unknown[]): ExpressionSpecification =>
   ] as unknown as ExpressionSpecification;
 
 /**
- * Ring widths in pixels around every vehicle, dots and arrows alike, focused
- * and not: the inner ring (white, or the route color on a scheduled vehicle),
+ * Ring widths in pixels around every vehicle dot, focused and not: the inner ring (white, or the route color on a scheduled vehicle),
  * then the dark ring.
  */
 const VEHICLE_RINGS = {
@@ -274,97 +292,56 @@ const VEHICLE_RINGS = {
   dark: 1,
 };
 
-type VehicleSizeKind = 'casing' | 'arrow' | 'halo' | 'hit';
+/** Ground spacing between the vehicles in view, by zoom. */
+type Crowd = (z: number) => number;
 
 /**
- * Vehicle sizes as [zoom, value, ...] stops: `full` where vehicles are spread
- * out, and the `floor` a crowd never shrinks them below. The casing is the
- * dot's outer edge, both rings included. The same table as
- * gtfs-zone-timetable-sites' `map.js`.
+ * A vehicle size by zoom at the crowd's ground spacing `world`; `out` wraps
+ * each stop's value.
  */
-const VEHICLE_SIZE: Record<
-  VehicleSizeKind,
-  { full: number[]; floor: number[] }
-> = {
-  casing: {
-    full: [8, 7, 14, 9.5, 18, 13],
-    floor: [10, 4.25, 12, 5.05, 15, 7.5, 18, 12],
-  },
-  arrow: {
-    full: [8, 0.6, 14, 0.85, 18, 1.15],
-    floor: [10, 0.3, 12, 0.36, 15, 0.6, 18, 1],
-  },
-  halo: {
-    full: [8, 11, 14, 17, 18, 23],
-    floor: [10, 9, 12, 10, 15, 13, 18, 20],
-  },
-  hit: { full: [8, 12, 14, 15, 18, 20], floor: [10, 10, 15, 14, 18, 20] },
-};
-
-/** Every zoom any vehicle size has a stop at. */
-const VEHICLE_ZOOMS = [
-  ...new Set(
-    Object.values(VEHICLE_SIZE).flatMap(({ full, floor }) =>
-      [...full, ...floor].filter((_, i) => i % 2 === 0)
-    )
-  ),
-].sort((a, b) => a - b);
-
-/** The value of [zoom, value, ...] stops at zoom z, linear between stops. */
-function stopAt(stops: number[], z: number): number {
-  if (z <= stops[0]) {
-    return stops[1];
-  }
-  for (let i = 2; i < stops.length; i += 2) {
-    if (z <= stops[i]) {
-      return (
-        stops[i - 1] +
-        ((stops[i + 1] - stops[i - 1]) * (z - stops[i - 2])) /
-          (stops[i] - stops[i - 2])
-      );
-    }
-  }
-  return stops[stops.length - 1];
-}
-
-/** A vehicle size at zoom z: the full size times scale, never below the floor. */
-function sizeAt(kind: VehicleSizeKind, scale: number, z: number): number {
-  const { full, floor } = VEHICLE_SIZE[kind];
-  return Math.max(stopAt(floor, z), stopAt(full, z) * scale);
-}
-
-/** A vehicle size by zoom; `out` wraps each stop's value. */
 function vehicleSize(
   kind: VehicleSizeKind,
-  scale: number,
+  world: Crowd,
   out: (v: number) => unknown = (v) => v
 ): ExpressionSpecification {
   return byZoom(
-    ...VEHICLE_ZOOMS.flatMap((z) => [z, out(sizeAt(kind, scale, z))])
+    ...VEHICLE_ZOOMS.flatMap((z) => [z, out(sizeAt(kind, world(z), z))])
   );
 }
 
-/**
- * The widest arrow halo an icon-size can draw. MapLibre's SDF shader puts the
- * halo edge at alpha (6 - width / size) / 8, smoothed by 0.105 / size; past
- * this width the edge reaches alpha 0 and the halo fills the whole image square.
- */
-const arrowHalo = (size: number, width: number): number =>
-  Math.max(0, Math.min(width, 6 * size - 0.84));
+/** Share of the dot's radius its two rings may take at most. */
+const VEHICLE_RING_SHARE = 0.5;
 
 /**
- * Every vehicle's rings by zoom, the same for dots and arrows: both rings
- * shrink together to fit the widest halo the arrow can draw at that zoom.
- * `f({ inner, dark }, z)` gives each stop's value.
+ * Ring widths around the arrow in `vehicle-arrow` image pixels, so they scale
+ * with icon-size: the inner ring (wider on a scheduled vehicle), then the dark
+ * ring. Baked into the ring and casing images rather than drawn as a halo.
+ */
+const ARROW_RINGS = { inner: 2, scheduled: 3.5, dark: 1.5 };
+
+/** The arrow images: the fill, then each ring and casing grown out to its width. */
+const ARROW_IMAGES: Record<string, number> = {
+  'vehicle-arrow': 0,
+  'vehicle-arrow-ring': ARROW_RINGS.inner,
+  'vehicle-arrow-ring-wide': ARROW_RINGS.scheduled,
+  'vehicle-arrow-casing': ARROW_RINGS.inner + ARROW_RINGS.dark,
+  'vehicle-arrow-casing-wide': ARROW_RINGS.scheduled + ARROW_RINGS.dark,
+};
+
+/**
+ * Every vehicle's rings by zoom: both rings shrink together where they would
+ * take more than VEHICLE_RING_SHARE of the dot. `f({ inner, dark }, z)` gives
+ * each stop's value.
  */
 function vehicleRings(
-  scale: number,
+  world: Crowd,
   f: (rings: { inner: number; dark: number }, z: number) => number
 ): ExpressionSpecification {
   const { inner, scheduled, dark } = VEHICLE_RINGS;
   const rings = (z: number, width: number) => {
     const total = width + dark;
-    const fit = arrowHalo(sizeAt('arrow', scale, z), total) / total;
+    const room = VEHICLE_RING_SHARE * sizeAt('casing', world(z), z);
+    const fit = Math.min(1, room / total);
     return f({ inner: width * fit, dark: dark * fit }, z);
   };
   return byZoom(
@@ -400,86 +377,71 @@ type VehicleSized =
       ExpressionSpecification,
     ];
 
-/** Each sized vehicle property at scale. */
-function vehicleSizes(scale: number): VehicleSized[] {
+/** Each sized vehicle property at the crowd's ground spacing `world`. */
+function vehicleSizes(world: Crowd): VehicleSized[] {
   return [
     [
       VEHICLES_HALO_LAYER,
       'paint',
       'circle-radius',
-      vehicleSize('halo', scale, (v) => ['case', FOCUSED, v, 0]),
+      vehicleSize('halo', world, (v) => ['case', FOCUSED, v, 0]),
     ],
     [
       VEHICLES_CASING_LAYER,
       'paint',
       'circle-radius',
-      vehicleSize('casing', scale),
+      vehicleSize('casing', world),
     ],
     [
       VEHICLES_DOT_LAYER,
       'paint',
       'circle-radius',
       vehicleRings(
-        scale,
-        (r, z) => sizeAt('casing', scale, z) - r.inner - r.dark
+        world,
+        (r, z) => sizeAt('casing', world(z), z) - r.inner - r.dark
       ),
     ],
     [
       VEHICLES_DOT_LAYER,
       'paint',
       'circle-stroke-width',
-      vehicleRings(scale, (r) => r.inner),
+      vehicleRings(world, (r) => r.inner),
     ],
-    [
+    ...[
       VEHICLES_ARROW_CASING_LAYER,
+      VEHICLES_ARROW_RING_LAYER,
+      VEHICLES_ARROW_LAYER,
+    ].map((id): VehicleSized => [
+      id,
       'layout',
       'icon-size',
-      vehicleSize('arrow', scale),
-    ],
-    [
-      VEHICLES_ARROW_CASING_LAYER,
-      'paint',
-      'icon-halo-width',
-      vehicleRings(scale, (r) => r.inner + r.dark),
-    ],
-    [VEHICLES_ARROW_LAYER, 'layout', 'icon-size', vehicleSize('arrow', scale)],
-    [
-      VEHICLES_ARROW_LAYER,
-      'paint',
-      'icon-halo-width',
-      vehicleRings(scale, (r) => r.inner),
-    ],
+      vehicleSize('arrow', world),
+    ]),
     [
       VEHICLES_CLICKAREA_LAYER,
       'paint',
       'circle-radius',
-      vehicleSize('hit', scale),
+      vehicleSize('hit', world),
     ],
   ];
 }
 
-/**
- * How far to shrink vehicles where they crowd: the mean spacing between the
- * vehicles in view over the full hit area's diameter d at this zoom, at most
- * 1. Spacing is sqrt(area / count) over the area they occupy, the cells of a
- * d-pixel grid holding a vehicle, so empty parts of the view do not count:
- * sqrt(cells * d^2 / count) / d.
- */
-function crowdScale(map: MapLibreMap, features: GeoJSON.Feature[]): number {
-  const d = 2 * stopAt(VEHICLE_SIZE.hit.full, map.getZoom());
-  const view = map.getBounds();
-  const cells = new Set<string>();
-  let n = 0;
-  for (const f of features) {
-    const at = (f.geometry as GeoJSON.Point).coordinates as [number, number];
-    if (!view.contains(at)) {
-      continue;
-    }
-    const p = map.project(at);
-    cells.add(`${Math.floor(p.x / d)},${Math.floor(p.y / d)}`);
-    n++;
-  }
-  return n ? Math.min(1, Math.sqrt(cells.size / n)) : 1;
+/** `crowdLevels` for the vehicles in the map's view. */
+function crowdWorld(map: MapLibreMap, features: GeoJSON.Feature[]): number[] {
+  const b = map.getBounds();
+  const [x0, y0] = worldPoint(b.getWest(), b.getNorth());
+  const [x1, y1] = worldPoint(b.getEast(), b.getSouth());
+  const view = {
+    x: (x0 + x1) / 2,
+    y: (y0 + y1) / 2,
+    halfW: (x1 - x0) / 2,
+    halfH: (y1 - y0) / 2,
+  };
+  const points = features.map((f) => {
+    const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+    return worldPoint(lng, lat);
+  });
+  return crowdLevels(points, view, map.getZoom());
 }
 
 /** A feature the map can focus. A vehicle hit also carries the app's `X`. */
@@ -513,8 +475,8 @@ export class LayerManager<
   private tileGen = 0;
   private vehiclesData: GeoJSON.FeatureCollection = EMPTY;
   private latestVehicles: V[] = [];
-  /** How far crowded vehicles are drawn smaller, from `crowdScale`. */
-  private vehicleScale = 1;
+  /** Ground spacing of the vehicles in view at each crowd level, from `crowdWorld`. */
+  private vehicleWorld: number[] = CROWD_LEVELS.map(() => Infinity);
 
   private focus: FocusTarget = null;
   /** The stop whose strip row is hovered in the panel, if any. */
@@ -918,9 +880,11 @@ export class LayerManager<
         sortKey
       );
     }
-    // icon-opacity covers the SDF fill and its halo together, so each arrow
-    // layer fades as one mark.
-    for (const id of [VEHICLES_ARROW_CASING_LAYER, VEHICLES_ARROW_LAYER]) {
+    for (const id of [
+      VEHICLES_ARROW_CASING_LAYER,
+      VEHICLES_ARROW_RING_LAYER,
+      VEHICLES_ARROW_LAYER,
+    ]) {
       if (this.map.getLayer(id)) {
         this.map.setPaintProperty(id, 'icon-opacity', opacity);
         this.map.setLayoutProperty(id, 'symbol-sort-key', sortKey);
@@ -1276,6 +1240,7 @@ export class LayerManager<
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
       filter: TOP_LEVEL_STOPS_FILTER,
+      layout: stopsBackgroundLayout(),
       paint: stopsBackgroundPaint(this.stopStyle, this.stopFade(null)),
     });
 
@@ -1322,12 +1287,31 @@ export class LayerManager<
 
   /** Resizes the vehicle layers when the crowd in view changes. */
   private rescaleVehicles(): void {
-    const next = crowdScale(this.map, this.vehiclesData.features);
-    if (next === this.vehicleScale) {
+    const next = crowdWorld(this.map, this.vehiclesData.features);
+    // The sizes already follow the zoom, so what is left is the change from
+    // vehicles entering or leaving the view. Skip small ones: icon-size is a
+    // layout property and each update re-lays the symbols out. The scale is
+    // proportional to the spacing, so a relative spacing change bounds it.
+    const prev = this.vehicleWorld;
+    if (
+      prev.length === next.length &&
+      next.every(
+        (w, i) =>
+          w === prev[i] ||
+          Math.abs(w - prev[i]) <= RESCALE_TOLERANCE * Math.min(w, prev[i])
+      )
+    ) {
       return;
     }
-    this.vehicleScale = next;
-    for (const [id, kind, prop, value] of vehicleSizes(next)) {
+    this.vehicleWorld = next;
+    const z = this.map.getZoom();
+    const world = crowdAt(next, z);
+    console.log(
+      `[LayerManager] vehicle crowd: spacing ${world.toPrecision(3)} at z0, scale ${scaleAt(world, z).toFixed(2)} at z${z.toFixed(1)}`
+    );
+    for (const [id, kind, prop, value] of vehicleSizes((z) =>
+      crowdAt(next, z)
+    )) {
       if (!this.map.getLayer(id)) {
         continue;
       }
@@ -1343,17 +1327,17 @@ export class LayerManager<
    * A route-colored dot, or a route-colored arrow for vehicles with a bearing,
    * both in an inner ring then a dark ring, plus a halo around the focused one.
    * A scheduled vehicle is hollow: white fill, route-colored inner ring. Sizes
-   * shrink by `vehicleScale` where vehicles crowd.
+   * shrink where vehicles crowd, by a scale built from `vehicleWorld` into
+   * every zoom stop so it follows the zoom as it happens.
    */
   private addVehicleLayers(): void {
     if (this.map.getLayer(VEHICLES_DOT_LAYER)) {
       return;
     }
     const size = new Map(
-      vehicleSizes(this.vehicleScale).map(([id, , prop, value]) => [
-        `${id} ${prop}`,
-        value,
-      ])
+      vehicleSizes((z) => crowdAt(this.vehicleWorld, z)).map(
+        ([id, , prop, value]) => [`${id} ${prop}`, value]
+      )
     );
     const sized = (id: string, prop: string) => size.get(`${id} ${prop}`)!;
     const fill = [
@@ -1379,9 +1363,7 @@ export class LayerManager<
       true,
     ] as unknown as FilterSpecification;
 
-    // Focus halo: a soft ring that only exists for the focused vehicle. The
-    // arrow's size is a layout property and so cannot read feature-state; the
-    // halo carries the emphasis instead.
+    // Focus halo: a soft ring that only exists for the focused vehicle.
     this.map.addLayer({
       id: VEHICLES_HALO_LAYER,
       type: 'circle',
@@ -1421,11 +1403,24 @@ export class LayerManager<
       },
     });
 
-    // The arrow as the dot: a dark arrow with a dark halo out to both rings,
-    // under the filled arrow with the inner ring as its halo.
-    for (const [id, color, halo] of [
-      [VEHICLES_ARROW_CASING_LAYER, VEHICLE_CASING_COLOR, VEHICLE_CASING_COLOR],
-      [VEHICLES_ARROW_LAYER, fill, inner],
+    // The arrow as the dot: the fill on its inner ring on its dark casing, each
+    // a grown copy of the arrow, so every part shares one icon-size and no
+    // halo is drawn.
+    const wide = (image: string) =>
+      [
+        'case',
+        SCHEDULED,
+        `${image}-wide`,
+        image,
+      ] as unknown as ExpressionSpecification;
+    for (const [id, image, color] of [
+      [
+        VEHICLES_ARROW_CASING_LAYER,
+        wide('vehicle-arrow-casing'),
+        VEHICLE_CASING_COLOR,
+      ],
+      [VEHICLES_ARROW_RING_LAYER, wide('vehicle-arrow-ring'), inner],
+      [VEHICLES_ARROW_LAYER, 'vehicle-arrow', fill],
     ] as const) {
       this.map.addLayer({
         id,
@@ -1433,7 +1428,7 @@ export class LayerManager<
         source: VEHICLES_SOURCE,
         filter: bearing,
         layout: {
-          'icon-image': 'vehicle-arrow',
+          'icon-image': image,
           'icon-size': sized(id, 'icon-size'),
           'icon-rotate': ['get', 'bearing'],
           'icon-rotation-alignment': 'map',
@@ -1442,8 +1437,6 @@ export class LayerManager<
         },
         paint: {
           'icon-color': color,
-          'icon-halo-color': halo,
-          'icon-halo-width': sized(id, 'icon-halo-width'),
         },
       });
     }
@@ -1465,8 +1458,8 @@ export class LayerManager<
   /**
    * A north-pointing arrow as an SDF, so `icon-color` tints it per route: each
    * pixel's alpha is MapLibre's encoding of its signed distance d to the
-   * outline, (6 - d) / 8 with d > 0 outside, so halos are even rings out to
-   * 6 pixels.
+   * outline, (6 - d) / 8 with d > 0 outside. Each of ARROW_IMAGES is the
+   * same arrow grown out by its width, (6 - (d - grow)) / 8.
    *
    * Separate from `gtfs-zone-web-common`'s `map-icons.ts`: that file's `route-arrow` is a
    * white-on-dark chevron laid along a line, not a tintable vehicle marker.
@@ -1476,13 +1469,15 @@ export class LayerManager<
       return;
     }
 
-    const size = 48;
+    // A 48-pixel arrow centred in a canvas padded for the widest grown copy.
+    const pad = 6;
+    const size = 48 + 2 * pad;
     const shape: [number, number][] = [
-      [size / 2, 6],
-      [size - 10, size - 8],
-      [size / 2, size - 16],
-      [10, size - 8],
-    ];
+      [24, 6],
+      [38, 40],
+      [24, 32],
+      [10, 40],
+    ].map(([x, y]) => [x + pad, y + pad]);
     const edges = shape.map((a, i) => [a, shape[(i + 1) % shape.length]]);
     const segmentDistance = (
       x: number,
@@ -1505,22 +1500,27 @@ export class LayerManager<
       ).length %
         2 ===
       1;
-    const data = new Uint8ClampedArray(size * size * 4);
+    const dist = new Float64Array(size * size);
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const x = px + 0.5;
         const y = py + 0.5;
-        const d =
+        dist[py * size + px] =
           Math.min(...edges.map((e) => segmentDistance(x, y, e))) *
           (inside(x, y) ? -1 : 1);
-        data[(py * size + px) * 4 + 3] = Math.round((255 * (6 - d)) / 8);
       }
     }
-    this.map.addImage(
-      'vehicle-arrow',
-      { width: size, height: size, data },
-      { sdf: true }
-    );
+    for (const [name, grow] of Object.entries(ARROW_IMAGES)) {
+      const data = new Uint8ClampedArray(size * size * 4);
+      dist.forEach((d, i) => {
+        data[i * 4 + 3] = Math.round((255 * (6 - (d - grow))) / 8);
+      });
+      this.map.addImage(
+        name,
+        { width: size, height: size, data },
+        { sdf: true }
+      );
+    }
   }
 
   // ── Interaction ────────────────────────────────────────────────────────────
