@@ -1,3 +1,9 @@
+## v7.23.1 (2026-11-30)
+
+### Fix
+
+- **about**: link the feed list note to sites.gtfs.zone
+
 ## v7.23.0 (2026-11-30)
 
 ### Feat
