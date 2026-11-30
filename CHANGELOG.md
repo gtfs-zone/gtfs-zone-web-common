@@ -1,3 +1,11 @@
+## v7.23.0 (2026-11-30)
+
+### Feat
+
+- **map**: measure the vehicle crowd per zoom level and bake arrow rings into images
+- **map**: resize vehicles during a zoom instead of after it
+- **map**: shrink stations smoothly below z11 and draw them above stops
+
 ## v7.22.0 (2026-11-29)
 
 ### Feat
