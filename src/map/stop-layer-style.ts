@@ -20,6 +20,7 @@ import type {
 } from 'maplibre-gl';
 
 type CirclePaint = CircleLayerSpecification['paint'];
+type CircleLayout = CircleLayerSpecification['layout'];
 
 /** Layer ids this module paints, in the order they must be added. */
 export const STOP_FOCUS_HALO_LAYER = 'stops-focus-halo';
@@ -84,7 +85,10 @@ export function stopRadiusAt(
 }
 
 /**
- * The full zoom ramp of `stopRadiusAt`. `wrap` lets a layer that only draws in
+ * The full zoom ramp of `stopRadiusAt`. The ramp starts at z8, where stations
+ * fade in, so a zoomed-out station starts small and grows the way a plain stop
+ * does instead of holding its z11 size. Plain stops are faded out below z10.5,
+ * so the z8 stop only shows on stations and child nodes. `wrap` lets a layer that only draws in
  * one feature state (the focus redraw) collapse every stop to 0 instead.
  */
 export function stopRadiusByZoom(
@@ -95,6 +99,8 @@ export function stopRadiusByZoom(
     'interpolate',
     ['linear'],
     ['zoom'],
+    8,
+    wrap(stopRadiusAt(plainRadius, 0.25)),
     11,
     wrap(stopRadiusAt(plainRadius, 0.45)),
     13.5,
@@ -140,6 +146,8 @@ export function focusHaloRadius(): ExpressionSpecification {
     'interpolate',
     ['linear'],
     ['zoom'],
+    8,
+    ['case', HALO_LIT, 10, 0],
     11,
     ['case', HALO_LIT, 14, 0],
     16,
@@ -218,6 +226,8 @@ export function stopsBackgroundPaint(
       'interpolate',
       ['linear'],
       ['zoom'],
+      8,
+      ['case', HALO_FOCUSED, 1.2, 0.8],
       11,
       ['case', HALO_FOCUSED, 1.6, 1.2],
       16,
@@ -227,6 +237,21 @@ export function stopsBackgroundPaint(
     ] as unknown as ExpressionSpecification,
     'circle-opacity': fadeOpacity,
     'circle-stroke-opacity': fadeOpacity,
+  };
+}
+
+/**
+ * Layout for the stop circles: stations draw above plain stops where the two
+ * overlap. Reads only feature properties, so it never needs a re-layout.
+ */
+export function stopsBackgroundLayout(): CircleLayout {
+  return {
+    'circle-sort-key': [
+      'case',
+      ['==', ['get', 'location_type'], 1],
+      1,
+      0,
+    ] as unknown as ExpressionSpecification,
   };
 }
 
@@ -264,7 +289,8 @@ export function focusTopPaint(options: StopStyleOptions): CirclePaint {
 /**
  * Small dot at the center of a station, marking it as one. Goes on top of the
  * white station circle, and after the focus redraw so a focused station keeps
- * its dot. `fadeOpacity` is the caller's station-band zoom fade.
+ * its dot. The dot grows in from nothing at z8, where it would only be noise on
+ * a 2px station. `fadeOpacity` is the caller's station-band zoom fade.
  */
 export function stationDotPaint(
   fadeOpacity: ExpressionSpecification
@@ -274,6 +300,10 @@ export function stationDotPaint(
       'interpolate',
       ['linear'],
       ['zoom'],
+      8,
+      0,
+      10,
+      1,
       11,
       1.3,
       16,

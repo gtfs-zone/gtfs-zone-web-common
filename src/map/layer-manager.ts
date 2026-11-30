@@ -81,6 +81,7 @@ import {
   focusTopPaint,
   stationDotPaint,
   stopFillColor,
+  stopsBackgroundLayout,
   stopsBackgroundPaint,
   type StopStyleOptions,
 } from './stop-layer-style';
@@ -1276,6 +1277,7 @@ export class LayerManager<
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
       filter: TOP_LEVEL_STOPS_FILTER,
+      layout: stopsBackgroundLayout(),
       paint: stopsBackgroundPaint(this.stopStyle, this.stopFade(null)),
     });
 
