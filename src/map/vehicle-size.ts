@@ -99,9 +99,76 @@ export function sizeAt(
 }
 
 /**
+ * Width in zoom-0 pixels of a crowd grid cell measured at zoom z: the full hit
+ * diameter at the nearest whole zoom. Snapping to whole zooms keeps the grid,
+ * and so the measured crowd, the same across a zoom within one level.
+ */
+export function crowdCell(z: number): number {
+  const zr = Math.round(z);
+  return hitDiameter(zr) / 2 ** zr;
+}
+
+/** A lng/lat in zoom-0 pixels of a 512-pixel Web Mercator world. */
+export function worldPoint(lng: number, lat: number): [number, number] {
+  const sin = Math.sin((lat * Math.PI) / 180);
+  return [
+    ((lng + 180) / 360) * 512,
+    (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * 512,
+  ];
+}
+
+/**
  * Ground spacing between vehicles from the on-screen spacing measured at zoom
  * z0: the inverse of the world * 2^z in `scaleAt`.
  */
 export function worldSpacing(spacingPx: number, z0: number): number {
   return spacingPx / 2 ** z0;
+}
+
+/** The whole zooms crowding is measured at, across the size tables' range. */
+export const CROWD_LEVELS: number[] = VEHICLE_ZOOMS.filter(Number.isInteger);
+
+/** The view as a centre and half-extents in zoom-0 pixels. */
+export interface WorldView {
+  x: number;
+  y: number;
+  halfW: number;
+  halfH: number;
+}
+
+/**
+ * Ground spacing between vehicles at each of CROWD_LEVELS: sqrt(area / count)
+ * over the area they occupy, the `crowdCell` grid cells holding a vehicle, so
+ * empty parts of the view do not count. Each level counts the vehicles in the
+ * view as it would be at that zoom, `view` (seen at zoom z) scaled about its
+ * centre, so a zoom lands on the spacing it was drawn with. Infinity at a level
+ * with no vehicle in view. `points` are in zoom-0 pixels.
+ */
+export function crowdLevels(
+  points: [number, number][],
+  view: WorldView,
+  z: number
+): number[] {
+  return CROWD_LEVELS.map((level) => {
+    const k = 2 ** (z - level);
+    const halfW = view.halfW * k;
+    const halfH = view.halfH * k;
+    const d = crowdCell(level);
+    const cells = new Set<string>();
+    let n = 0;
+    for (const [x, y] of points) {
+      if (Math.abs(x - view.x) > halfW || Math.abs(y - view.y) > halfH) {
+        continue;
+      }
+      cells.add(`${Math.floor(x / d)},${Math.floor(y / d)}`);
+      n++;
+    }
+    return n ? d * Math.sqrt(cells.size / n) : Infinity;
+  });
+}
+
+/** The spacing from `crowdLevels` to size by at zoom z: the nearest level's. */
+export function crowdAt(levels: number[], z: number): number {
+  const i = Math.round(z) - CROWD_LEVELS[0];
+  return levels[Math.max(0, Math.min(levels.length - 1, i))];
 }
