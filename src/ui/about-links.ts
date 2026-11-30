@@ -9,6 +9,7 @@ import { getTool } from './tools';
 const SITE = getTool('home');
 const MANAGER = getTool('manage-rt');
 const DIFF = getTool('diff');
+const SITES = getTool('sites');
 /** The gtfs-zone GitHub org; repos sit under it by name. */
 export const GITHUB_URL = 'https://github.com/gtfs-zone';
 const CONTACT_EMAIL = 'inquiry@gtfs.zone';
@@ -121,7 +122,7 @@ export function renderDataSourcesSection(): string {
   return (
     divider(t('about.dataSources')) +
     list([
-      `${link('https://list.gtfs.zone', 'list.gtfs.zone')}: ${t('about.feedListNote')}`,
+      `${link(SITES.url, SITES.host)}: ${t('about.feedListNote')}`,
       `${link('https://github.com/transitland/transitland-atlas', 'Transitland Atlas')}: ${t('about.atlasNote', { license: link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0') })}`,
       `${link('https://mobilitydatabase.org', 'Mobility Database')}: ${t('about.mobilityNote', { license: link('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0') })}`,
       `${link('https://data.transportation.gov/d/2u7n-ub22', 'National Transit Database')}: ${t('about.ntdNote')}`,
