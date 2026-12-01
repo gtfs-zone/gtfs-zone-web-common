@@ -23,10 +23,11 @@
     "check:exports": "tsx scripts/check-exports.ts",
     "test": "vitest run",
     "knip": "knip",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run knip && pnpm run check:exports && pnpm run test && pnpm run check-spec",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run knip && pnpm run check:exports && pnpm run test && pnpm run check-spec && pnpm run check-rt-spec",
     "commit": "cz commit",
     "vuln": "sh scripts/vuln-gate.sh",
     "check-spec": "tsx scripts/check-spec.ts",
+    "check-rt-spec": "tsx scripts/check-rt-spec.ts",
     "fixtures:feeds": "tsx scripts/fixtures/build-demo-feed.ts && tsx scripts/fixtures/build-synthetic-feed.ts && tsx scripts/fixtures/write-checksums.ts",
     "fixtures:basemap": "tsx scripts/fixtures/build-basemap.ts && tsx scripts/fixtures/write-checksums.ts"
   },
