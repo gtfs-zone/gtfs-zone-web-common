@@ -28,6 +28,7 @@ export const en = {
   'tool.sites': 'timetable websites built from GTFS',
   'tool.accuracyRt': 'measure how accurate realtime predictions are',
   'tool.manageRt': 'run your own realtime feed (needs an account)',
+  'tool.beta': 'Beta',
   'breadcrumb.label': 'Breadcrumb',
 
   'crumb.agency': 'Agency',

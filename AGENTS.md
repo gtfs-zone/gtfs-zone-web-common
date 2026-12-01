@@ -32,7 +32,8 @@ The public surface, the app shell and the four edits a consumer needs are in
   imports the poller pulls protobufjs into its bundle.
 - `src/tools.json` is the one list of tool hosts and URLs (`ui/tools.ts`
   validates it). The tool switcher and the About links read it; a new tool
-  goes there with a `tool.*` string in every catalog.
+  goes there with a `tool.*` string in every catalog. `status` is `"stable"`
+  (default) or `"beta"`; a tool that is not public yet is left out.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 

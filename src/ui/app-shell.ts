@@ -86,7 +86,11 @@ function renderToolItems(host: string): string {
   return TOOLS.map((tool) => {
     const active = tool.id === current?.id;
     const attrs = active ? ' class="menu-active" aria-current="page"' : '';
-    return `<li><a href="${escapeHtml(tool.url)}"${attrs}><span class="flex flex-col items-start gap-0.5"><span class="font-semibold">${escapeHtml(tool.host)}</span><span class="text-xs opacity-70">${escapeHtml(toolDescription(tool.id))}</span></span></a></li>`;
+    const beta =
+      tool.status === 'beta'
+        ? `<span class="badge badge-warning badge-xs">${escapeHtml(t('tool.beta'))}</span>`
+        : '';
+    return `<li><a href="${escapeHtml(tool.url)}"${attrs}><span class="flex flex-col items-start gap-0.5"><span class="flex items-center gap-2"><span class="font-semibold">${escapeHtml(tool.host)}</span>${beta}</span><span class="text-xs opacity-70">${escapeHtml(toolDescription(tool.id))}</span></span></a></li>`;
   }).join('');
 }
 
