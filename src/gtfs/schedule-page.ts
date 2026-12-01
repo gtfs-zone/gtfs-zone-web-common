@@ -8,6 +8,7 @@ import type { GTFSScheduled, Stop } from './scheduled';
 import type { RenderContext } from './entity-render';
 import { escHtml, formatRelative } from './entity-render';
 import { entityRow } from './entity-row';
+import { renderRawFields } from './field';
 import { renderEndpointUrl } from './endpoint-status';
 import { treeNodeCrumb } from './breadcrumbs';
 import type { TreeLocation } from './tree-location';
@@ -227,23 +228,11 @@ function rawTablesSection(feed: GTFSScheduled): TreeSection | null {
   return {
     title: t('schedule.metadata'),
     body: tables
-      .map(
-        ([file, row], i) => `
-        <details class="text-xs rounded-lg border border-base-300 p-2" data-detail="raw:${i}">
-          <summary class="cursor-pointer">${escHtml(file)}${
-            row.agency_name ? ` - ${escHtml(row.agency_name)}` : ''
-          }</summary>
-          <table class="table table-xs mt-1">
-            <tbody>
-              ${Object.entries(row)
-                .map(
-                  ([k, v]) =>
-                    `<tr><td class="opacity-60 align-top">${escHtml(k)}</td><td class="break-all">${escHtml(v ?? '')}</td></tr>`
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </details>`
+      .map(([file, row], i) =>
+        renderRawFields(file, row, {
+          summary: row.agency_name ? `${file} - ${row.agency_name}` : file,
+          detail: String(i),
+        })
       )
       .join(''),
   };

@@ -1,17 +1,14 @@
 /** The Feed info page: feed_info.txt's fields as properties. */
 
 import type { RenderContext } from './entity-render';
-import {
-  escHtml,
-  externalLink,
-  optionalProp,
-  propList,
-  renderRawFields,
-} from './entity-render';
+import { escHtml, externalLink, propList } from './entity-render';
+import { gtfsField, optionalFieldRow, renderRawFields } from './field';
 import { formatServiceDate } from './feed-time';
 import type { TreeLocation } from './tree-location';
 import type { TreePage } from './tree-page';
 import { t } from '../i18n/messages';
+
+const field = (name: string) => gtfsField('feed_info.txt', name);
 
 export function feedInfoPage(ctx: RenderContext<TreeLocation>): TreePage {
   const info = ctx.session.scheduledFeed?.feedInfo[0];
@@ -36,18 +33,24 @@ export function feedInfoPage(ctx: RenderContext<TreeLocation>): TreePage {
     sections: [
       {
         body: propList([
-          optionalProp(t('feedInfo.publisher'), escHtml(info.publisher_name)),
-          optionalProp(t('feedInfo.website'), externalLink(info.publisher_url)),
-          optionalProp(t('feedInfo.language'), escHtml(info.lang)),
-          optionalProp(
-            t('feedInfo.defaultLanguage'),
+          optionalFieldRow(
+            field('feed_publisher_name'),
+            escHtml(info.publisher_name)
+          ),
+          optionalFieldRow(
+            field('feed_publisher_url'),
+            externalLink(info.publisher_url)
+          ),
+          optionalFieldRow(field('feed_lang'), escHtml(info.lang)),
+          optionalFieldRow(
+            field('default_lang'),
             escHtml(raw.default_lang ?? '')
           ),
-          optionalProp(t('feedInfo.start'), date(raw.feed_start_date)),
-          optionalProp(t('feedInfo.end'), date(raw.feed_end_date)),
-          optionalProp(t('feedInfo.version'), escHtml(info.version)),
-          optionalProp(
-            t('feedInfo.contactEmail'),
+          optionalFieldRow(field('feed_start_date'), date(raw.feed_start_date)),
+          optionalFieldRow(field('feed_end_date'), date(raw.feed_end_date)),
+          optionalFieldRow(field('feed_version'), escHtml(info.version)),
+          optionalFieldRow(
+            field('feed_contact_email'),
             raw.feed_contact_email
               ? externalLink(
                   `mailto:${raw.feed_contact_email}`,
@@ -55,8 +58,8 @@ export function feedInfoPage(ctx: RenderContext<TreeLocation>): TreePage {
                 )
               : ''
           ),
-          optionalProp(
-            t('feedInfo.contactUrl'),
+          optionalFieldRow(
+            field('feed_contact_url'),
             externalLink(raw.feed_contact_url)
           ),
         ]),

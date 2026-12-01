@@ -10,7 +10,8 @@
  * `util/tooltip-position.ts`).
  *
  * Read-only rows put the label beside the value (`fieldRow`), editable fields
- * put it above the control (`fieldControl`), table columns use `fieldHeader`.
+ * put it above the control (`fieldControl`), table columns use `fieldHeader`,
+ * and a record's raw columns go in `renderRawFields`.
  */
 
 import { gtfsSpec } from './spec/gtfs-spec';
@@ -22,7 +23,8 @@ import { en } from './spec/labels.en';
 import { fr } from './spec/labels.fr';
 import { de } from './spec/labels.de';
 import { renderSpecDescription, type SpecMarkupConfig } from './spec-markup';
-import { propRow } from './entity-render';
+import { notReported, propRow } from './entity-render';
+import type { RawRow } from './scheduled';
 import {
   presenceText,
   renderPresenceBadge,
@@ -313,4 +315,52 @@ export function fieldHeader(
   options?: FieldLabelOptions
 ): string {
   return `<th scope="col">${fieldLabel(ref, options)}</th>`;
+}
+
+export interface RawFieldsOptions {
+  /** The disclosure's summary; the file name by default. */
+  summary?: string;
+  /** Key that keeps the disclosure's open state across renders. */
+  detail?: string;
+  open?: boolean;
+}
+
+/**
+ * Fields of one record as sent, in a disclosure: each labelled with its plain
+ * name and its raw name. Fields the spec lacks keep the raw name. An empty
+ * value is marked rather than left blank, since "present and blank" and
+ * "absent" are different facts about a feed.
+ */
+export function renderFieldTable(
+  entries: readonly (readonly [FieldRef, string | undefined])[],
+  options: RawFieldsOptions & { summary: string }
+): string {
+  const rows = entries
+    .map(
+      ([ref, value]) =>
+        `<tr><td class="opacity-60 align-top whitespace-nowrap">${fieldLabel(ref, { showName: true })}</td><td class="break-all">${
+          value ? escapeHtml(value) : notReported(t('node.empty'))
+        }</td></tr>`
+    )
+    .join('');
+  const detail = escapeHtml(options.detail ?? options.summary);
+  return `
+    <details class="text-xs rounded-lg border border-base-300 p-2" data-detail="raw:${detail}"${
+      options.open ? ' open' : ''
+    }>
+      <summary class="cursor-pointer font-medium">${escapeHtml(options.summary)}</summary>
+      <table class="table table-xs mt-1"><tbody>${rows}</tbody></table>
+    </details>`;
+}
+
+/** Every column of a schedule row, verbatim. */
+export function renderRawFields(
+  file: string,
+  raw: RawRow,
+  options: RawFieldsOptions = {}
+): string {
+  return renderFieldTable(
+    Object.entries(raw).map(([k, v]) => [gtfsField(file, k), v] as const),
+    { ...options, summary: options.summary ?? file }
+  );
 }

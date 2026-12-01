@@ -333,6 +333,11 @@ and presence.
 - `fieldControl`: editable, label stacked above the control.
 - `fieldHeader`: a `<th>`. `fieldLabel` alone for anything else.
 - `fieldLabelText`, `fieldSpecUrl`, `fieldTooltip` for the parts.
+- `renderRawFields(file, row)` / `renderFieldTable(entries)`: a record's
+  fields as sent, each with its label and raw name.
+
+An absent value is `notReported()` from `entity-render.ts`, never a local
+dimmed span.
 
 A ref the spec lacks renders its raw name in italics with a "non-spec" badge
 and no link. The app calls `initFieldTooltipPortal()` once at boot.

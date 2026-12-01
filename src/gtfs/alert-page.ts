@@ -23,10 +23,12 @@ import {
   formatAbsolute,
   formatDuration,
   missing,
+  notReported,
   prop,
   propList,
   renderRawJson,
 } from './entity-render';
+import { fieldRow, gtfsRtField } from './field';
 import { entityRow, entityRowList, rowSection } from './entity-row';
 import type { RtPageRef } from './rt-page';
 import type { TreePage, TreeSection } from './tree-page';
@@ -288,9 +290,7 @@ function renderInformedEntity(
   return `<li class="text-xs rounded border border-base-300 p-2 space-y-1">
     <span class="badge badge-ghost badge-xs">${escHtml(ALERT_LEVEL_LABELS[selectorLevel(e)])}</span>
     <div class="flex flex-wrap gap-x-3 gap-y-1">${
-      links.length
-        ? links.join('')
-        : `<span class="opacity-50">${escHtml(t('alertPage.namesNothing'))}</span>`
+      links.length ? links.join('') : notReported(t('alertPage.namesNothing'))
     }</div>
   </li>`;
 }
@@ -338,20 +338,20 @@ export function alertPage(
           t('alertPage.level'),
           escHtml(ALERT_LEVEL_LABELS[alertLevel(record)])
         ),
-        prop(
-          t('alertPage.cause'),
+        fieldRow(
+          gtfsRtField('Alert', 'cause'),
           escHtml(
             CAUSE_LABELS[alert.cause as number] ?? String(alert.cause ?? '-')
           )
         ),
-        prop(
-          t('alertPage.effect'),
+        fieldRow(
+          gtfsRtField('Alert', 'effect'),
           escHtml(
             EFFECT_LABELS[alert.effect as number] ?? String(alert.effect ?? '-')
           )
         ),
-        prop(
-          t('alertPage.severity'),
+        fieldRow(
+          gtfsRtField('Alert', 'severity_level'),
           escHtml(
             SEVERITY_LABELS[alert.severityLevel as number] ??
               String(alert.severityLevel ?? '-')

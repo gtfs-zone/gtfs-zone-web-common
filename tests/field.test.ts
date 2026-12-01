@@ -17,7 +17,10 @@ import {
   gtfsField,
   gtfsRtField,
   optionalFieldRow,
+  renderFieldTable,
+  renderRawFields,
 } from '../src/gtfs/field';
+import { notReported } from '../src/gtfs/entity-render';
 import { renderSpecDescription } from '../src/gtfs/spec-markup';
 
 type Labels = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -244,6 +247,50 @@ describe('field rows, controls and headers', () => {
     const html = fieldHeader(ref, { showName: true });
     assert.match(html, /^<th scope="col"><span class="field-label/);
     assert.match(html, />speed<\/code>/);
+  });
+});
+
+describe('raw field tables', () => {
+  it('labels each column with its plain name and its raw name', () => {
+    const html = renderRawFields('stops.txt', { stop_name: 'Gare' });
+    assert.match(html, />Name<\/a>/);
+    assert.match(html, /<code class="text-xs opacity-60">stop_name<\/code>/);
+    assert.match(html, /<summary[^>]*>stops\.txt<\/summary>/);
+    assert.match(html, /data-detail="raw:stops\.txt"/);
+  });
+
+  it('keeps the raw name for a column the spec lacks', () => {
+    const html = renderRawFields('stops.txt', { x_custom: '1' });
+    assert.match(html, /italic[^>]*>x_custom</);
+    assert.doesNotMatch(html, /<code[^>]*>x_custom/);
+  });
+
+  it('marks an empty value instead of leaving the cell blank', () => {
+    const html = renderRawFields('stops.txt', { stop_code: '' });
+    assert.ok(html.includes(notReported('(empty)')));
+  });
+
+  it('takes a summary, detail key and open state', () => {
+    const html = renderRawFields(
+      'agency.txt',
+      { agency_name: 'A' },
+      { summary: 'agency.txt - A', detail: '1', open: true }
+    );
+    assert.match(html, /data-detail="raw:1" open/);
+    assert.match(html, /agency\.txt - A<\/summary>/);
+  });
+
+  it('labels realtime fields and marks an absent value', () => {
+    const html = renderFieldTable(
+      [
+        [gtfsRtField('FeedHeader', 'incrementality'), 'FULL_DATASET'],
+        [gtfsRtField('FeedHeader', 'timestamp'), undefined],
+      ],
+      { summary: 'FeedHeader' }
+    );
+    assert.match(html, />Update mode</);
+    assert.match(html, />FULL_DATASET</);
+    assert.ok(html.includes(notReported('(empty)')));
   });
 });
 

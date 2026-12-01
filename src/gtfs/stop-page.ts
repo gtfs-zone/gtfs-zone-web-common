@@ -33,13 +33,13 @@ import {
   primaryEvent,
   prop,
   propList,
-  renderRawFields,
   routeBadge,
   stopTimeRelationshipMark,
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow } from './entity-row';
+import { fieldRow, gtfsField, renderRawFields } from './field';
 import {
   platformChangeMark,
   stopTimeChangeTexts,
@@ -392,8 +392,8 @@ export function stopPage<S extends PageRef, V extends VehiclePosition>(
       {
         body: propList([
           parent
-            ? prop(
-                t('stop.station'),
+            ? fieldRow(
+                gtfsField('stops.txt', 'parent_station'),
                 entityLink(
                   ctx,
                   { type: 'stop', stop_id: parent.id },
@@ -401,7 +401,9 @@ export function stopPage<S extends PageRef, V extends VehiclePosition>(
                 )
               )
             : '',
-          code ? prop(t('stop.platformCode'), escHtml(code)) : '',
+          code
+            ? fieldRow(gtfsField('stops.txt', 'platform_code'), escHtml(code))
+            : '',
           prop(
             t('stop.coordinates'),
             escHtml(`${stop.lat.toFixed(5)}, ${stop.lon.toFixed(5)}`)

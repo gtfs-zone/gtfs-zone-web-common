@@ -5,6 +5,7 @@
 
 import type { GTFSScheduled } from './scheduled';
 import { escHtml, prop, propList } from './entity-render';
+import { fieldRow, gtfsField } from './field';
 import { formatServiceDate } from './feed-time';
 import type { TreeSection } from './tree-page';
 import { weekdayName } from '../i18n/fmt';
@@ -69,7 +70,10 @@ export function serviceSection(
   return {
     title,
     body: propList([
-      prop(title, `<span class="font-mono">${escHtml(serviceId)}</span>`),
+      fieldRow(
+        gtfsField('trips.txt', 'service_id'),
+        `<span class="font-mono">${escHtml(serviceId)}</span>`
+      ),
       prop(
         t('trip.runs'),
         escHtml(weekdaysLabel(calendar?.days ?? [], weekStart))

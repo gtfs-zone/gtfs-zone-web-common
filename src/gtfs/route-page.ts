@@ -56,15 +56,14 @@ import {
   predictionTooltip,
   stopTimeRelationshipMark,
   primaryEvent,
-  prop,
   propList,
-  renderRawFields,
   routeBadge,
   routeTypeLabel,
   stopSequenceMark,
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
+import { fieldRow, gtfsField, renderRawFields } from './field';
 import { entityRow, entityRowList } from './entity-row';
 import { platformChangeMark } from './stop-time-changes';
 import { alertListOptions } from './alert-page';
@@ -787,10 +786,13 @@ export function routePage<S extends PageRef, V extends VehiclePosition>(
     sections: [
       {
         body: propList([
-          prop(t('route.mode'), escHtml(modeLabel(route.type))),
+          fieldRow(
+            gtfsField('routes.txt', 'route_type'),
+            escHtml(modeLabel(route.type))
+          ),
           agency
-            ? prop(
-                t('route.agency'),
+            ? fieldRow(
+                gtfsField('routes.txt', 'agency_id'),
                 options.agencyLink
                   ? entityLink(ctx, options.agencyLink(agency.id), agencyName)
                   : escHtml(agencyName)
