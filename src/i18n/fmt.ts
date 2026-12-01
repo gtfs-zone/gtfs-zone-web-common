@@ -79,6 +79,32 @@ export function formatSpeed(
   );
 }
 
+/**
+ * A distance given in metres (the GTFS-RT unit): whole metres under a
+ * kilometre, kilometres with one decimal from there.
+ */
+export function formatDistance(
+  metres: number,
+  locale: Locale = getLocale()
+): string {
+  return Math.abs(metres) < 1000
+    ? formatNumber(
+        metres,
+        { style: 'unit', unit: 'meter', maximumFractionDigits: 0 },
+        locale
+      )
+    : formatNumber(
+        metres / 1000,
+        {
+          style: 'unit',
+          unit: 'kilometer',
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        },
+        locale
+      );
+}
+
 /** A count of one time unit in its narrow form: "3m" in English, "3 Min." in German. */
 export function formatTimeUnit(
   value: number,

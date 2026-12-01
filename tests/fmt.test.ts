@@ -1,11 +1,24 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { formatRelativeTime, formatSpeed } from '../src/i18n/fmt';
+import {
+  formatDistance,
+  formatRelativeTime,
+  formatSpeed,
+} from '../src/i18n/fmt';
 
 describe('formatSpeed', () => {
   it('converts metres per second to km/h with one decimal', () => {
     assert.equal(formatSpeed(10, 'en'), '36.0 km/h');
+  });
+});
+
+describe('formatDistance', () => {
+  it('shows whole metres under a kilometre', () => {
+    assert.equal(formatDistance(742.4, 'en'), '742 m');
+  });
+  it('shows kilometres with one decimal from a kilometre', () => {
+    assert.equal(formatDistance(123_456, 'en'), '123.5 km');
   });
 });
 

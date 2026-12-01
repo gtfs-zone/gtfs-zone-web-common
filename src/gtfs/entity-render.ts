@@ -460,6 +460,21 @@ export const OCCUPANCY_LABELS: Record<number, string> = {
   8: t('occupancy.notBoardable'),
 };
 
+export const CONGESTION_LABELS: Record<number, string> = {
+  0: t('congestion.unknown'),
+  1: t('congestion.runningSmoothly'),
+  2: t('congestion.stopAndGo'),
+  3: t('congestion.congestion'),
+  4: t('congestion.severe'),
+};
+
+/** VehicleDescriptor.WheelchairAccessible; 0 NO_VALUE is read as not reported. */
+export const WHEELCHAIR_LABELS: Record<number, string> = {
+  1: t('wheelchair.unknown'),
+  2: t('wheelchair.accessible'),
+  3: t('wheelchair.inaccessible'),
+};
+
 export const TRIP_SCHEDULE_RELATIONSHIP_LABELS: Record<number, string> = {
   0: 'SCHEDULED',
   1: 'ADDED',

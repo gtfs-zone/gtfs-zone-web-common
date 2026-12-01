@@ -1,19 +1,40 @@
 /**
- * The props a vehicle position reports about itself: position, bearing,
- * speed, status, occupancy and timestamp. Returned as `fieldRow()` rows so pages
- * add their own rows around them.
+ * The props a vehicle position reports about itself: position, motion, status,
+ * occupancy, traffic, the vehicle's own descriptor and timestamp. Returned as
+ * `fieldRow()` rows so pages add their own rows around them. Carriages are in
+ * `carriages.ts`.
  */
 
-import type { VehiclePosition } from './rt-types';
+import { hasPosition, type VehiclePosition } from './rt-types';
 import {
+  CONGESTION_LABELS,
   OCCUPANCY_LABELS,
   VEHICLE_STATUS_LABELS,
+  WHEELCHAIR_LABELS,
   escHtml,
   notReported,
   timestampWithAge,
 } from './entity-render';
 import { fieldRow, gtfsRtField, type FieldRef } from './field';
-import { formatSpeed } from '../i18n/fmt';
+import { formatDistance, formatNumber, formatSpeed } from '../i18n/fmt';
+import { t } from '../i18n/messages';
+
+/** An occupancy status and percentage as one phrase: "Few seats available, 45%". */
+export function occupancyText(
+  status: number | undefined,
+  percentage: number | undefined
+): string | undefined {
+  const parts = [
+    status === undefined ? '' : (OCCUPANCY_LABELS[status] ?? String(status)),
+    percentage === undefined
+      ? ''
+      : formatNumber(percentage / 100, {
+          style: 'percent',
+          maximumFractionDigits: 0,
+        }),
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : undefined;
+}
 
 export interface VehiclePropsOptions {
   /** Show an omitted field as "not reported" instead of leaving it out. */
@@ -27,6 +48,8 @@ export interface VehiclePropsOptions {
 const vehicleField = (name: string): FieldRef =>
   gtfsRtField('VehiclePosition', name);
 const positionField = (name: string): FieldRef => gtfsRtField('Position', name);
+const descriptorField = (name: string): FieldRef =>
+  gtfsRtField('VehicleDescriptor', name);
 
 export function vehicleProps(
   vehicle: VehiclePosition,
@@ -44,8 +67,10 @@ export function vehicleProps(
   return [
     fieldRow(
       vehicleField('position'),
-      options.positionHtml ??
-        escHtml(`${vehicle.lat.toFixed(5)}, ${vehicle.lon.toFixed(5)}`)
+      hasPosition(vehicle)
+        ? (options.positionHtml ??
+            escHtml(`${vehicle.lat.toFixed(5)}, ${vehicle.lon.toFixed(5)}`))
+        : notReported(t('vehicle.noPosition'))
     ),
     row(
       positionField('bearing'),
@@ -59,6 +84,12 @@ export function vehicleProps(
         ? undefined
         : escHtml(formatSpeed(vehicle.speed))
     ),
+    vehicle.odometer === undefined
+      ? ''
+      : fieldRow(
+          positionField('odometer'),
+          `<span class="tabular-nums">${escHtml(formatDistance(vehicle.odometer))}</span>`
+        ),
     options.omitStatus
       ? ''
       : row(
@@ -67,8 +98,28 @@ export function vehicleProps(
         ),
     row(
       vehicleField('occupancy_status'),
-      label(OCCUPANCY_LABELS, vehicle.occupancyStatus)
+      escOptional(
+        occupancyText(vehicle.occupancyStatus, vehicle.occupancyPercentage)
+      )
     ),
+    vehicle.congestionLevel === undefined
+      ? ''
+      : fieldRow(
+          vehicleField('congestion_level'),
+          label(CONGESTION_LABELS, vehicle.congestionLevel)!
+        ),
+    vehicle.licensePlate
+      ? fieldRow(
+          descriptorField('license_plate'),
+          `<span class="font-mono">${escHtml(vehicle.licensePlate)}</span>`
+        )
+      : '',
+    vehicle.wheelchairAccessible
+      ? fieldRow(
+          descriptorField('wheelchair_accessible'),
+          label(WHEELCHAIR_LABELS, vehicle.wheelchairAccessible)!
+        )
+      : '',
     vehicle.timestamp === undefined && !options.showMissing
       ? ''
       : fieldRow(
@@ -76,4 +127,8 @@ export function vehicleProps(
           timestampWithAge(vehicle.timestamp)
         ),
   ];
+}
+
+function escOptional(value: string | undefined): string | undefined {
+  return value === undefined ? undefined : escHtml(value);
 }

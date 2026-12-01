@@ -2,9 +2,11 @@ import { transit_realtime } from 'gtfs-realtime-bindings';
 import { t } from '../i18n/messages';
 import type {
   AlertRecord,
+  CarriageDetails,
   FeedEntity,
   FeedHeader,
   TripUpdateRecord,
+  VehicleCarriage,
   VehiclePosition,
   VehiclePositionMessage,
 } from './rt-types';
@@ -36,6 +38,34 @@ function present<T>(
   return Object.prototype.hasOwnProperty.call(msg, field)
     ? (value ?? undefined)
     : undefined;
+}
+
+/** The `position` fields of a vehicle, all undefined when it has none. */
+function positionFields(
+  p: transit_realtime.IPosition | null | undefined
+): Pick<VehiclePosition, 'lat' | 'lon' | 'bearing' | 'speed' | 'odometer'> {
+  if (!p) {
+    return {};
+  }
+  return {
+    lat: p.latitude,
+    lon: p.longitude,
+    bearing: present(p, 'bearing', p.bearing),
+    speed: present(p, 'speed', p.speed),
+    odometer: present(p, 'odometer', p.odometer),
+  };
+}
+
+function carriage(c: CarriageDetails): VehicleCarriage {
+  const percentage = present(c, 'occupancyPercentage', c.occupancyPercentage);
+  return {
+    id: present(c, 'id', c.id) || undefined,
+    label: present(c, 'label', c.label) || undefined,
+    occupancyStatus: present(c, 'occupancyStatus', c.occupancyStatus),
+    occupancyPercentage:
+      percentage === undefined || percentage < 0 ? undefined : percentage,
+    carriageSequence: present(c, 'carriageSequence', c.carriageSequence),
+  };
 }
 
 /** Verbatim FeedHeader fields, for the status page's raw dump. */
@@ -265,7 +295,7 @@ export class GTFSRealtime extends EventTarget {
       }[] = [];
       for (const entity of feed.entity) {
         const v = entity.vehicle;
-        if (!v?.position) {
+        if (!v) {
           continue;
         }
         rows.push({ entity, v });
@@ -291,10 +321,17 @@ export class GTFSRealtime extends EventTarget {
         vehicleId: v.vehicle?.id ?? '',
         entityId: entity.id,
         label: v.vehicle?.label ?? undefined,
-        lat: v.position!.latitude,
-        lon: v.position!.longitude,
-        bearing: present(v.position!, 'bearing', v.position!.bearing),
-        speed: present(v.position!, 'speed', v.position!.speed),
+        licensePlate: v.vehicle
+          ? present(v.vehicle, 'licensePlate', v.vehicle.licensePlate)
+          : undefined,
+        wheelchairAccessible: v.vehicle
+          ? present(
+              v.vehicle,
+              'wheelchairAccessible',
+              v.vehicle.wheelchairAccessible
+            )
+          : undefined,
+        ...positionFields(v.position),
         tripId: v.trip?.tripId ?? undefined,
         routeId: v.trip?.routeId ?? undefined,
         directionId: v.trip
@@ -313,6 +350,15 @@ export class GTFSRealtime extends EventTarget {
         stopId: present(v, 'stopId', v.stopId),
         currentStatus: present(v, 'currentStatus', v.currentStatus),
         occupancyStatus: present(v, 'occupancyStatus', v.occupancyStatus),
+        occupancyPercentage: present(
+          v,
+          'occupancyPercentage',
+          v.occupancyPercentage
+        ),
+        congestionLevel: present(v, 'congestionLevel', v.congestionLevel),
+        carriages: v.multiCarriageDetails?.length
+          ? v.multiCarriageDetails.map(carriage)
+          : undefined,
         timestamp: presentNumber(v, 'timestamp'),
         raw: transit_realtime.VehiclePosition.toObject(
           v as transit_realtime.VehiclePosition,

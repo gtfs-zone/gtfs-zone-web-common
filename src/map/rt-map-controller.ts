@@ -1,6 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import type { GTFSScheduled } from '../gtfs/scheduled';
-import type { VehiclePosition } from '../gtfs/rt-types';
+import { hasPosition, type VehiclePosition } from '../gtfs/rt-types';
 import {
   BasemapControl,
   initialMapStyle,
@@ -311,7 +311,7 @@ export abstract class RtMapController<
       // by auto-zoom: pressing Follow is a request for camera movement, not a
       // navigation.
       const v = this.following?.(positions);
-      if (v) {
+      if (v && hasPosition(v)) {
         this.map.easeTo({
           center: [v.lon, v.lat],
           duration: FOLLOW_DURATION,
@@ -440,7 +440,7 @@ export abstract class RtMapController<
     const id = key ?? vehicle?.key;
     this.layers.setFocus(id ? { kind: 'vehicle', id } : null);
     this.following = resolve;
-    if (vehicle) {
+    if (vehicle && hasPosition(vehicle)) {
       this.easeToPoint([vehicle.lon, vehicle.lat]);
     }
   }
@@ -460,7 +460,7 @@ export abstract class RtMapController<
       stopIds
     );
     this.following = resolve;
-    if (vehicle) {
+    if (vehicle && hasPosition(vehicle)) {
       this.easeToPoint([vehicle.lon, vehicle.lat]);
     } else {
       this.fitFocusBounds(this.layers.stopsBounds(stopIds));
