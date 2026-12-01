@@ -6,7 +6,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { presentNumber } from '../src/gtfs/rt-types';
+import { hasPosition, presentNumber } from '../src/gtfs/rt-types';
 import {
   SYNTHETIC,
   alertEntity,
@@ -81,7 +81,7 @@ describe('GTFSRealtime decode', () => {
     assert.equal(ep.feedTimestamp, ts);
   });
 
-  it('drops a vehicle entity with no position', async () => {
+  it('keeps a vehicle entity with no position, without coordinates', async () => {
     const { vehicles, status } = await pollOnce({
       vehicles: feedMessage([
         vehicleEntity('e1', { vehicle: { id: 'a' }, position: POSITION }),
@@ -89,10 +89,76 @@ describe('GTFSRealtime decode', () => {
       ]),
     });
     assert.deepEqual(
-      vehicles.map((v) => v.vehicleId),
-      ['a']
+      vehicles.map((v) => [v.vehicleId, hasPosition(v)]),
+      [
+        ['a', true],
+        ['b', false],
+      ]
     );
+    assert.equal(vehicles[1].lat, undefined);
+    assert.equal(vehicles[1].bearing, undefined);
     assert.equal(status.endpoints.vehicles.entityCount, 2);
+  });
+
+  it('reads the descriptor, odometer, congestion and carriages', async () => {
+    const { vehicles } = await pollOnce({
+      vehicles: feedMessage([
+        vehicleEntity('e1', {
+          vehicle: {
+            id: 'train-1',
+            licensePlate: 'AB 123',
+            wheelchairAccessible: 'WHEELCHAIR_ACCESSIBLE',
+          },
+          position: { ...POSITION, odometer: 123456 },
+          congestionLevel: 'STOP_AND_GO',
+          occupancyStatus: 'FEW_SEATS_AVAILABLE',
+          occupancyPercentage: 0,
+          multiCarriageDetails: [
+            {
+              id: 'c2',
+              label: 'B',
+              occupancyStatus: 'FULL',
+              occupancyPercentage: 100,
+              carriageSequence: 2,
+            },
+            { id: 'c1', carriageSequence: 1 },
+          ],
+        }),
+        vehicleEntity('e2', { vehicle: { id: 'bus-1' }, position: POSITION }),
+      ]),
+    });
+    const [train, bus] = vehicles;
+    assert.equal(train.licensePlate, 'AB 123');
+    assert.equal(train.wheelchairAccessible, 2);
+    assert.equal(train.odometer, 123456);
+    assert.equal(train.congestionLevel, 2);
+    assert.equal(train.occupancyStatus, 2);
+    // A sent zero is a reading, not an absence
+    assert.equal(train.occupancyPercentage, 0);
+    assert.deepEqual(train.carriages, [
+      {
+        id: 'c2',
+        label: 'B',
+        occupancyStatus: 5,
+        occupancyPercentage: 100,
+        carriageSequence: 2,
+      },
+      // The spec defaults (-1 percentage, NO_DATA_AVAILABLE) stay absent
+      {
+        id: 'c1',
+        label: undefined,
+        occupancyStatus: undefined,
+        occupancyPercentage: undefined,
+        carriageSequence: 1,
+      },
+    ]);
+
+    assert.equal(bus.licensePlate, undefined);
+    assert.equal(bus.wheelchairAccessible, undefined);
+    assert.equal(bus.odometer, undefined);
+    assert.equal(bus.congestionLevel, undefined);
+    assert.equal(bus.occupancyPercentage, undefined);
+    assert.equal(bus.carriages, undefined);
   });
 
   it('emits trip updates and alerts with their entity ids', async () => {

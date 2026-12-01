@@ -1,10 +1,10 @@
 /**
  * The GTFS-RT payload types the realtime modules here are written against, and
- * the one runtime helper that reads them.
+ * the runtime helpers that read them.
  *
- * Types only, plus `presentNumber`. `gtfs-realtime-bindings` is an optional
- * peer dependency for exactly this reason: the interfaces it declares are the
- * honest description of a GTFS-RT message and are worth keeping, while the
+ * Types only, plus `presentNumber` and `hasPosition`. `gtfs-realtime-bindings`
+ * is an optional peer dependency for exactly this reason: the interfaces it
+ * declares are the honest description of a GTFS-RT message and are worth keeping, while the
  * generated decoder underneath them is 400kB an app that never decodes a `.pb`
  * has no use for. Importing the namespace as a type keeps protobufjs out of
  * the bundle.
@@ -81,11 +81,18 @@ export interface VehiclePosition {
   vehicleId: string;
   entityId: string;
   label?: string;
-  lat: number;
-  lon: number;
+  /** `vehicle.license_plate`. */
+  licensePlate?: string;
+  /** VehicleDescriptor.WheelchairAccessible: 0 NO_VALUE, 1 UNKNOWN, 2 accessible, 3 inaccessible. */
+  wheelchairAccessible?: number;
+  /** Both absent when the entity carries no `position`: it is listed but not drawn. */
+  lat?: number;
+  lon?: number;
   bearing?: number;
   /** Metres per second, as the spec defines it. */
   speed?: number;
+  /** `position.odometer`, in metres. */
+  odometer?: number;
   tripId?: string;
   routeId?: string;
   directionId?: string;
@@ -104,12 +111,35 @@ export interface VehiclePosition {
   /** VehicleStopStatus: 0 INCOMING_AT, 1 STOPPED_AT, 2 IN_TRANSIT_TO. */
   currentStatus?: number;
   occupancyStatus?: number;
+  /** 0 to 100, or above 100 for a vehicle over its seated and standing capacity. */
+  occupancyPercentage?: number;
+  /** VehiclePosition.CongestionLevel, 0 UNKNOWN_CONGESTION_LEVEL to 4 SEVERE_CONGESTION. */
+  congestionLevel?: number;
+  /** `multi_carriage_details`, in feed order. */
+  carriages?: VehicleCarriage[];
   /** Seconds since epoch, per the spec. Stale values are worth surfacing. */
   timestamp?: number;
   /** Simulated from the timetable (`GTFSScheduled.scheduledVehicles`), not reported by a producer. */
   scheduled?: boolean;
   /** The decoded entity, kept verbatim for the vehicle page's raw dump. */
   raw: unknown;
+}
+
+/** One `CarriageDetails` of a vehicle, absent fields left undefined. */
+export interface VehicleCarriage {
+  id?: string;
+  label?: string;
+  occupancyStatus?: number;
+  /** -1 in the spec means not reported; normalized to undefined. */
+  occupancyPercentage?: number;
+  carriageSequence?: number;
+}
+
+/** A vehicle with a reported position, the ones a map can draw. */
+export function hasPosition<V extends VehiclePosition>(
+  vehicle: V
+): vehicle is V & { lat: number; lon: number } {
+  return vehicle.lat !== undefined && vehicle.lon !== undefined;
 }
 
 /**

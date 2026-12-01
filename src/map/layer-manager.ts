@@ -25,7 +25,7 @@ import type {
   MapGeoJSONFeature,
 } from 'maplibre-gl';
 import type { GTFSScheduled } from '../gtfs/scheduled';
-import type { VehiclePosition } from '../gtfs/rt-types';
+import { hasPosition, type VehiclePosition } from '../gtfs/rt-types';
 import { vehicleRouteId } from '../gtfs/entity-render';
 import {
   ROUTES_SOURCE_LAYER,
@@ -570,8 +570,10 @@ export class LayerManager<
   }
 
   setVehicles(positions: V[]): void {
-    this.latestVehicles = positions;
-    this.vehiclesData = this.buildVehicles(positions);
+    // A vehicle with no reported position is listed on pages, not drawn
+    const drawn = positions.filter(hasPosition);
+    this.latestVehicles = drawn;
+    this.vehiclesData = this.buildVehicles(drawn);
     // setData rather than re-adding the source: re-adding on every 15s poll
     // flashes the markers and drops their feature state.
     (this.map.getSource(VEHICLES_SOURCE) as GeoJSONSource | undefined)?.setData(
@@ -982,7 +984,7 @@ export class LayerManager<
 
   vehiclePosition(vehicleId: string): [number, number] | null {
     const v = this.latestVehicles.find((p) => p.key === vehicleId);
-    return v ? [v.lon, v.lat] : null;
+    return v && hasPosition(v) ? [v.lon, v.lat] : null;
   }
 
   /** `[[west, south], [east, north]]`, or null when the route has no geometry. */
@@ -1572,7 +1574,9 @@ export class LayerManager<
 
   // ── GeoJSON builders ───────────────────────────────────────────────────────
 
-  private buildVehicles(positions: V[]): GeoJSON.FeatureCollection {
+  private buildVehicles(
+    positions: (V & { lat: number; lon: number })[]
+  ): GeoJSON.FeatureCollection {
     const feed = this.feed;
     let unmatched = 0;
     const seenKeys = new Set<string>();

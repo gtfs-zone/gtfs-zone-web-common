@@ -28,6 +28,8 @@ import { fieldRow, gtfsField, gtfsRtField, type FieldRef } from './field';
 import { formatServiceDate, localClock } from './feed-time';
 import { renderPredictionTable } from './prediction-table';
 import { stopTimeChangeNotes } from './stop-time-changes';
+import { carriageTrain } from './carriages';
+import { countBadge } from './entity-row';
 import { vehicleProps } from './vehicle-props';
 import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
@@ -395,6 +397,13 @@ export function vehiclePage<V extends VehiclePosition = VehiclePosition>(
             ),
           ]),
     },
+    vehicle.carriages
+      ? {
+          title: t('vehicle.carriages'),
+          titleExtra: countBadge(vehicle.carriages.length),
+          body: carriageTrain(vehicle.carriages),
+        }
+      : null,
     tripSection(ctx, rt, vehicle),
     predictionsSection(ctx, rt, vehicle),
     listSection(

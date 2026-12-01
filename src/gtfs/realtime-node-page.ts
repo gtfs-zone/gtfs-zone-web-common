@@ -13,7 +13,7 @@ import type {
   TripCollision,
 } from './rt-index';
 import type { VehiclePosition } from './rt-types';
-import { tripRemoved } from './rt-types';
+import { hasPosition, tripRemoved } from './rt-types';
 import type { LinkContext, PageRef, RenderContext } from './entity-render';
 import {
   REMOVED_TRIP_CLASS,
@@ -309,7 +309,12 @@ export function vehiclePositionsPage<
           entityRow<S>(ctx, {
             state: options.vehicleLink(row.vehicle),
             label: row.label,
-            sublabel: row.routeName,
+            sublabel: [
+              row.routeName,
+              hasPosition(row.vehicle) ? '' : t('vehicle.noPosition'),
+            ]
+              .filter(Boolean)
+              .join(' - '),
             color: row.color,
             leadHtml: tripRelationshipMark(row.vehicle.scheduleRelationship),
           }),

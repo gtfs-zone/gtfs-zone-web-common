@@ -23,6 +23,8 @@ export interface EntityRow<S extends PageRef = PageRef> {
   labelClass?: string;
   /** The second line, under the label. Escaped. */
   sublabel?: string;
+  /** A third line in small monospace, e.g. raw field values. Escaped. */
+  detail?: string;
   /** A dot in this CSS colour before the label. */
   color?: string;
   /** Markup between the dot and the label: a route badge, a status badge. */
@@ -35,6 +37,10 @@ export interface EntityRow<S extends PageRef = PageRef> {
   actionsHtml?: string;
   /** Hover text for the whole row. */
   title?: string;
+  /** Extra classes on the row, such as `SELECTED_ROW_CLASS`. */
+  rowClass?: string;
+  /** `data-*` attributes on the `<li>`, keyed without the prefix. */
+  data?: Record<string, string>;
 }
 
 const ROW_CLASS =
@@ -64,6 +70,11 @@ function text<S extends PageRef>(
         ? `<span class="block truncate text-xs opacity-60">${escHtml(row.sublabel)}</span>`
         : ''
     }
+    ${
+      row.detail
+        ? `<span class="block truncate font-mono text-[0.65rem] opacity-50">${escHtml(row.detail)}</span>`
+        : ''
+    }
   </span>`;
 }
 
@@ -79,6 +90,12 @@ function trailing(row: EntityRow<PageRef>): string {
   )}</span>`;
 }
 
+function dataAttrs(data: Record<string, string> | undefined): string {
+  return Object.entries(data ?? {})
+    .map(([key, value]) => ` data-${key}="${escHtml(value)}"`)
+    .join('');
+}
+
 /**
  * One row, as an `<li>`.
  *
@@ -92,14 +109,15 @@ export function entityRow<S extends PageRef>(
 ): string {
   const titleAttr = row.title ? ` title="${escHtml(row.title)}"` : '';
   const body = `${dot(row.color)}${row.leadHtml ?? ''}`;
+  const rowClass = row.rowClass ? `${ROW_CLASS} ${row.rowClass}` : ROW_CLASS;
 
   if (row.state && !row.actionsHtml) {
-    return `<li><a href="${escHtml(ctx.href(row.state))}" data-nav="${escHtml(
+    return `<li${dataAttrs(row.data)}><a href="${escHtml(ctx.href(row.state))}" data-nav="${escHtml(
       JSON.stringify(row.state)
-    )}" class="${ROW_CLASS}"${titleAttr}>${body}${text(row)}${trailing(row)}</a></li>`;
+    )}" class="${rowClass}"${titleAttr}>${body}${text(row)}${trailing(row)}</a></li>`;
   }
 
-  return `<li class="${ROW_CLASS}"${titleAttr}>${body}${text(row, ctx)}${trailing(row)}${
+  return `<li class="${rowClass}"${titleAttr}${dataAttrs(row.data)}>${body}${text(row, ctx)}${trailing(row)}${
     row.actionsHtml
       ? `<span class="shrink-0 flex gap-1">${row.actionsHtml}</span>`
       : ''
