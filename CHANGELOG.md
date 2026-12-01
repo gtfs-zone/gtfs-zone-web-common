@@ -1,3 +1,9 @@
+## v7.24.0 (2026-12-01)
+
+### Feat
+
+- **rt-spec**: add the full GTFS-realtime spec as data
+
 ## v7.23.2 (2026-12-01)
 
 ### Fix
