@@ -1,3 +1,9 @@
+## v7.23.2 (2026-12-01)
+
+### Fix
+
+- **testing**: pass Argos' recommended Chromium args in the Playwright preset
+
 ## v7.23.1 (2026-11-30)
 
 ### Fix
