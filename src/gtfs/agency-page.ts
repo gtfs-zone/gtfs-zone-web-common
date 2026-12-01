@@ -6,11 +6,10 @@ import type { RenderContext } from './entity-render';
 import {
   escHtml,
   externalLink,
-  optionalProp,
   propList,
-  renderRawFields,
   routeTypeLabel,
 } from './entity-render';
+import { gtfsField, optionalFieldRow, renderRawFields } from './field';
 import { entityRow } from './entity-row';
 import { alertListOptions } from './alert-page';
 import type { TreeLocation } from './tree-location';
@@ -18,6 +17,8 @@ import { listSection, type TreePage } from './tree-page';
 import { t } from '../i18n/messages';
 
 type Ctx = RenderContext<TreeLocation>;
+
+const field = (name: string) => gtfsField('agency.txt', name);
 
 /**
  * The agency's routes. A route with no `agency_id` belongs to the sole agency
@@ -75,13 +76,22 @@ export function agencyPage(ctx: Ctx, agencyId: string): TreePage {
     sections: [
       {
         body: propList([
-          optionalProp(t('agency.website'), externalLink(agency.url)),
-          optionalProp(t('agency.timezone'), escHtml(agency.timezone)),
-          optionalProp(t('agency.phone'), escHtml(raw.agency_phone ?? '')),
-          optionalProp(t('agency.fares'), externalLink(raw.agency_fare_url)),
-          optionalProp(t('agency.language'), escHtml(raw.agency_lang ?? '')),
-          optionalProp(
-            t('agency.email'),
+          optionalFieldRow(field('agency_url'), externalLink(agency.url)),
+          optionalFieldRow(field('agency_timezone'), escHtml(agency.timezone)),
+          optionalFieldRow(
+            field('agency_phone'),
+            escHtml(raw.agency_phone ?? '')
+          ),
+          optionalFieldRow(
+            field('agency_fare_url'),
+            externalLink(raw.agency_fare_url)
+          ),
+          optionalFieldRow(
+            field('agency_lang'),
+            escHtml(raw.agency_lang ?? '')
+          ),
+          optionalFieldRow(
+            field('agency_email'),
             raw.agency_email
               ? externalLink(`mailto:${raw.agency_email}`, raw.agency_email)
               : ''

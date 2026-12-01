@@ -8,7 +8,8 @@
 import type { EndpointStatus } from './rt-poller';
 import { REALTIME_ENDPOINT_LABELS } from './feed-selection';
 import { isLocalUrl, resolveRealtimeUrl } from './feed-url-resolve';
-import { escHtml, formatRelative } from './entity-render';
+import { escHtml, formatRelative, notReported, prop } from './entity-render';
+import { fieldRow, gtfsRtField, renderFieldTable } from './field';
 import { localClock } from './feed-time';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
@@ -29,7 +30,7 @@ export function renderEndpointUrl(
   options: EndpointUrlOptions = {}
 ): string {
   if (!url) {
-    return `<span class="text-xs opacity-40">${escHtml(t('endpoint.notSet'))}</span>`;
+    return `<span class="text-xs">${notReported(t('endpoint.notSet'))}</span>`;
   }
 
   const resolved =
@@ -50,6 +51,8 @@ export function renderEndpointUrl(
     ${proxyBypassed ? `<p class="text-xs opacity-50">${escHtml(t('endpoint.localUrl'))}</p>` : ''}`;
 }
 
+const headerField = (name: string) => gtfsRtField('FeedHeader', name);
+
 function clockWithAge(ms: number): string {
   return `${escHtml(localClock(ms))} <span class="opacity-60" data-since="${ms}">${escHtml(formatRelative(ms))}</span>`;
 }
@@ -59,17 +62,17 @@ function headerDump(ep: EndpointStatus): string {
   if (!h) {
     return '';
   }
-  return `
-    <details class="text-xs">
-      <summary class="cursor-pointer opacity-60">FeedHeader</summary>
-      <table class="table table-xs mt-1">
-        <tbody>
-          <tr><td class="opacity-60">gtfs_realtime_version</td><td>${escHtml(h.gtfsRealtimeVersion || '—')}</td></tr>
-          <tr><td class="opacity-60">incrementality</td><td>${escHtml(h.incrementality || '—')}</td></tr>
-          <tr><td class="opacity-60">timestamp</td><td>${h.timestamp ?? '—'}</td></tr>
-        </tbody>
-      </table>
-    </details>`;
+  return renderFieldTable(
+    [
+      [headerField('gtfs_realtime_version'), h.gtfsRealtimeVersion],
+      [headerField('incrementality'), h.incrementality],
+      [
+        headerField('timestamp'),
+        h.timestamp === undefined ? undefined : String(h.timestamp),
+      ],
+    ],
+    { summary: 'FeedHeader', detail: `header:${ep.name}` }
+  );
 }
 
 export interface EndpointStatusOptions extends EndpointUrlOptions {
@@ -86,19 +89,12 @@ export function renderEndpointStatus(
   options: EndpointStatusOptions
 ): string {
   const label = REALTIME_ENDPOINT_LABELS[ep.name];
-  const dim = (text: string) =>
-    `<span class="opacity-40">${escHtml(text)}</span>`;
-
   const fetched = ep.lastFetchedAt
     ? clockWithAge(ep.lastFetchedAt)
-    : dim(t('endpoint.never'));
+    : notReported(t('endpoint.never'));
   const dataAge = ep.feedTimestamp
     ? clockWithAge(ep.feedTimestamp * 1000)
-    : dim(t('endpoint.notReported'));
-  const row = (term: string, value: string) => `
-    <div class="flex justify-between gap-2">
-      <dt class="opacity-60">${term}</dt><dd class="text-right">${value}</dd>
-    </div>`;
+    : notReported();
 
   return `
     <div class="rounded-lg border border-base-300 p-3 space-y-2">
@@ -110,17 +106,14 @@ export function renderEndpointStatus(
       </div>
 
       <dl class="text-xs space-y-1">
-        ${row(escHtml(t('endpoint.lastFetched')), fetched)}
-        ${row(
-          `${escHtml(t('endpoint.feedTimestamp'))} <span class="opacity-50">${escHtml(t('endpoint.dataAge'))}</span>`,
-          dataAge
-        )}
-        ${row(
-          escHtml(t('endpoint.entities')),
+        ${prop(t('endpoint.lastFetched'), fetched)}
+        ${fieldRow(headerField('timestamp'), dataAge)}
+        ${fieldRow(
+          gtfsRtField('FeedMessage', 'entity'),
           `<span class="tabular-nums">${ep.entityCount === null ? '—' : escHtml(formatNumber(ep.entityCount))}</span>`
         )}
-        ${row(
-          escHtml(t('endpoint.nextRefresh')),
+        ${prop(
+          t('endpoint.nextRefresh'),
           options.nextPollAt
             ? `<span data-until="${options.nextPollAt}">${escHtml(formatRelative(options.nextPollAt))}</span>`
             : '—'

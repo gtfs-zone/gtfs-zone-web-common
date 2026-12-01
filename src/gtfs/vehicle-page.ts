@@ -10,10 +10,12 @@ import { alertsForTrip } from './alerts';
 import type { RtIndex } from './rt-index';
 import type { RenderContext } from './entity-render';
 import {
+  TRIP_RELATIONSHIP_NAMES,
   TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   VEHICLE_STATUS_LABELS,
   entityLink,
   escHtml,
+  notReported,
   prop,
   propList,
   renderRawJson,
@@ -22,7 +24,8 @@ import {
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
-import { localClock } from './feed-time';
+import { fieldRow, gtfsField, gtfsRtField, type FieldRef } from './field';
+import { formatServiceDate, localClock } from './feed-time';
 import { renderPredictionTable } from './prediction-table';
 import { stopTimeChangeNotes } from './stop-time-changes';
 import { vehicleProps } from './vehicle-props';
@@ -60,7 +63,7 @@ function renderStopSequenceValue(
     return `<span class="tabular-nums">${vehicle.currentStopSequence}</span>`;
   }
 
-  const absent = `<span class="opacity-40">${t('vehicle.notReported')}</span>`;
+  const absent = notReported();
   const current = rt.stopSequenceFor(vehicle);
   if (!current) {
     return absent;
@@ -90,14 +93,14 @@ function renderAddedTripRoute(
 ): string {
   const rel = vehicle.scheduleRelationship;
   if (rel === undefined || !ADDED_LIKE_RELATIONSHIPS.has(rel)) {
-    return prop(
-      t('vehicle.route'),
-      `<span class="opacity-50">${t('vehicle.notInSchedule')}</span>`
+    return fieldRow(
+      descriptorField('route_id'),
+      notReported(t('vehicle.notInSchedule'))
     );
   }
   const route = vehicle.routeId ? feed?.routes.get(vehicle.routeId) : undefined;
   const routeHtml = !vehicle.routeId
-    ? `<span class="opacity-50">${t('vehicle.noRouteId')}</span>`
+    ? notReported(t('vehicle.noRouteId'))
     : route
       ? entityLink(
           ctx,
@@ -105,7 +108,23 @@ function renderAddedTripRoute(
           route.short_name || route.long_name || route.id
         )
       : `<span class="font-mono">${escHtml(vehicle.routeId)}</span>`;
-  return prop(t('vehicle.route'), `${routeHtml} ${tripRelationshipMark(rel)}`);
+  return fieldRow(
+    descriptorField('route_id'),
+    `${routeHtml} ${tripRelationshipMark(rel)}`
+  );
+}
+
+const descriptorField = (name: string): FieldRef =>
+  gtfsRtField('TripDescriptor', name);
+
+/** A trip's schedule_relationship in plain language, with the spec value. */
+function relationshipValue(relationship: number | undefined): string {
+  if (relationship === undefined) {
+    return notReported();
+  }
+  const spec =
+    TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ?? String(relationship);
+  return `${escHtml(TRIP_RELATIONSHIP_NAMES[relationship] ?? spec)} <span class="font-mono">${escHtml(spec)}</span>`;
 }
 
 /** The trip_id, linked to its trip page. */
@@ -162,8 +181,8 @@ function tripSection(
   const mark = current ? ` ${stopSequenceMark(vehicle, current)}` : '';
 
   const routeProp = trip
-    ? prop(
-        t('vehicle.route'),
+    ? fieldRow(
+        gtfsField('trips.txt', 'route_id'),
         entityLink(
           ctx,
           { type: 'route', route_id: trip.route_id },
@@ -175,21 +194,20 @@ function tripSection(
   return {
     title: t('vehicle.trip'),
     body: propList([
-      prop('trip_id', tripLink(ctx, rt, vehicle)),
+      fieldRow(descriptorField('trip_id'), tripLink(ctx, rt, vehicle)),
       routeProp,
       vehicle.scheduled
         ? ''
-        : prop(
-            'schedule_relationship',
-            vehicle.scheduleRelationship === undefined
-              ? `<span class="opacity-40">${t('vehicle.notReported')}</span>`
-              : escHtml(
-                  TRIP_SCHEDULE_RELATIONSHIP_LABELS[
-                    vehicle.scheduleRelationship
-                  ] ?? String(vehicle.scheduleRelationship)
-                )
+        : fieldRow(
+            descriptorField('schedule_relationship'),
+            relationshipValue(vehicle.scheduleRelationship)
           ),
-      trip?.headsign ? prop(t('vehicle.headsign'), escHtml(trip.headsign)) : '',
+      trip?.headsign
+        ? fieldRow(
+            gtfsField('trips.txt', 'trip_headsign'),
+            escHtml(trip.headsign)
+          )
+        : '',
       currentStop
         ? prop(
             t('vehicle.currently', { status: escHtml(statusWord) }),
@@ -202,13 +220,14 @@ function tripSection(
             `<span class="tabular-nums">${t('vehicle.progressValue', { n: currentIndex + 1, total: times.length })}</span>${mark}`
           )
         : '',
-      vehicle.startDate || vehicle.startTime
-        ? prop(
-            t('vehicle.tripStart'),
-            escHtml(
-              `${vehicle.startDate ?? ''} ${vehicle.startTime ?? ''}`.trim()
-            )
+      vehicle.startDate
+        ? fieldRow(
+            descriptorField('start_date'),
+            escHtml(formatServiceDate(vehicle.startDate))
           )
+        : '',
+      vehicle.startTime
+        ? fieldRow(descriptorField('start_time'), escHtml(vehicle.startTime))
         : '',
     ]),
   };
@@ -263,8 +282,8 @@ function renderScheduledProps(vehicle: VehiclePosition): string {
     ...vehicleProps(vehicle),
     vehicle.currentStopSequence === undefined
       ? ''
-      : prop(
-          'stop_sequence',
+      : fieldRow(
+          gtfsRtField('VehiclePosition', 'current_stop_sequence'),
           `<span class="tabular-nums">${vehicle.currentStopSequence}</span>`
         ),
   ]);
@@ -360,15 +379,18 @@ export function vehiclePage<V extends VehiclePosition = VehiclePosition>(
         : propList([
             ...vehicleProps(vehicle, { showMissing: true }),
             // The wire value, with any derived value stated beside it.
-            prop('current_stop_sequence', renderStopSequenceValue(rt, vehicle)),
-            prop(
-              'vehicle.id',
+            fieldRow(
+              gtfsRtField('VehiclePosition', 'current_stop_sequence'),
+              renderStopSequenceValue(rt, vehicle)
+            ),
+            fieldRow(
+              gtfsRtField('VehicleDescriptor', 'id'),
               vehicle.vehicleId
                 ? `<span class="font-mono">${escHtml(vehicle.vehicleId)}</span>`
-                : `<span class="opacity-40">${t('vehicle.emptyId')}</span>`
+                : notReported(t('vehicle.emptyId'))
             ),
-            prop(
-              t('vehicle.entityId'),
+            fieldRow(
+              gtfsRtField('FeedEntity', 'id'),
               `<span class="font-mono">${escHtml(vehicle.entityId)}</span>`
             ),
           ]),

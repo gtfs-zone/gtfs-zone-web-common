@@ -1,6 +1,6 @@
 /**
- * Shared furniture for the object pages: escaping, entity links, the raw column
- * table, and the handful of formatters that have to agree across pages.
+ * Shared furniture for the object pages: escaping, entity links, property
+ * rows, and the handful of formatters that have to agree across pages.
  *
  * Pages are rendered as HTML strings and mounted in one go, so every link is a
  * real `<a href>` carrying the target page's hash — middle-click and
@@ -8,7 +8,7 @@
  * intercepts to navigate without a reload.
  */
 
-import type { GTFSScheduled, RawRow, Route } from './scheduled';
+import type { GTFSScheduled, Route } from './scheduled';
 import type { FeedSession } from './feed-session';
 import type { Prediction, VehicleStopSequence } from './rt-index';
 import type { ResolvedEvent } from './stop-time-event';
@@ -117,37 +117,6 @@ export function section(title: string, body: string, extra = ''): string {
     </section>`;
 }
 
-/**
- * Every column of the source row, verbatim.
- *
- * Empty values are shown as an explicit marker rather than omitted: "this
- * column exists and is blank" and "this column is absent" are different facts
- * about a feed, and the whole point of the table is to tell them apart.
- */
-export function renderRawFields(
-  title: string,
-  raw: RawRow,
-  open = false
-): string {
-  const rows = Object.entries(raw)
-    .map(
-      ([k, v]) =>
-        `<tr><td class="opacity-60 align-top whitespace-nowrap">${escHtml(k)}</td><td class="break-all">${
-          v
-            ? escHtml(v)
-            : `<span class="opacity-30">${escHtml(t('node.empty'))}</span>`
-        }</td></tr>`
-    )
-    .join('');
-  return `
-    <details class="text-xs rounded-lg border border-base-300 p-2" data-detail="raw:${escHtml(title)}"${
-      open ? ' open' : ''
-    }>
-      <summary class="cursor-pointer font-medium">${escHtml(title)}</summary>
-      <table class="table table-xs mt-1"><tbody>${rows}</tbody></table>
-    </details>`;
-}
-
 /** The decoded protobuf entity, pretty-printed. */
 export function renderRawJson(title: string, value: unknown): string {
   return `
@@ -236,7 +205,7 @@ export function formatDuration(secs: number): string {
 /** A timestamp that also states its own age, refreshed in place by the ticker. */
 export function timestampWithAge(seconds: number | undefined): string {
   if (seconds === undefined) {
-    return `<span class="opacity-40">${escHtml(t('common.notReported'))}</span>`;
+    return notReported();
   }
   const ms = seconds * 1000;
   return `${escHtml(formatEpochTime(seconds))} <span class="opacity-60" data-since="${ms}">${escHtml(
@@ -420,7 +389,7 @@ export function predictionTooltip(p: Prediction): string {
  * showing the proto2 default.
  */
 function stopTimeUpdateFields(stu: StopTimeUpdate): string {
-  const absent = `<span class="opacity-50">${escHtml(t('render.absent'))}</span>`;
+  const absent = notReported(t('render.absent'));
   const value = (msg: object | null | undefined, field: string): string => {
     const n = presentNumber(msg, field);
     return n === undefined ? absent : escHtml(String(n));
@@ -559,6 +528,15 @@ export function propList(rows: string[]): string {
   return body ? `<dl class="text-xs space-y-1">${body}</dl>` : '';
 }
 
+/**
+ * An inline value the feed left out, or a placeholder in its place. Every
+ * absent value is shown this way, so it reads as absence wherever it appears.
+ */
+export function notReported(text = t('common.notReported')): string {
+  return `<span class="opacity-40">${escHtml(text)}</span>`;
+}
+
+/** A page-level note that a referenced entity is not in the loaded feed. */
 export function missing(what: string): string {
   return `<p class="text-sm opacity-60">${escHtml(t('render.missing', { what }))}</p>`;
 }

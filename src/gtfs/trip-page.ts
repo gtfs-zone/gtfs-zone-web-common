@@ -22,16 +22,23 @@ import {
   escHtml,
   formatDelay,
   formatRelative,
-  optionalProp,
+  notReported,
   prop,
   propList,
-  renderRawFields,
   renderRawJson,
   routeBadge,
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow } from './entity-row';
+import {
+  fieldRow,
+  gtfsField,
+  gtfsRtField,
+  optionalFieldRow,
+  renderRawFields,
+  type FieldRef,
+} from './field';
 import { alertsForRoute, alertsForTrip } from './alerts';
 import { alertListOptions } from './alert-page';
 import { formatServiceDate } from './feed-time';
@@ -49,6 +56,12 @@ import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
 type Ctx = RenderContext<TreeLocation>;
+
+const tripField = (name: string): FieldRef => gtfsField('trips.txt', name);
+const descriptorField = (name: string): FieldRef =>
+  gtfsRtField('TripDescriptor', name);
+const propertiesField = (name: string): FieldRef =>
+  gtfsRtField('TripProperties', name);
 
 /** The vehicles in the last poll running the trip. */
 function tripVehicles<V extends VehiclePosition>(
@@ -189,7 +202,7 @@ function updateVehicle<S extends PageRef, V extends VehiclePosition>(
         text
       )
     : `${escHtml(text)} <span class="opacity-60">${t('trip.vehicleNotReporting')}</span>`;
-  return prop(t('trip.updateVehicle'), `${value}${plate}`);
+  return fieldRow(gtfsRtField('TripUpdate', 'vehicle'), `${value}${plate}`);
 }
 
 /** What the trip update says about the trip as a whole. */
@@ -213,8 +226,8 @@ function updateSection(
     body: propList([
       relationship === undefined
         ? ''
-        : prop(
-            t('trip.relationship'),
+        : fieldRow(
+            descriptorField('schedule_relationship'),
             `${escHtml(TRIP_RELATIONSHIP_NAMES[relationship] ?? String(relationship))} ${mono(
               TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ??
                 String(relationship)
@@ -222,30 +235,38 @@ function updateSection(
           ),
       timestamp === undefined
         ? ''
-        : prop(
-            t('trip.updated'),
+        : fieldRow(
+            gtfsRtField('TripUpdate', 'timestamp'),
             `<span data-since="${timestamp * 1000}">${escHtml(formatRelative(timestamp * 1000))}</span>`
           ),
-      delay === undefined ? '' : prop(t('trip.delay'), formatDelay(delay)),
+      delay === undefined
+        ? ''
+        : fieldRow(gtfsRtField('TripUpdate', 'delay'), formatDelay(delay)),
       vehicleHtml,
-      optionalProp(
-        t('trip.newTripId'),
+      optionalFieldRow(
+        propertiesField('trip_id'),
         props?.tripId ? mono(props.tripId) : ''
       ),
-      optionalProp(
-        t('trip.newStart'),
-        escHtml(
-          [
-            props?.startDate ? formatServiceDate(props.startDate) : '',
-            props?.startTime ?? '',
-          ]
-            .filter(Boolean)
-            .join(' ')
-        )
+      optionalFieldRow(
+        propertiesField('start_date'),
+        props?.startDate ? escHtml(formatServiceDate(props.startDate)) : ''
       ),
-      optionalProp(t('trip.headsign'), escHtml(props?.tripHeadsign ?? '')),
-      optionalProp(t('trip.shortName'), escHtml(props?.tripShortName ?? '')),
-      optionalProp(t('trip.shape'), props?.shapeId ? mono(props.shapeId) : ''),
+      optionalFieldRow(
+        propertiesField('start_time'),
+        escHtml(props?.startTime ?? '')
+      ),
+      optionalFieldRow(
+        propertiesField('trip_headsign'),
+        escHtml(props?.tripHeadsign ?? '')
+      ),
+      optionalFieldRow(
+        propertiesField('trip_short_name'),
+        escHtml(props?.tripShortName ?? '')
+      ),
+      optionalFieldRow(
+        propertiesField('shape_id'),
+        props?.shapeId ? mono(props.shapeId) : ''
+      ),
     ]),
   };
 }
@@ -328,6 +349,10 @@ export function tripPage<
   const startTime = loc.start_time || run?.startTime || vehicles[0]?.startTime;
   const direction = trip?.direction_id ?? run?.directionId ?? loc.direction_id;
   const relationship = run?.relationship ?? vehicles[0]?.scheduleRelationship;
+  // A value TripProperties overrides is labelled by that field, else by trips.txt's.
+  const changed = update?.tripProperties;
+  const overridable = (sent: unknown, name: string): FieldRef =>
+    sent ? propertiesField(name) : tripField(name);
 
   // A duplicate's stop time updates resolve against the trip it copies, so
   // that trip's stop_times are fetched too.
@@ -380,8 +405,8 @@ export function tripPage<
         },
     {
       body: propList([
-        prop(
-          t('trip.route'),
+        fieldRow(
+          trip?.route_id ? tripField('route_id') : descriptorField('route_id'),
           route
             ? entityLink(
                 ctx,
@@ -390,7 +415,7 @@ export function tripPage<
               )
             : routeId
               ? mono(routeId)
-              : `<span class="opacity-40">${t('trip.noRoute')}</span>`
+              : notReported()
         ),
         original
           ? prop(
@@ -404,17 +429,34 @@ export function tripPage<
               )
             )
           : '',
-        optionalProp(t('trip.headsign'), escHtml(headsign)),
-        optionalProp(t('trip.shortName'), escHtml(shortName)),
+        optionalFieldRow(
+          overridable(changed?.tripHeadsign, 'trip_headsign'),
+          escHtml(headsign)
+        ),
+        optionalFieldRow(
+          overridable(changed?.tripShortName, 'trip_short_name'),
+          escHtml(shortName)
+        ),
         direction === undefined || direction === null || direction === ''
           ? ''
-          : prop(t('trip.direction'), mono(String(direction))),
-        optionalProp(
-          t('trip.serviceDate'),
+          : fieldRow(
+              trip
+                ? tripField('direction_id')
+                : descriptorField('direction_id'),
+              mono(String(direction))
+            ),
+        optionalFieldRow(
+          descriptorField('start_date'),
           startDate ? escHtml(formatServiceDate(startDate)) : ''
         ),
-        optionalProp(t('trip.startTime'), escHtml(startTime ?? '')),
-        optionalProp(t('trip.shape'), shapeId ? mono(shapeId) : ''),
+        optionalFieldRow(
+          descriptorField('start_time'),
+          escHtml(startTime ?? '')
+        ),
+        optionalFieldRow(
+          overridable(changed?.shapeId, 'shape_id'),
+          shapeId ? mono(shapeId) : ''
+        ),
       ]),
     },
     trip && feed

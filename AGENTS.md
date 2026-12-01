@@ -47,6 +47,10 @@ These apply here and in every consumer:
   `gtfs-zone-web-common/ui/selectable-row`, not a per-row checkbox.
 - Disable, don't hide, conditional action buttons: render the control
   `disabled`, with a `title` saying why.
+- A row or column naming a GTFS or GTFS-RT field is labelled through
+  `gtfs/field` (`fieldRow`, `fieldControl`, `fieldHeader`, `renderRawFields`),
+  never a raw field name or a hand-written string. `prop()` is for derived
+  values only. An absent value is `notReported()`.
 
 ## Conventions
 
