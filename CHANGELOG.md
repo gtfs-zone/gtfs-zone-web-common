@@ -1,3 +1,10 @@
+## v7.26.0 (2026-12-01)
+
+### Feat
+
+- **vehicle**: show carriages, traffic, odometer and vehicle descriptor fields
+- **tools**: add a stable/beta status and mark beta tools in the switcher
+
 ## v7.25.0 (2026-12-01)
 
 ### Feat
