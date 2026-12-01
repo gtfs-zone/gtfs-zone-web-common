@@ -668,4 +668,22 @@ export const fr: Translation<typeof en> = {
   'url.noHost': "L'URL n'a pas d'hôte.",
   'url.mixedContent':
     'Une URL http:// est bloquée comme contenu mixte sur cette page https - utilisez https.',
+  'field.tipField': 'Champ : {field} dans {container}',
+  'field.tipType': 'Type : {type}',
+  'field.tipRepeated': ', répété',
+  'field.tipPresence': 'Présence : {presence}',
+  'field.tipCondition': 'Condition : {condition}',
+  'field.tipExperimental': 'Encore expérimental, et susceptible de changer.',
+  'field.tipOrigin': "Issu de l'{origin}",
+  'field.originGoogle': 'extension Google Transit',
+  'field.nonSpec': 'hors spécification',
+  'field.nonSpecTip':
+    "{field} n'est pas un champ de {container} dans la référence.",
+  'presence.required': 'Obligatoire',
+  'presence.optional': 'Facultatif',
+  'presence.conditionallyRequired': 'Obligatoire sous condition',
+  'presence.conditionallyRequiredShort': 'Oblig. sous cond.',
+  'presence.conditionallyForbidden': 'Interdit sous condition',
+  'presence.conditionallyForbiddenShort': 'Interdit sous cond.',
+  'presence.recommended': 'Recommandé',
 };

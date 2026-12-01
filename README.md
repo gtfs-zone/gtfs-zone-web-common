@@ -317,6 +317,26 @@ A field's `gtfsField` names the schedule column it refers to or mirrors.
 in both directions: every reference message and enum must be declared, and
 everything declared must match.
 
+## Field labels
+
+`gtfs/field.ts` labels a spec field wherever an app shows one. A `FieldRef`
+names it: `gtfsField('stops.txt', 'stop_name')` or
+`gtfsRtField('Position', 'odometer')`. The label text is a plain-language
+name from `gtfs/spec/labels.{en,fr,de}.ts` (a test keeps them complete
+against both specs), linked to the reference and carrying a portal tooltip
+with the verbatim definition and translated lines for the field's name, type
+and presence.
+
+- `fieldRow` / `optionalFieldRow`: read-only, label beside the value.
+  `prop()` in `entity-render.ts` stays for derived values that are not spec
+  fields.
+- `fieldControl`: editable, label stacked above the control.
+- `fieldHeader`: a `<th>`. `fieldLabel` alone for anything else.
+- `fieldLabelText`, `fieldSpecUrl`, `fieldTooltip` for the parts.
+
+A ref the spec lacks renders its raw name in italics with a "non-spec" badge
+and no link. The app calls `initFieldTooltipPortal()` once at boot.
+
 ## Published data
 
 The load modal's feed catalog is fetched at runtime from `https://data.gtfs.zone`

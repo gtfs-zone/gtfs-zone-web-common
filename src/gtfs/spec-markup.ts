@@ -39,7 +39,10 @@ const shared = moduleState('gtfs/spec-markup', () => ({
   } as Required<SpecMarkupConfig>,
 }));
 
-/** Point the renderer at one app's reference page and image set. */
+/**
+ * Point the renderer at one app's reference page and image set. A call that
+ * passes its own `source` to `renderSpecDescription` overrides it.
+ */
 export function configureSpecMarkup(next: SpecMarkupConfig): void {
   shared.config = { images: {}, ...next };
 }
@@ -55,31 +58,52 @@ const TAG_CLASSES: Record<string, string> = {
 
 /**
  * One pass over the string, alternating between markup tokens and plain text.
- * Order matters: images before links, `**` before `*`.
+ * Order matters: images before links, `**` before `*`. A markdown image takes
+ * the `_caption_` written right after it, so the two are kept or dropped
+ * together.
  */
 const TOKEN_SOURCE =
-  '!\\[[^\\]]*\\]\\(([^)]*)\\)|<img\\s[^>]*src="([^"]*)"[^>]*>|`([^`]+)`|\\[([^\\]]*)\\]\\(([^)]+)\\)|\\*\\*([^*]+)\\*\\*|\\*([^*\\n]+)\\*|<(/?)([a-zA-Z]+)(?:\\s[^>]*)?>|&nbsp;';
+  '!\\[[^\\]]*\\]\\(([^)]*)\\)(?:\\s*_([^_]+)_)?|<img\\s[^>]*src="([^"]*)"[^>]*>|`([^`]+)`|\\[([^\\]]*)\\]\\(([^)]+)\\)|\\*\\*([^*]+)\\*\\*|\\*([^*\\n]+)\\*|<(/?)([a-zA-Z]+)(?:\\s[^>]*)?>|&nbsp;';
 
-function renderImage(src: string): string {
+type MarkupSource = Required<SpecMarkupConfig>;
+
+/** Images already reported missing, so a re-render does not warn again. */
+const warnedImages = new Set<string>();
+
+function renderImage(
+  src: string,
+  caption: string | undefined,
+  source: MarkupSource
+): string {
   const basename = src.split('/').pop() ?? '';
-  const url = shared.config.images[basename];
+  const url = source.images[basename];
   if (!url) {
-    console.warn('[SpecMarkup] no configured image for', src);
+    if (!warnedImages.has(src)) {
+      warnedImages.add(src);
+      console.warn('[SpecMarkup] no configured image for', src);
+    }
     return '';
   }
+  const figcaption = caption
+    ? `<span class="block mt-1 text-center text-black italic">${renderInline(caption, source)}</span>`
+    : '';
   // The reference diagrams are black line art on a transparent background, so
   // they vanish on the dark themes. The white plate is cheaper than forking the
   // SVGs and keeps the app's copies verbatim.
-  return `<span class="block my-2 rounded bg-white p-2"><img src="${escapeHtml(url)}" alt="" class="mx-auto block max-w-full h-auto" loading="lazy"></span>`;
+  return `<span class="block my-2 rounded bg-white p-2"><img src="${escapeHtml(url)}" alt="" class="mx-auto block max-w-full h-auto" loading="lazy">${figcaption}</span>`;
 }
 
-function renderLink(text: string, target: string): string {
+function renderLink(
+  text: string,
+  target: string,
+  source: MarkupSource
+): string {
   const label = escapeHtml(text);
   if (/^https?:/i.test(target)) {
     return `<a class="link link-primary" href="${escapeHtml(target)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   }
   if (target.startsWith('#')) {
-    return `<a class="link link-primary" href="${escapeHtml(shared.config.referenceUrl + target)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    return `<a class="link link-primary" href="${escapeHtml(source.referenceUrl + target)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   }
   return label;
 }
@@ -100,7 +124,7 @@ function renderTag(closing: string, rawName: string): string {
 }
 
 /** Render a single line: inline markup only, no block structure. */
-function renderInline(line: string): string {
+function renderInline(line: string, source: MarkupSource): string {
   let out = '';
   let last = 0;
   // A fresh regex per call: renderInline recurses through bold and italic runs,
@@ -113,6 +137,7 @@ function renderInline(line: string): string {
     const [
       whole,
       mdImage,
+      caption,
       htmlImage,
       code,
       linkText,
@@ -123,17 +148,17 @@ function renderInline(line: string): string {
       tagName,
     ] = match;
     if (mdImage !== undefined) {
-      out += renderImage(mdImage);
+      out += renderImage(mdImage, caption, source);
     } else if (htmlImage !== undefined) {
-      out += renderImage(htmlImage);
+      out += renderImage(htmlImage, undefined, source);
     } else if (code !== undefined) {
       out += `<code class="text-xs px-1 rounded bg-base-content/10">${escapeHtml(code)}</code>`;
     } else if (linkText !== undefined) {
-      out += renderLink(linkText, linkTarget);
+      out += renderLink(linkText, linkTarget, source);
     } else if (bold !== undefined) {
-      out += `<strong>${renderInline(bold)}</strong>`;
+      out += `<strong>${renderInline(bold, source)}</strong>`;
     } else if (italic !== undefined) {
-      out += `<em>${renderInline(italic)}</em>`;
+      out += `<em>${renderInline(italic, source)}</em>`;
     } else if (tagName !== undefined) {
       out += renderTag(closing, tagName);
     } else if (whole === '&nbsp;') {
@@ -154,11 +179,20 @@ const BULLET = /^\s*[-*](?:\s|&nbsp;)+/;
  * `<br>` is folded into the line structure first, so the bullet lists the
  * reference writes as `<br>- item` come out as real lists, the same as the ones
  * it writes across separate lines.
+ *
+ * `source` overrides the configured reference URL or images, for a page that
+ * shows both schedule and realtime fields.
  */
-export function renderSpecDescription(description: string): string {
+export function renderSpecDescription(
+  description: string,
+  source?: Partial<SpecMarkupConfig>
+): string {
   if (!description) {
     return '';
   }
+  const config: MarkupSource = source
+    ? { ...shared.config, ...source }
+    : shared.config;
   const lines = description.replace(/<br\s*\/?>/gi, '\n').split('\n');
 
   const blocks: string[] = [];
@@ -183,7 +217,9 @@ export function renderSpecDescription(description: string): string {
   for (const line of lines) {
     if (BULLET.test(line)) {
       flushParagraph();
-      bullets.push(`<li>${renderInline(line.replace(BULLET, ''))}</li>`);
+      bullets.push(
+        `<li>${renderInline(line.replace(BULLET, ''), config)}</li>`
+      );
       continue;
     }
     flushBullets();
@@ -191,7 +227,7 @@ export function renderSpecDescription(description: string): string {
       flushParagraph();
       continue;
     }
-    paragraph.push(renderInline(line));
+    paragraph.push(renderInline(line, config));
   }
   flushBullets();
   flushParagraph();
@@ -209,7 +245,7 @@ export function renderSpecDescriptionPlain(description: string): string {
     return '';
   }
   return description
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)(?:\s*_[^_]+_)?/g, '')
     .replace(/\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
