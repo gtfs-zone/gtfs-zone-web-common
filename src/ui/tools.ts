@@ -24,6 +24,8 @@ const toolSchema = z.object({
   id: z.enum(TOOL_IDS),
   host: z.string().min(1),
   url: z.url(),
+  /** Beta tools are public but not finished; the switcher marks them. */
+  status: z.enum(['stable', 'beta']).default('stable'),
 });
 
 export type Tool = z.infer<typeof toolSchema>;

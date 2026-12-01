@@ -31,6 +31,7 @@ export const fr: Translation<typeof en> = {
   'tool.sites': "sites d'horaires générés à partir de GTFS",
   'tool.accuracyRt': 'mesurer la précision des prévisions en temps réel',
   'tool.manageRt': 'gérer votre propre flux temps réel (compte requis)',
+  'tool.beta': 'Bêta',
   'breadcrumb.label': "Fil d'Ariane",
 
   'crumb.agency': 'Opérateur',

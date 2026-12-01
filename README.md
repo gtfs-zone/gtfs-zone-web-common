@@ -216,7 +216,8 @@ The layout every app shares, in four parts that go together:
 - The navbar brand (logo and host) is the tool switcher, a daisyUI
   `dropdown-hover` (hover on desktop, tap or focus on touch and keyboard). It
   lists every tool in `src/tools.json`, read through `ui/tools.ts`, with the
-  current one marked, then a version section: the `version` passed to
+  current one marked and a "Beta" badge on tools whose `status` is `"beta"`
+  (default `"stable"`), then a version section: the `version` passed to
   `mountAppShell` and the kept versions in the deploy's `/versions.json`
   (`{ "versions": [{ "version", "url" }] }`). The section stays hidden when
   that file is missing, as on the dev server.
