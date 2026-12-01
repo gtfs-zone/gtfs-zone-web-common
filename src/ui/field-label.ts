@@ -15,6 +15,7 @@
  */
 
 import { escapeHtml } from '../util/escape-html';
+import { t } from '../i18n/messages';
 
 /**
  * The *Presence* column, which the schedule and realtime references word the
@@ -50,30 +51,35 @@ export function renderTooltipTrigger(content: string, inner: string): string {
   return `<span class="${TOOLTIP_TRIGGER_CLASS}" tabindex="0" ${tooltipContentAttr(content)}>${inner}</span>`;
 }
 
-/** Badge class and wording for each presence value that gets a badge. */
-const PRESENCE_BADGES: Partial<
-  Record<SpecPresence, { badgeClass: string; label: string; short: string }>
-> = {
-  Required: {
-    badgeClass: 'badge-error',
-    label: 'Required',
-    short: 'Required',
-  },
-  'Conditionally Required': {
-    badgeClass: 'badge-warning',
-    label: 'Conditionally required',
-    short: 'Cond. required',
-  },
-  Recommended: {
-    badgeClass: 'badge-success',
-    label: 'Recommended',
-    short: 'Recommended',
-  },
-  'Conditionally Forbidden': {
-    badgeClass: 'badge-ghost',
-    label: 'Conditionally forbidden',
-    short: 'Cond. forbidden',
-  },
+/** The presence value in the active locale. */
+export function presenceText(
+  presence: SpecPresence,
+  options?: FieldLabelOptions
+): string {
+  switch (presence) {
+    case 'Required':
+      return t('presence.required');
+    case 'Optional':
+      return t('presence.optional');
+    case 'Recommended':
+      return t('presence.recommended');
+    case 'Conditionally Required':
+      return options?.short
+        ? t('presence.conditionallyRequiredShort')
+        : t('presence.conditionallyRequired');
+    case 'Conditionally Forbidden':
+      return options?.short
+        ? t('presence.conditionallyForbiddenShort')
+        : t('presence.conditionallyForbidden');
+  }
+}
+
+/** Badge class for each presence value that gets a badge. */
+const PRESENCE_BADGE_CLASSES: Partial<Record<SpecPresence, string>> = {
+  Required: 'badge-error',
+  'Conditionally Required': 'badge-warning',
+  Recommended: 'badge-success',
+  'Conditionally Forbidden': 'badge-ghost',
 };
 
 /** Rendering options for a field label. */
@@ -98,10 +104,9 @@ export function renderPresenceBadge(
   if (!presence) {
     return '';
   }
-  const badge = PRESENCE_BADGES[presence];
-  if (!badge) {
+  const badgeClass = PRESENCE_BADGE_CLASSES[presence];
+  if (!badgeClass) {
     return '';
   }
-  const text = options?.short ? badge.short : badge.label;
-  return `<span class="badge badge-xs ${badge.badgeClass} align-middle whitespace-nowrap">${escapeHtml(text)}</span>`;
+  return `<span class="badge badge-xs ${badgeClass} align-middle whitespace-nowrap">${escapeHtml(presenceText(presence, options))}</span>`;
 }

@@ -3,6 +3,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_CORS_PROXY?: string;
+  readonly DEV?: boolean;
 }
 
 interface ImportMeta {

@@ -21,6 +21,7 @@ import {
   zoneLabel,
 } from './feed-time';
 import { escapeHtml } from '../util/escape-html';
+import { renderTooltipTrigger } from '../ui/field-label';
 import { routeTypeInfo } from 'gtfs-zone-vocab/route-types';
 import { formatDate, formatRelativeTime, formatTimeUnit } from '../i18n/fmt';
 import { t } from '../i18n/messages';
@@ -515,13 +516,29 @@ export function routeTypeLabel(code: number): string | undefined {
   return label ? (label[getLocale()] ?? label.en) : undefined;
 }
 
-/** A definition list row, used by every page's properties region. */
-export function prop(label: string, valueHtml: string): string {
+/** A definition list row from a rendered label. `prop` and `fieldRow` share it. */
+export function propRow(labelHtml: string, valueHtml: string): string {
   return `
     <div class="flex justify-between gap-3">
-      <dt class="opacity-60 shrink-0">${escHtml(label)}</dt>
+      <dt class="opacity-60 shrink-0">${labelHtml}</dt>
       <dd class="text-right break-words">${valueHtml}</dd>
     </div>`;
+}
+
+/**
+ * A definition list row for a derived value that is not a spec field (delay,
+ * distance), with an optional HTML `tooltip` on the label. Spec fields use
+ * `fieldRow` from `gtfs/field`.
+ */
+export function prop(
+  label: string,
+  valueHtml: string,
+  options: { tooltip?: string } = {}
+): string {
+  const labelHtml = options.tooltip
+    ? renderTooltipTrigger(options.tooltip, escHtml(label))
+    : escHtml(label);
+  return propRow(labelHtml, valueHtml);
 }
 
 /** A link opening outside the app, or nothing for an empty value. */
