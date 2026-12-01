@@ -1,3 +1,10 @@
+## v7.25.0 (2026-12-01)
+
+### Feat
+
+- **field**: label spec field rows on every page through gtfs/field
+- **field**: add translated spec field labels and the gtfs/field module
+
 ## v7.24.0 (2026-12-01)
 
 ### Feat
