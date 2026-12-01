@@ -135,6 +135,7 @@ commit (setup in [CONTRIBUTING.md](CONTRIBUTING.md)).
 | `check:exports` | reports exports no consumer imports |
 | `test` | unit tests under `tests/`, on Vitest (`src/testing/vitest-preset.js`) |
 | `check-spec` | diffs `src/gtfs/spec/` against the reference snapshots |
+| `check-rt-spec` | diffs `src/gtfs/rt-spec/` against the GTFS-realtime reference snapshot |
 
 `format` runs prettier over the same directories.
 
@@ -301,6 +302,20 @@ only) on the main thread.
 `reference/google-reference.md` and fails on drift, primary keys included;
 [reference/README.md](reference/README.md) covers refreshing the snapshots.
 `zod` is a peer dependency for the schemas.
+
+## GTFS-realtime spec
+
+`gtfs/rt-spec/` is the GTFS-realtime reference as data: every message and
+enum, one area per `files/*.ts`. `index.ts` exports `gtfsRtSpec` and the
+lookups `rtMessage`, `rtField`, `rtEnum` and `rtEnumValues`. Enums are
+top-level and referenced by name from a field's `enumName`; the two
+`ScheduleRelationship` enums are qualified by their message
+(`TripDescriptor.ScheduleRelationship`, `StopTimeUpdate.ScheduleRelationship`).
+A field's `gtfsField` names the schedule column it refers to or mirrors.
+
+`pnpm check-rt-spec` diffs it against `reference/gtfs-realtime-reference.md`
+in both directions: every reference message and enum must be declared, and
+everything declared must match.
 
 ## Published data
 

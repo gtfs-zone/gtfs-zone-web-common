@@ -2,7 +2,9 @@
 
 `gtfs-reference.md` is a verbatim copy of the official GTFS Schedule reference.
 `google-reference.md` is a snapshot of Google's differences from it (see
-[Google snapshot](#google-snapshot)).
+[Google snapshot](#google-snapshot)). `gtfs-realtime-reference.md` is a
+verbatim copy of the GTFS-realtime reference (see
+[GTFS-realtime snapshot](#gtfs-realtime-snapshot)).
 
 - Source: https://raw.githubusercontent.com/google/transit/master/gtfs/spec/en/reference.md
 - Revision: **April 27, 2026**
@@ -84,3 +86,30 @@ Snapshot rows the overlay does not carry yet are counted in the summary
    `src/gtfs/spec/extensions/google.ts`.
 3. Run `pnpm check-spec` and fix the overlay until it exits zero. New
    extended route types come in through a `gtfs-zone-vocab` bump instead.
+
+## GTFS-realtime snapshot
+
+- Source: https://raw.githubusercontent.com/google/transit/master/gtfs-realtime/spec/en/reference.md
+- Revision: **August 17, 2026**
+- License: Apache-2.0, Copyright Google Inc. and contributors (maintained by
+  MobilityData). The same applies to `src/gtfs/rt-spec/files/`; see `REUSE.toml`.
+
+It is the single source of truth for every message name, field name, type
+string, Required value, Cardinality value, description and enum value in
+`src/gtfs/rt-spec/`. `pnpm check-rt-spec` diffs the two and fails on any
+difference not listed in the script's `KNOWN_DIVERGENCES`, and on any
+reference message or enum the spec does not declare.
+
+### Refreshing the GTFS-realtime snapshot
+
+1. Re-download the file over `gtfs-realtime-reference.md` and update the
+   revision date above and `referenceRevision` in `src/gtfs/rt-spec/index.ts`.
+2. Run `pnpm check-rt-spec` for the drift report. `pnpm check-rt-spec Alert
+   EntitySelector` restricts it to named messages and enums; `--full` also
+   prints the raw reference strings, which is what goes into the spec files.
+3. Fix each difference in `src/gtfs/rt-spec/files/*.ts` until the checker exits
+   zero. Descriptions, type strings, Required and Cardinality are stored
+   verbatim; the curated extras (`label` on an enum value, `gtfsField`,
+   `enumName`, `experimental`) are hand-written and are not checked.
+4. A new or changed alert enum value also needs rt-manager's
+   `pnpm check-alert-enums`.
