@@ -1,3 +1,15 @@
+## v7.29.0 (2026-12-02)
+
+### Feat
+
+- **calendar-input**: render the month grid open in place
+- **load-modal**: pin catalog rows with a note line
+- **load-modal**: split into a list page and a details page
+
+### Fix
+
+- **testing**: open the custom feed page before loading a zip
+
 ## v7.28.0 (2026-12-02)
 
 ### Feat
