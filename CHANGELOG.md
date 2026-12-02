@@ -1,3 +1,10 @@
+## v7.30.0 (2026-12-02)
+
+### Feat
+
+- **load-modal**: draw stored feeds as their catalog rows
+- load realtime feeds without a schedule
+
 ## v7.29.0 (2026-12-02)
 
 ### Feat
