@@ -136,6 +136,7 @@ describe('realtime-only stop', () => {
       hasFeedInfo: () => false,
       vehicle: () => null,
       alert: () => null,
+      tripModifications: () => null,
       realtimeTrip: () => false,
     });
     assert.equal(

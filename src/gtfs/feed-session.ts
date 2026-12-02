@@ -23,6 +23,7 @@ import type {
   AlertRecord,
   RtShapeRecord,
   RtStopRecord,
+  RtTripModificationsRecord,
   TripUpdateRecord,
   VehiclePosition,
 } from './rt-types';
@@ -43,7 +44,8 @@ import { t } from '../i18n/messages';
  * parameter rather than a widening so `rt-index.ts` can hand the app's own
  * vehicles back out of its indexes.
  *
- * `scheduledFeed`, `vehicles`, `tripUpdates`, `rtStops` and `rtShapes` are replaced, never mutated in
+ * `scheduledFeed`, `vehicles`, `tripUpdates` and the experimental entity maps
+ * are replaced, never mutated in
  * place: `RtPanel` reuses its `RtIndex` while their identities are unchanged.
  */
 export interface FeedSession<V extends VehiclePosition = VehiclePosition> {
@@ -59,6 +61,8 @@ export interface FeedSession<V extends VehiclePosition = VehiclePosition> {
   rtStops: ReadonlyMap<string, RtStopRecord>;
   /** Experimental `Shape` entities by `shape_id`. */
   rtShapes: ReadonlyMap<string, RtShapeRecord>;
+  /** Experimental `TripModifications` entities by `FeedEntity.id`. */
+  tripModifications: ReadonlyMap<string, RtTripModificationsRecord>;
 }
 
 /**
@@ -108,6 +112,7 @@ export class FeedSessionBase<V extends VehiclePosition = VehiclePosition>
   tripUpdates: TripUpdateRecord[] = [];
   rtStops = new Map<string, RtStopRecord>();
   rtShapes = new Map<string, RtShapeRecord>();
+  tripModifications = new Map<string, RtTripModificationsRecord>();
 
   /** How schedules are loaded; an app that only sees small feeds mirrors `all`. */
   protected scheduleOptions: ScheduledOptions = {};

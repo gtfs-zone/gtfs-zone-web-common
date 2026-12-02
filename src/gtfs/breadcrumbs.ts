@@ -285,6 +285,8 @@ export interface RtTreeSource extends TreeCrumbSource {
   hasFeedInfo(): boolean;
   vehicle(vehicleKey: string): { label: string } | null;
   alert(alertId: string): { label: string } | null;
+  /** A TripModifications entity by its `FeedEntity.id`. */
+  tripModifications(id: string): { label: string } | null;
   /** Whether the realtime data names this trip. */
   realtimeTrip(loc: TripLocation): boolean;
 }
@@ -292,7 +294,8 @@ export interface RtTreeSource extends TreeCrumbSource {
 /**
  * A realtime app's chain below its root crumb, from D2: schedule-side pages
  * under Schedule, a trip whose route does not resolve under Trip updates,
- * vehicles and alerts under their node. Home has no chain.
+ * vehicles and alerts under their node, trip modifications under Trip
+ * updates. Home has no chain.
  */
 export function rtTreeCrumbs(
   source: RtTreeSource,
@@ -325,6 +328,18 @@ export function rtTreeCrumbs(
           // The eyebrow already says "Service alert", so the fallback is the id.
           label: truncateCrumb(
             source.alert(loc.alert_id)?.label || loc.alert_id
+          ),
+          pageState: loc,
+        },
+      ];
+    case 'trip_modifications':
+      return [
+        treeNodeCrumb('trip_updates'),
+        {
+          typeLabel: t('crumb.tripModifications'),
+          label: truncateCrumb(
+            source.tripModifications(loc.modifications_id)?.label ||
+              loc.modifications_id
           ),
           pageState: loc,
         },
@@ -375,6 +390,8 @@ export function validateTreeLocation(
       return source.vehicle(loc.vehicle_key) !== null;
     case 'alert':
       return source.alert(loc.alert_id) !== null;
+    case 'trip_modifications':
+      return source.tripModifications(loc.modifications_id) !== null;
   }
 }
 

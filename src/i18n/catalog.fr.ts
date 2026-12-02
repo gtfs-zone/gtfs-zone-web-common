@@ -44,6 +44,7 @@ export const fr: Translation<typeof en> = {
   'crumb.serviceAlerts': 'Alertes de service',
   'crumb.vehicle': 'Véhicule',
   'crumb.alert': 'Alerte de service',
+  'crumb.tripModifications': 'Modification de courses',
   'stopType.stop': 'Arrêt',
   'stopType.station': 'Station',
   'stopType.entrance': 'Accès',
@@ -311,6 +312,7 @@ export const fr: Translation<typeof en> = {
   'node.noVehicles': 'Aucun véhicule dans le dernier relevé.',
   'node.updates': 'Mises à jour de course',
   'node.noUpdates': 'Aucune mise à jour de course dans le dernier relevé.',
+  'node.tripModifications': 'Modifications de courses',
   'node.updateFallback': 'Mise à jour de course {n}',
   'node.alerts': 'Alertes',
   'node.stateNotConfigured': 'Non configuré',
@@ -380,6 +382,7 @@ export const fr: Translation<typeof en> = {
   'trip.runs': 'Circule',
   'trip.window': 'Période',
   'trip.vehicles': 'Véhicules',
+  'trip.modified': 'Modifiée',
   'trip.noVehicles': "Aucun véhicule n'indique cette course.",
   'trip.update': 'Mise à jour de la course',
   'trip.noUpdate':
@@ -430,6 +433,14 @@ export const fr: Translation<typeof en> = {
   'stop.realtimeOnly':
     "Absent de l'horaire chargé. Le flux temps réel a ajouté cet arrêt.",
   'stop.raw': 'Stop (décodé)',
+  'modifications.title_one': 'Changements sur {count} course',
+  'modifications.title_other': 'Changements sur {count} courses',
+  'modifications.change': 'Changement {n}',
+  'modifications.noReplacements':
+    'Aucun arrêt de remplacement : les arrêts concernés ne sont pas desservis.',
+  'modifications.noTrips': 'Ne désigne aucune course.',
+  'modifications.shapeNotSent': 'absent du flux temps réel',
+  'modifications.raw': 'Modifications de courses (décodé)',
   'stop.coordinates': 'Coordonnées',
   'stop.platform': 'Quai {name}',
   'stop.platforms': 'Quais',

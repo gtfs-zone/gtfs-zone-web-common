@@ -44,6 +44,7 @@ export const de: Translation<typeof en> = {
   'crumb.serviceAlerts': 'Betriebsmeldungen',
   'crumb.vehicle': 'Fahrzeug',
   'crumb.alert': 'Betriebsmeldung',
+  'crumb.tripModifications': 'Fahrtänderung',
   'stopType.stop': 'Haltestelle',
   'stopType.station': 'Station',
   'stopType.entrance': 'Zugang',
@@ -311,6 +312,7 @@ export const de: Translation<typeof en> = {
   'node.noVehicles': 'Keine Fahrzeuge im letzten Abruf.',
   'node.updates': 'Fahrtaktualisierungen',
   'node.noUpdates': 'Keine Fahrtaktualisierungen im letzten Abruf.',
+  'node.tripModifications': 'Fahrtänderungen',
   'node.updateFallback': 'Fahrtaktualisierung {n}',
   'node.alerts': 'Meldungen',
   'node.stateNotConfigured': 'Nicht konfiguriert',
@@ -385,6 +387,7 @@ export const de: Translation<typeof en> = {
   'trip.runs': 'Verkehrt',
   'trip.window': 'Zeitraum',
   'trip.vehicles': 'Fahrzeuge',
+  'trip.modified': 'Geändert',
   'trip.noVehicles': 'Kein Fahrzeug meldet diese Fahrt.',
   'trip.update': 'Fahrtaktualisierung',
   'trip.noUpdate':
@@ -435,6 +438,14 @@ export const de: Translation<typeof en> = {
   'stop.realtimeOnly':
     'Nicht im geladenen Fahrplan. Der Echtzeit-Feed hat diesen Halt hinzugefügt.',
   'stop.raw': 'Stop (dekodiert)',
+  'modifications.title_one': 'Änderungen an {count} Fahrt',
+  'modifications.title_other': 'Änderungen an {count} Fahrten',
+  'modifications.change': 'Änderung {n}',
+  'modifications.noReplacements':
+    'Keine Ersatzhaltestellen: die betroffenen Haltestellen entfallen.',
+  'modifications.noTrips': 'Nennt keine Fahrten.',
+  'modifications.shapeNotSent': 'nicht im Echtzeit-Feed',
+  'modifications.raw': 'Fahrtänderungen (dekodiert)',
   'stop.coordinates': 'Koordinaten',
   'stop.platform': 'Gleis {name}',
   'stop.platforms': 'Gleise',

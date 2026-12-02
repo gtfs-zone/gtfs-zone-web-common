@@ -8,6 +8,7 @@ import type {
   RtExtras,
   RtShapeRecord,
   RtStopRecord,
+  RtTripModificationsRecord,
   TripUpdateRecord,
   VehicleCarriage,
   VehiclePosition,
@@ -169,14 +170,18 @@ export function applyFeedMessage(
   return { entities: [...next.values()], merged: next };
 }
 
-const NO_EXTRAS: RtExtras = { stops: [], shapes: [] };
+const NO_EXTRAS: RtExtras = { stops: [], shapes: [], tripModifications: [] };
 
 const TO_OBJECT = { longs: Number, enums: String, defaults: false } as const;
 
-/** The experimental `stop` and `shape` entities of one endpoint's message. */
+/**
+ * The experimental `stop`, `shape` and `trip_modifications` entities of one
+ * endpoint's message.
+ */
 export function readExtras(entities: FeedEntity[]): RtExtras {
   const stops: RtStopRecord[] = [];
   const shapes: RtShapeRecord[] = [];
+  const tripModifications: RtTripModificationsRecord[] = [];
   for (const e of entities) {
     const stop = e.stop;
     if (stop?.stopId) {
@@ -211,14 +216,28 @@ export function readExtras(entities: FeedEntity[]): RtExtras {
         ),
       });
     }
+    const modifications = e.tripModifications;
+    if (modifications && e.id) {
+      tripModifications.push({
+        id: e.id,
+        modifications,
+        raw: transit_realtime.TripModifications.toObject(
+          modifications as transit_realtime.TripModifications,
+          TO_OBJECT
+        ),
+      });
+    }
   }
-  return stops.length || shapes.length ? { stops, shapes } : NO_EXTRAS;
+  return stops.length || shapes.length || tripModifications.length
+    ? { stops, shapes, tripModifications }
+    : NO_EXTRAS;
 }
 
 /** One record per id across endpoints, the first endpoint's winning. */
 export function unionExtras(sets: RtExtras[]): RtExtras {
   const stops = new Map<string, RtStopRecord>();
   const shapes = new Map<string, RtShapeRecord>();
+  const tripModifications = new Map<string, RtTripModificationsRecord>();
   for (const set of sets) {
     for (const s of set.stops) {
       if (!stops.has(s.id)) {
@@ -230,8 +249,17 @@ export function unionExtras(sets: RtExtras[]): RtExtras {
         shapes.set(s.id, s);
       }
     }
+    for (const m of set.tripModifications) {
+      if (!tripModifications.has(m.id)) {
+        tripModifications.set(m.id, m);
+      }
+    }
   }
-  return { stops: [...stops.values()], shapes: [...shapes.values()] };
+  return {
+    stops: [...stops.values()],
+    shapes: [...shapes.values()],
+    tripModifications: [...tripModifications.values()],
+  };
 }
 
 function emptyStatus(name: RealtimeEndpointName, url: string): EndpointStatus {
@@ -272,7 +300,7 @@ export class GTFSRealtime extends EventTarget {
     tripUpdates: null,
     alerts: null,
   };
-  /** Each endpoint's last `stop` and `shape` entities; kept through a failed fetch. */
+  /** Each endpoint's last experimental entities; kept through a failed fetch. */
   private extras: Record<RealtimeEndpointName, RtExtras> = {
     vehicles: NO_EXTRAS,
     tripUpdates: NO_EXTRAS,
