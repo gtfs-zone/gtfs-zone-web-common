@@ -65,6 +65,8 @@ export const en = {
   'progress.processing': 'Processing...',
   'progress.cancelling': 'Cancelling...',
   'load.chooseScheduled': 'Choose a scheduled feed',
+  'load.chooseScheduledOrRealtime':
+    'Choose a scheduled feed or a realtime endpoint',
   'progress.restoring': 'Restoring {label} from the stored copy…',
   'cache.storeFailed':
     'The feed loaded, but could not be stored in this browser, so it will be parsed again next time - {reason}',
@@ -342,6 +344,7 @@ export const en = {
     'Restored from the copy stored in this browser, not downloaded again. The server reported the same version, or it was opened from Your feeds.',
   'schedule.none':
     'No schedule loaded. Routes, stops and timetables come from a scheduled GTFS feed.',
+  'schedule.add': 'Add a schedule',
   'schedule.noFeedInfo': 'No {file} in this feed.',
   'schedule.agencies': 'Agencies',
   'schedule.noAgencies': 'No agencies in agency.txt.',
@@ -391,6 +394,8 @@ export const en = {
   'trip.raw': 'TripUpdate (decoded)',
 
   'route.missing': 'Route {id} is not in the loaded schedule.',
+  'route.realtimeOnly':
+    'Not in the loaded schedule. The realtime feed names this route.',
   'route.typeCode': 'route_type {code}',
   'route.stops': 'Stops',
   'route.loadingStops': "Loading the route's stops…",
@@ -421,6 +426,8 @@ export const en = {
   'stop.missing': 'Stop {id} is not in the loaded schedule.',
   'stop.realtimeOnly':
     'Not in the loaded schedule. The realtime feed added this stop.',
+  'stop.realtimeNamed':
+    'Not in the loaded schedule. The realtime feed names this stop.',
   'stop.raw': 'Stop (decoded)',
   'modifications.title_one': 'Changes to {count} trip',
   'modifications.title_other': 'Changes to {count} trips',

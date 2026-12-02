@@ -37,6 +37,11 @@ export interface SchedulePageOptions {
   mapIssues?: MapDataIssues | null;
   /** Sections inserted after the source status. */
   extraSections?: TreeSection[];
+  /**
+   * The `data-action` of an "Add a schedule" button shown when no schedule is
+   * loaded; no button when absent.
+   */
+  addScheduleAction?: string;
 }
 
 type Ctx = RenderContext<TreeLocation>;
@@ -247,8 +252,14 @@ export function schedulePage(ctx: Ctx, options: SchedulePageOptions): TreePage {
     ...(options.extraSections ?? []),
   ];
   if (!feed) {
+    const add = options.addScheduleAction
+      ? `<button type="button" class="btn btn-sm btn-primary" data-action="${escHtml(options.addScheduleAction)}">${escHtml(t('schedule.add'))}</button>`
+      : '';
     sections.push({
-      body: `<p class="text-sm opacity-60">${escHtml(t('schedule.none'))}</p>`,
+      body: `<div class="space-y-2">
+        <p class="text-sm opacity-60">${escHtml(t('schedule.none'))}</p>
+        ${add}
+      </div>`,
     });
   } else {
     sections.push(

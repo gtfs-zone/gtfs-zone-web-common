@@ -66,6 +66,7 @@ import {
 import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
+import { realtimeIds } from './realtime-ids';
 import { t } from '../i18n/messages';
 
 export interface StopPageOptions<
@@ -163,13 +164,13 @@ function routesSection<S extends PageRef>(
 
 function departureRow<S extends PageRef, V extends VehiclePosition>(
   ctx: Ctx<S>,
-  feed: GTFSScheduled,
+  feed: GTFSScheduled | null,
   hooks: StopPageOptions<S, V>,
   p: Prediction,
   run: TripRun,
   isStation: boolean
 ): string {
-  const route = run.routeId ? feed.routes.get(run.routeId) : undefined;
+  const route = run.routeId ? feed?.routes.get(run.routeId) : undefined;
   const ev = primaryEvent(p);
   const removed = tripRemoved(run.relationship);
   const skipped = p.scheduleRelationship === StopTimeRelationship.SKIPPED;
@@ -181,7 +182,7 @@ function departureRow<S extends PageRef, V extends VehiclePosition>(
   // Then what the update changes at this stop.
   const detail = [
     scheduled ? t('stop.scheduledAt', { time: scheduled }) : '',
-    isStation ? platformName(feed, p.assignedStopId ?? p.stop_id) : '',
+    isStation && feed ? platformName(feed, p.assignedStopId ?? p.stop_id) : '',
     // The label already shows the headsign; only a change is worth a line.
     ...stopTimeChangeTexts({
       ...changes,
@@ -227,7 +228,7 @@ function departuresSection<S extends PageRef, V extends VehiclePosition>(
   serviceIds: string[],
   isStation: boolean
 ): TreeSection {
-  const feed = ctx.session.scheduledFeed!;
+  const feed = ctx.session.scheduledFeed;
   const upcoming = isStation
     ? rt.upcomingAtStops(serviceIds, MAX_DEPARTURES)
     : rt.upcomingAtStop(serviceIds[0], MAX_DEPARTURES);
@@ -254,7 +255,7 @@ function departuresSection<S extends PageRef, V extends VehiclePosition>(
       row: (p) => departureRow(ctx, feed, hooks, p, runOf(p), isStation),
       searchText: (p) => {
         const run = runOf(p);
-        const route = run.routeId ? feed.routes.get(run.routeId) : undefined;
+        const route = run.routeId ? feed?.routes.get(run.routeId) : undefined;
         return `${route?.short_name ?? ''} ${route?.long_name ?? ''} ${run.headsign ?? ''} ${p.entry.loc?.trip_id ?? p.trip_id}`;
       },
       empty: t('stop.noDepartures'),
@@ -272,7 +273,7 @@ function vehiclesSection<S extends PageRef, V extends VehiclePosition>(
   serviceIds: string[],
   isStation: boolean
 ): TreeSection {
-  const feed = ctx.session.scheduledFeed!;
+  const feed = ctx.session.scheduledFeed;
   const here: { vehicle: V; stopId: string }[] = [];
   for (const id of serviceIds) {
     for (const vehicle of rt.vehiclesAtStop.get(id) ?? []) {
@@ -286,7 +287,7 @@ function vehiclesSection<S extends PageRef, V extends VehiclePosition>(
       entityRow<S>(ctx, {
         state: hooks.vehicleLink(vehicle),
         label: vehicleDisplayName(feed, vehicle),
-        sublabel: isStation ? platformName(feed, stopId) : undefined,
+        sublabel: isStation && feed ? platformName(feed, stopId) : undefined,
         badge:
           vehicle.currentStatus === undefined
             ? undefined
@@ -307,7 +308,7 @@ const WHEELCHAIR_BOARDING_LABELS: Record<number, string> = {
 
 /**
  * A stop the schedule lacks, from an experimental `Stop` entity: its fields,
- * then what realtime says about it. Departures and vehicles need a schedule.
+ * then what realtime says about it.
  */
 function realtimeStopPage<S extends PageRef, V extends VehiclePosition>(
   ctx: Ctx<S>,
@@ -389,12 +390,8 @@ function realtimeStopPage<S extends PageRef, V extends VehiclePosition>(
           ),
         ]),
       },
-      ...(feed
-        ? [
-            departuresSection(ctx, rt, options, ids, false),
-            vehiclesSection(ctx, rt, options, ids, false),
-          ]
-        : []),
+      departuresSection(ctx, rt, options, ids, false),
+      vehiclesSection(ctx, rt, options, ids, false),
       listSection(
         t('stop.alerts'),
         alertListOptions(ctx, stopAlerts(ctx, ids), t('alerts.noneHere'))
@@ -488,6 +485,25 @@ export function stopPage<S extends PageRef, V extends VehiclePosition>(
   const record = stop ? undefined : rt.rtStops.get(stopId);
   if (record) {
     return realtimeStopPage(ctx, rt, record, options);
+  }
+  if (!stop && realtimeIds(ctx.session).stops.has(stopId)) {
+    const ids = [stopId];
+    return {
+      eyebrow: stopTypeLabel(0),
+      title: stopId,
+      id: stopId,
+      sections: [
+        {
+          body: `<p class="text-sm opacity-60">${escHtml(t('stop.realtimeNamed'))}</p>`,
+        },
+        departuresSection(ctx, rt, options, ids, false),
+        vehiclesSection(ctx, rt, options, ids, false),
+        listSection(
+          t('stop.alerts'),
+          alertListOptions(ctx, stopAlerts(ctx, ids), t('alerts.noneHere'))
+        ),
+      ],
+    };
   }
   if (!feed || !stop) {
     return {

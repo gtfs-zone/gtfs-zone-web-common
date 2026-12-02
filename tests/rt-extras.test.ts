@@ -131,8 +131,8 @@ describe('realtime-only stop', () => {
       tripUpdates: feedMessage([stopEntity('st', TEMP_STOP)]),
     });
     const session = sessionOf(poll);
-    const source = (stops = session.rtStops): RtTreeSource => ({
-      ...scheduledCrumbSource(null, stops),
+    const source = (realtime = session): RtTreeSource => ({
+      ...scheduledCrumbSource(null, realtime),
       hasFeedInfo: () => false,
       vehicle: () => null,
       alert: () => null,
@@ -144,7 +144,7 @@ describe('realtime-only stop', () => {
       true
     );
     assert.equal(
-      validateTreeLocation(source(new Map()), {
+      validateTreeLocation(source({ ...session, rtStops: new Map() }), {
         type: 'stop',
         stop_id: 'tmp-1',
       }),

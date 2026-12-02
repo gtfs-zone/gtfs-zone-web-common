@@ -2,9 +2,10 @@
  * Feed selection model.
  *
  * A session needs a scheduled GTFS source before it can load; realtime
- * endpoints are optional. That contract lives here: every load path (the feed
- * catalog, manual, and the URL hash) produces a `FeedSelection`, and
- * `isComplete` is the single gate.
+ * endpoints are optional. An app that opts in with `allowRealtimeOnly` also
+ * loads a selection that names only realtime endpoints. That contract lives
+ * here: every load path (the feed catalog, manual, and the URL hash) produces
+ * a `FeedSelection`, and `isComplete` is the single gate.
  *
  * `useCors` is per-source rather than global, because a scheduled feed from an
  * agency CDN and an RT feed from rt.gtfs.zone have genuinely different proxy
@@ -115,17 +116,36 @@ export function hasAnyRealtimeUrl(rt: RealtimeSource | null): boolean {
   return Boolean(rt.vehiclesUrl || rt.tripUpdatesUrl || rt.alertsUrl);
 }
 
-/** A schedule is chosen; realtime is optional. */
-export function isComplete(sel: FeedSelection): boolean {
-  if (!sel.scheduled) {
-    return false;
+export interface CompletenessOptions {
+  /** A selection with realtime endpoints and no schedule is complete. */
+  allowRealtimeOnly?: boolean;
+}
+
+/**
+ * A schedule is chosen; realtime is optional. With `allowRealtimeOnly`, a
+ * realtime endpoint alone also completes the selection.
+ */
+export function isComplete(
+  sel: FeedSelection,
+  opts: CompletenessOptions = {}
+): boolean {
+  if (sel.scheduled) {
+    return sel.scheduled.kind !== 'url' || Boolean(sel.scheduled.url);
   }
-  return sel.scheduled.kind !== 'url' || Boolean(sel.scheduled.url);
+  return Boolean(opts.allowRealtimeOnly) && hasAnyRealtimeUrl(sel.realtime);
 }
 
 /** Human-readable reason a selection is not yet loadable; '' when complete. */
-export function describeMissing(sel: FeedSelection): string {
-  return isComplete(sel) ? '' : t('load.chooseScheduled');
+export function describeMissing(
+  sel: FeedSelection,
+  opts: CompletenessOptions = {}
+): string {
+  if (isComplete(sel, opts)) {
+    return '';
+  }
+  return opts.allowRealtimeOnly
+    ? t('load.chooseScheduledOrRealtime')
+    : t('load.chooseScheduled');
 }
 
 /**

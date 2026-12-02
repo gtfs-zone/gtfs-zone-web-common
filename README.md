@@ -371,7 +371,9 @@ in two pages:
   zip upload, filled from the pick, with Back and Load. `options.details`
   adds an app block (html, `mount`, `read`) per pick; its value comes back as
   the result's `details`, and Load stays disabled while `read` returns an
-  error.
+  error. Load needs a schedule unless `options.allowRealtimeOnly` is set,
+  which also accepts realtime endpoints alone (`isComplete` and
+  `describeMissing` take the same option).
 
 `ui/calendar-input` gives a details block its dates: `attachCalendarInput` pops
 the month grid from a text input, `mountCalendar(container, options)` renders

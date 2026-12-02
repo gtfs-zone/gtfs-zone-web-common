@@ -87,7 +87,8 @@ function progressText(label: string, p: LoadProgress): string {
 
 /**
  * Events: `change` after every schedule load settles, `scheduleloaded`
- * (detail: the new `GTFSScheduled`) when one succeeds, and `scheduledata`
+ * (detail: the new `GTFSScheduled`, or null after `clearSchedule`) when one
+ * succeeds or the schedule is cleared, and `scheduledata`
  * when the feed fetched data a page may be waiting for. Subclasses add their
  * own.
  */
@@ -206,6 +207,25 @@ export class FeedSessionBase<V extends VehiclePosition = VehiclePosition>
       }
       this.emitChange();
     }
+  }
+
+  /**
+   * Run without a schedule: abort any load in flight, release the current
+   * schedule, and emit `scheduleloaded` with a null detail, then `change`.
+   */
+  clearSchedule(): void {
+    // The aborted load's own cleanup skips the progress bar once it is no
+    // longer the current load, so it is closed here.
+    if (this.controller) {
+      this.cancelLoad();
+      feedProgressIndicator.finishLoading('scheduled-load');
+    }
+    this.releaseSchedule();
+    this.scheduleError = null;
+    this.dispatchEvent(
+      new CustomEvent<GTFSScheduled | null>('scheduleloaded', { detail: null })
+    );
+    this.emitChange();
   }
 
   /** Abort the schedule load in flight, if any. */

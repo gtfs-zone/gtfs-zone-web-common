@@ -237,6 +237,11 @@ export interface LoadModalOptions<T = never> {
    * toggle and no filter. Ignored when `realtime` is false.
    */
   realtimeOnly?: boolean;
+  /**
+   * Load a selection that names realtime endpoints and no schedule. Ignored
+   * when `realtime` is false.
+   */
+  allowRealtimeOnly?: boolean;
   /** Extra buttons in the action bar, e.g. "New Empty Feed". */
   extraActions?: ModalAction[];
   /** App rows listed first, each section under its heading. */
@@ -772,6 +777,9 @@ export async function showLoadModal<T = never>(
 ): Promise<LoadModalResult<T>> {
   const realtime = options.realtime ?? true;
   const realtimeOnlyToggle = realtime && options.realtimeOnly !== undefined;
+  const completeness = {
+    allowRealtimeOnly: realtime && Boolean(options.allowRealtimeOnly),
+  };
 
   /** Every URL field on screen, so validation can name the one that is wrong. */
   const urlFields = realtime
@@ -958,7 +966,8 @@ export async function showLoadModal<T = never>(
   /** Why the details page cannot load, or '' when it can. */
   const describeDetailsProblem = (): string => {
     if (urlsShown()) {
-      const problem = describeBadUrl() || describeMissing(readForm());
+      const problem =
+        describeBadUrl() || describeMissing(readForm(), completeness);
       if (problem) {
         return problem;
       }

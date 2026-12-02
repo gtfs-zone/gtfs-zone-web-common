@@ -68,6 +68,8 @@ export const fr: Translation<typeof en> = {
   'progress.processing': 'Traitement...',
   'progress.cancelling': 'Annulation...',
   'load.chooseScheduled': 'Choisissez un flux théorique',
+  'load.chooseScheduledOrRealtime':
+    'Choisissez un flux théorique ou une source temps réel',
   'progress.restoring': 'Restauration de {label} depuis la copie enregistrée…',
   'cache.storeFailed':
     "Le flux est chargé, mais n'a pas pu être enregistré dans ce navigateur ; il sera de nouveau analysé la prochaine fois - {reason}",
@@ -354,6 +356,7 @@ export const fr: Translation<typeof en> = {
     'Restauré depuis la copie enregistrée dans ce navigateur, sans nouveau téléchargement. Le serveur a indiqué la même version, ou le flux a été ouvert depuis Vos flux.',
   'schedule.none':
     "Aucun horaire chargé. Les lignes, arrêts et horaires proviennent d'un flux GTFS théorique.",
+  'schedule.add': 'Ajouter un horaire',
   'schedule.noFeedInfo': 'Pas de {file} dans ce flux.',
   'schedule.agencies': 'Exploitants',
   'schedule.noAgencies': 'Aucun exploitant dans agency.txt.',
@@ -404,6 +407,8 @@ export const fr: Translation<typeof en> = {
   'trip.raw': 'TripUpdate (décodé)',
 
   'route.missing': "La ligne {id} n'est pas dans l'horaire chargé.",
+  'route.realtimeOnly':
+    "Absente de l'horaire chargé. Le flux temps réel nomme cette ligne.",
   'route.typeCode': 'route_type {code}',
   'route.stops': 'Arrêts',
   'route.loadingStops': 'Chargement des arrêts de la ligne…',
@@ -435,6 +440,8 @@ export const fr: Translation<typeof en> = {
   'stop.missing': "L'arrêt {id} n'est pas dans l'horaire chargé.",
   'stop.realtimeOnly':
     "Absent de l'horaire chargé. Le flux temps réel a ajouté cet arrêt.",
+  'stop.realtimeNamed':
+    "Absent de l'horaire chargé. Le flux temps réel nomme cet arrêt.",
   'stop.raw': 'Stop (décodé)',
   'modifications.title_one': 'Changements sur {count} course',
   'modifications.title_other': 'Changements sur {count} courses',

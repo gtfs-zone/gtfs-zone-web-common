@@ -1045,9 +1045,31 @@ export class LayerManager<
     return this.extras.shapeBounds(shapeId);
   }
 
-  /** Bounds of every drawn stop and route line: the "fit the whole feed" box. */
+  /**
+   * Bounds of every drawn stop and route line: the "fit the whole feed" box.
+   * Without a schedule, the drawn vehicles' box instead.
+   */
   feedBounds(): [[number, number], [number, number]] | null {
-    return corners(this.feed?.mapBounds ?? null);
+    return this.feed ? corners(this.feed.mapBounds) : this.vehicleBounds();
+  }
+
+  /** Bounds of the drawn vehicles, or null when none is drawn. */
+  vehicleBounds(): [[number, number], [number, number]] | null {
+    let box: [number, number, number, number] | null = null;
+    for (const { lon, lat } of this.latestVehicles) {
+      if (lon === undefined || lat === undefined) {
+        continue;
+      }
+      box = box
+        ? [
+            Math.min(box[0], lon),
+            Math.min(box[1], lat),
+            Math.max(box[2], lon),
+            Math.max(box[3], lat),
+          ]
+        : [lon, lat, lon, lat];
+    }
+    return corners(box);
   }
 
   // ── Style lifecycle ────────────────────────────────────────────────────────
