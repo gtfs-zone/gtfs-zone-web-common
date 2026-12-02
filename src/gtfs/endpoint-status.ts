@@ -76,6 +76,44 @@ function headerDump(ep: EndpointStatus): string {
   );
 }
 
+const MODE_LABELS: Record<string, string> = {
+  FULL_DATASET: t('endpoint.modeFull'),
+  DIFFERENTIAL: t('endpoint.modeDifferential'),
+};
+
+function isDifferential(ep: EndpointStatus): boolean {
+  return ep.header?.incrementality === 'DIFFERENTIAL';
+}
+
+/** FeedHeader.incrementality in plain language, the spec value in mono. */
+function modeRow(ep: EndpointStatus): string {
+  const mode = ep.header?.incrementality;
+  if (!mode) {
+    return '';
+  }
+  const label = MODE_LABELS[mode];
+  return fieldRow(
+    headerField('incrementality'),
+    label
+      ? `${escHtml(label)} <span class="font-mono opacity-60">${escHtml(mode)}</span>`
+      : `<span class="font-mono">${escHtml(mode)}</span>`
+  );
+}
+
+/** Entities held; in DIFFERENTIAL mode, also how many the last message carried. */
+function entityCount(ep: EndpointStatus): string {
+  if (ep.entityCount === null) {
+    return '—';
+  }
+  const held = `<span class="tabular-nums">${escHtml(formatNumber(ep.entityCount))}</span>`;
+  if (!isDifferential(ep) || ep.messageEntityCount === null) {
+    return held;
+  }
+  return `${held} <span class="opacity-60">${escHtml(
+    t('endpoint.lastMessage', { count: ep.messageEntityCount })
+  )}</span>`;
+}
+
 export interface EndpointStatusOptions extends EndpointUrlOptions {
   /** The URL as the user entered it, before resolution. */
   rawUrl: string;
@@ -115,10 +153,8 @@ export function renderEndpointStatus(
       <dl class="text-xs space-y-1">
         ${prop(t('endpoint.lastFetched'), fetched)}
         ${fieldRow(headerField('timestamp'), dataAge)}
-        ${fieldRow(
-          gtfsRtField('FeedMessage', 'entity'),
-          `<span class="tabular-nums">${ep.entityCount === null ? '—' : escHtml(formatNumber(ep.entityCount))}</span>`
-        )}
+        ${modeRow(ep)}
+        ${fieldRow(gtfsRtField('FeedMessage', 'entity'), entityCount(ep))}
         ${prop(
           t('endpoint.nextRefresh'),
           options.nextPollAt

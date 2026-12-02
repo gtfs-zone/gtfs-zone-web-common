@@ -2,18 +2,23 @@
  * Holds: the poller decodes each endpoint into its records, reads the
  * FeedHeader, keeps the last payload on an error, and derives a unique vehicle
  * key per instance; `presentNumber` tells an absent field from a sent zero.
+ * FULL_DATASET drops `is_deleted` entities; DIFFERENTIAL merges messages by
+ * `FeedEntity.id` and resets when the mode changes.
  */
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 import { hasPosition, presentNumber } from '../src/gtfs/rt-types';
+import { applyFeedMessage } from '../src/gtfs/rt-poller';
 import {
   SYNTHETIC,
   alertEntity,
   decodeMessage,
   decodedVehicle,
+  deletedEntity,
   feedMessage,
   pollOnce,
+  pollRounds,
   shapeEntity,
   stopEntity,
   syntheticTime,
@@ -389,5 +394,121 @@ describe('experimental entities', () => {
       presentNumber(tm.modifications?.[0], 'propagatedModificationDelay'),
       120
     );
+  });
+});
+
+describe('feed incrementality', () => {
+  const vehicle = (entity: string, id: string) =>
+    vehicleEntity(entity, { vehicle: { id }, position: POSITION });
+  const ids = (entities: { id?: string | null }[]) => entities.map((e) => e.id);
+
+  it('drops is_deleted entities from a full dataset, keeping repeated ids', () => {
+    const { entities, merged } = applyFeedMessage(
+      new Map(),
+      decodeMessage(
+        feedMessage([
+          vehicle('e1', 'a'),
+          deletedEntity('e2'),
+          vehicle('e1', 'b'),
+        ])
+      )
+    );
+    assert.deepEqual(ids(entities), ['e1', 'e1']);
+    assert.equal(merged, null);
+  });
+
+  it('merges differential messages by entity id', () => {
+    const diff = { incrementality: 'DIFFERENTIAL' } as const;
+    let state = applyFeedMessage(
+      null,
+      decodeMessage(feedMessage([vehicle('e1', 'a'), vehicle('e2', 'b')], diff))
+    );
+    assert.deepEqual(ids(state.entities), ['e1', 'e2']);
+
+    state = applyFeedMessage(
+      state.merged,
+      decodeMessage(
+        feedMessage(
+          [vehicle('e2', 'b2'), deletedEntity('e1'), vehicle('e3', 'c')],
+          diff
+        )
+      )
+    );
+    assert.deepEqual(ids(state.entities), ['e2', 'e3']);
+    assert.equal(state.entities[0].vehicle?.vehicle?.id, 'b2');
+
+    // A full dataset replaces the merged set, and the next differential
+    // message starts from nothing.
+    state = applyFeedMessage(
+      state.merged,
+      decodeMessage(feedMessage([vehicle('e9', 'z')]))
+    );
+    assert.deepEqual(ids(state.entities), ['e9']);
+    state = applyFeedMessage(
+      state.merged,
+      decodeMessage(feedMessage([vehicle('e4', 'd')], diff))
+    );
+    assert.deepEqual(ids(state.entities), ['e4']);
+  });
+
+  it('counts held and sent entities, and keys vehicles on the merged set', async () => {
+    const diff = { incrementality: 'DIFFERENTIAL' } as const;
+    const { vehicles, status } = await pollRounds([
+      {
+        vehicles: feedMessage(
+          [
+            vehicleEntity('e1', {
+              vehicle: { id: 'a' },
+              trip: { tripId: trips.east0530, startDate: serviceDate },
+              position: POSITION,
+            }),
+            vehicle('e2', 'b'),
+          ],
+          diff
+        ),
+      },
+      {
+        vehicles: feedMessage(
+          [
+            deletedEntity('e2'),
+            vehicleEntity('e3', {
+              vehicle: { id: 'a' },
+              trip: { tripId: trips.east0540, startDate: serviceDate },
+              position: POSITION,
+            }),
+          ],
+          diff
+        ),
+      },
+    ]);
+    // `a` is unique within each message but not within the merged set.
+    assert.deepEqual(
+      vehicles.map((v) => v.key),
+      [
+        `a#${trips.east0530}:${serviceDate}`,
+        `a#${trips.east0540}:${serviceDate}`,
+      ]
+    );
+    const ep = status.endpoints.vehicles;
+    assert.equal(ep.entityCount, 2);
+    assert.equal(ep.messageEntityCount, 2);
+    assert.equal(ep.vehicleIdStrategy, 'trip');
+  });
+
+  it('leaves a deleted entity out of a full-dataset poll', async () => {
+    const { tripUpdates, status } = await pollOnce({
+      tripUpdates: feedMessage([
+        tripUpdateEntity('tu1', { trip: { tripId: trips.east0530 } }),
+        deletedEntity('tu2', {
+          tripUpdate: { trip: { tripId: trips.east0540 } },
+        }),
+      ]),
+    });
+    assert.deepEqual(
+      tripUpdates.map((u) => u.entityId),
+      ['tu1']
+    );
+    assert.equal(status.endpoints.tripUpdates.entityCount, 1);
+    assert.equal(status.endpoints.tripUpdates.messageEntityCount, 2);
   });
 });
