@@ -215,6 +215,9 @@ export const fr: Translation<typeof en> = {
   'endpoint.lastFetched': 'Dernière récupération',
   'endpoint.nextRefresh': 'Prochain rafraîchissement',
   'endpoint.errorAt': 'à {time}',
+  'endpoint.modeFull': 'Instantané complet',
+  'endpoint.modeDifferential': 'Changements seulement, fusionnés ici',
+  'endpoint.lastMessage': '{count} dans la dernière mise à jour',
 
   'alerts.none': 'Aucune alerte de service.',
   'alerts.activeOf': '{active} active(s) sur {total} dans le flux.',

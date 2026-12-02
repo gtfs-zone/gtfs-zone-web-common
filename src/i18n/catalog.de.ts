@@ -215,6 +215,9 @@ export const de: Translation<typeof en> = {
   'endpoint.lastFetched': 'Zuletzt abgerufen',
   'endpoint.nextRefresh': 'Nächste Aktualisierung',
   'endpoint.errorAt': 'um {time}',
+  'endpoint.modeFull': 'Vollständiger Stand',
+  'endpoint.modeDifferential': 'Nur Änderungen, hier zusammengeführt',
+  'endpoint.lastMessage': '{count} in der letzten Aktualisierung',
 
   'alerts.none': 'Keine Betriebsmeldungen.',
   'alerts.activeOf': '{active} von {total} im Feed aktiv.',

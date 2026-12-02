@@ -204,34 +204,43 @@ const ENDPOINT_URLS: Record<RealtimeEndpointName, string> = {
   alerts: 'https://rt.test/alerts.pb',
 };
 
+type Payloads = Partial<Record<RealtimeEndpointName, Uint8Array | Response>>;
+
 /**
  * Run one poll of `GTFSRealtime` against a stubbed `fetch` that serves each
  * endpoint's bytes, or a `Response` for an error case. The caller restores
  * `fetch` with `vi.unstubAllGlobals()`.
  */
-export async function pollOnce(
-  payloads: Partial<Record<RealtimeEndpointName, Uint8Array | Response>>
-): Promise<PollResult> {
-  const byUrl = new Map<string, Uint8Array | Response>();
+export function pollOnce(payloads: Payloads): Promise<PollResult> {
+  return pollRounds([payloads]);
+}
+
+/**
+ * Run one poll per round, back to back, and return what the last round
+ * emitted. Every round serves the same endpoints.
+ */
+export async function pollRounds(rounds: Payloads[]): Promise<PollResult> {
   const urls: Partial<Record<RealtimeEndpointName, string>> = {};
-  for (const [name, body] of Object.entries(payloads) as [
-    RealtimeEndpointName,
-    Uint8Array | Response,
-  ][]) {
+  for (const name of Object.keys(rounds[0]) as RealtimeEndpointName[]) {
     urls[name] = ENDPOINT_URLS[name];
-    byUrl.set(ENDPOINT_URLS[name], body);
   }
+  const served = new Map<string, number>();
   vi.stubGlobal('fetch', async (url: string) => {
-    const body = byUrl.get(url);
+    const round = served.get(url) ?? 0;
+    served.set(url, round + 1);
+    const name = (Object.keys(urls) as RealtimeEndpointName[]).find(
+      (n) => urls[n] === url
+    );
+    const body = name ? rounds[round]?.[name] : undefined;
     if (body === undefined) {
-      throw new TypeError(`no stub for ${url}`);
+      throw new TypeError(`no stub for ${url} in round ${round}`);
     }
     return body instanceof Response
       ? body
       : new Response(new Blob([body.slice()]));
   });
 
-  const poller = new GTFSRealtime(urls, 60_000);
+  const poller = new GTFSRealtime(urls, rounds.length > 1 ? 0 : 60_000);
   const result: Omit<PollResult, 'status'> = {
     vehicles: [],
     tripUpdates: [],
@@ -247,17 +256,17 @@ export async function pollOnce(
     result.alerts = (e as CustomEvent<AlertRecord[]>).detail;
   });
 
-  const expected = byUrl.size;
+  const expected = Object.keys(urls).length * rounds.length;
   await new Promise<void>((resolve) => {
     let ended = 0;
     poller.addEventListener('fetchend', () => {
       if (++ended === expected) {
+        poller.stop();
         resolve();
       }
     });
     poller.start();
   });
-  poller.stop();
   return { ...result, status: poller.getStatus() };
 }
 

@@ -99,7 +99,10 @@ export interface EndpointStatus {
   /** FeedHeader.timestamp — the age of the *data*, not of the fetch. */
   feedTimestamp: number | null;
   header: RawFeedHeader | null;
+  /** Entities held after the last message: the merged set in DIFFERENTIAL mode. */
   entityCount: number | null;
+  /** Entities in the last message, deletions included. */
+  messageEntityCount: number | null;
   lastError: string | null;
   lastErrorAt: number | null;
   /** True until the endpoint has completed one fetch. */
@@ -130,6 +133,38 @@ const INCREMENTALITY_LABELS: Record<number, string> = {
   1: 'DIFFERENTIAL',
 };
 
+const DIFFERENTIAL = transit_realtime.FeedHeader.Incrementality.DIFFERENTIAL;
+
+/** Entities held by an endpoint in DIFFERENTIAL mode, by `FeedEntity.id`. */
+export type MergedEntities = Map<string, FeedEntity>;
+
+/**
+ * Apply one message to an endpoint's entities.
+ *
+ * FULL_DATASET replaces them with the message's entities, in feed order, and
+ * clears the merged set. DIFFERENTIAL merges the message into the merged set by
+ * `FeedEntity.id` (a new set after a FULL_DATASET message): an entity replaces
+ * the one with its id, and an `is_deleted` entity removes it. In both modes an
+ * `is_deleted` entity is never returned.
+ */
+export function applyFeedMessage(
+  merged: MergedEntities | null,
+  feed: { header?: FeedHeader | null; entity: FeedEntity[] }
+): { entities: FeedEntity[]; merged: MergedEntities | null } {
+  if (feed.header?.incrementality !== DIFFERENTIAL) {
+    return { entities: feed.entity.filter((e) => !e.isDeleted), merged: null };
+  }
+  const next = merged ?? new Map<string, FeedEntity>();
+  for (const e of feed.entity) {
+    if (e.isDeleted) {
+      next.delete(e.id);
+    } else {
+      next.set(e.id, e);
+    }
+  }
+  return { entities: [...next.values()], merged: next };
+}
+
 function emptyStatus(name: RealtimeEndpointName, url: string): EndpointStatus {
   return {
     name,
@@ -140,6 +175,7 @@ function emptyStatus(name: RealtimeEndpointName, url: string): EndpointStatus {
     feedTimestamp: null,
     header: null,
     entityCount: null,
+    messageEntityCount: null,
     lastError: null,
     lastErrorAt: null,
     neverFetched: true,
@@ -162,6 +198,11 @@ export class GTFSRealtime extends EventTarget {
   // instead of waiting the old one out.
   private pendingWake: (() => void) | null = null;
   private lastPollAt: number | null = null;
+  private merged: Record<RealtimeEndpointName, MergedEntities | null> = {
+    vehicles: null,
+    tripUpdates: null,
+    alerts: null,
+  };
 
   constructor(
     urls: Partial<Record<RealtimeEndpointName, string>>,
@@ -260,12 +301,15 @@ export class GTFSRealtime extends EventTarget {
 
     try {
       const feed = await decodeFeed(ep.url);
+      const { entities, merged } = applyFeedMessage(this.merged[name], feed);
+      this.merged[name] = merged;
       ep.lastError = null;
       ep.lastSuccessAt = Date.now();
-      ep.entityCount = feed.entity.length;
+      ep.entityCount = entities.length;
+      ep.messageEntityCount = feed.entity.length;
       ep.header = readHeader(feed.header);
       ep.feedTimestamp = ep.header.timestamp;
-      this.emitPayload(name, feed);
+      this.emitPayload(name, entities);
     } catch (err) {
       // The previous payload is deliberately left in place: a transient error
       // should not blank the map.
@@ -284,7 +328,7 @@ export class GTFSRealtime extends EventTarget {
 
   private emitPayload(
     name: RealtimeEndpointName,
-    feed: transit_realtime.FeedMessage
+    entities: FeedEntity[]
   ): void {
     if (name === 'vehicles') {
       // Collect first: the key derivation needs every entity's vehicle.id up
@@ -293,7 +337,7 @@ export class GTFSRealtime extends EventTarget {
         entity: FeedEntity;
         v: VehiclePositionMessage;
       }[] = [];
-      for (const entity of feed.entity) {
+      for (const entity of entities) {
         const v = entity.vehicle;
         if (!v) {
           continue;
@@ -373,14 +417,14 @@ export class GTFSRealtime extends EventTarget {
         new CustomEvent<VehiclePosition[]>('vehicles', { detail: positions })
       );
     } else if (name === 'tripUpdates') {
-      const updates = feed.entity.flatMap((e) =>
+      const updates = entities.flatMap((e) =>
         e.tripUpdate ? [{ entityId: e.id, update: e.tripUpdate }] : []
       );
       this.dispatchEvent(
         new CustomEvent<TripUpdateRecord[]>('tripUpdates', { detail: updates })
       );
     } else {
-      const alerts = feed.entity.flatMap((e) =>
+      const alerts = entities.flatMap((e) =>
         e.alert
           ? [
               {

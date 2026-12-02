@@ -211,6 +211,9 @@ export const en = {
   'endpoint.lastFetched': 'Last fetched',
   'endpoint.nextRefresh': 'Next refresh',
   'endpoint.errorAt': 'at {time}',
+  'endpoint.modeFull': 'Full snapshot',
+  'endpoint.modeDifferential': 'Changes only, merged here',
+  'endpoint.lastMessage': '{count} in the last update',
 
   'alerts.none': 'No service alerts.',
   'alerts.activeOf': '{active} active of {total} in the feed.',
