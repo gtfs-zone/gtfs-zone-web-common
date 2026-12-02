@@ -156,6 +156,11 @@ export const de: Translation<typeof en> = {
   'load.edits_one': '{count} Änderung',
   'load.edits_other': '{count} Änderungen',
   'load.lastOpened': 'geöffnet am {date}',
+  'load.lastOpenedBadge': 'zuletzt geöffnet',
+  'load.lastOpenedTip':
+    'Zuletzt geöffnet: öffnet aus diesem Browser ohne erneuten Download',
+  'load.downloaded': 'heruntergeladen am {date}',
+  'load.uploadedOn': 'hochgeladen am {date}',
   'load.uploaded': 'hochgeladene Datei',
   'load.active': 'geöffnet',
   'load.newer': 'neuere Version',

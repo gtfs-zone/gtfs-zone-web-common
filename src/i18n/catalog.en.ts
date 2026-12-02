@@ -153,6 +153,11 @@ export const en = {
   'load.edits_one': '{count} edit',
   'load.edits_other': '{count} edits',
   'load.lastOpened': 'opened {date}',
+  'load.lastOpenedBadge': 'last opened',
+  'load.lastOpenedTip':
+    'Opened last time: opens from this browser without downloading again',
+  'load.downloaded': 'downloaded {date}',
+  'load.uploadedOn': 'uploaded {date}',
   'load.uploaded': 'uploaded file',
   'load.active': 'open',
   'load.newer': 'newer version',
