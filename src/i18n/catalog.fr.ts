@@ -115,10 +115,9 @@ export const fr: Translation<typeof en> = {
   'about.specLabel': 'Référence de la spécification GTFS',
   'about.specNote': 'référence officielle des fichiers et des champs',
   'about.transitlandNote':
-    'des flux GTFS réels, un des catalogues derrière Charger -&gt; Catalogues de flux',
+    'des flux GTFS réels, un des catalogues derrière Charger',
   'about.dataSources': 'Sources de données',
-  'about.feedListNote':
-    'la liste de flux vérifiés derrière Charger -&gt; Catalogues de flux',
+  'about.feedListNote': 'la liste de flux vérifiés derrière Charger',
   'about.atlasNote': 'catalogue de flux, {license}',
   'about.mobilityNote': 'catalogue de flux de MobilityData, {license}',
   'about.ntdNote': 'liens GTFS déclarés à la FTA, domaine public',
@@ -131,19 +130,17 @@ export const fr: Translation<typeof en> = {
 
   'load.titleLoad': 'Charger un flux',
   'load.titleOpen': 'Ouvrir un flux',
-  'load.listHeading': 'Catalogues de flux',
   'load.listCredit':
     'issus de {atlas} ({license}), de la {mobility}, de la {ntd} et de {rt}',
   'load.updated': 'mis à jour le {date}',
   'load.kb': '{size} Ko',
   'load.mb': '{size} Mo',
   'load.catalogUnavailable': 'Catalogues de flux indisponibles - {reason}',
-  'load.selected': 'sélectionné',
   'load.customTitle': 'URL de flux personnalisées',
   'load.customRealtime':
-    'Saisissez ou collez vos propres URL théoriques et temps réel ci-dessous',
+    'Saisissez ou collez vos propres URL théoriques et temps réel',
   'load.customScheduled':
-    'Saisissez ou collez votre propre URL de flux ci-dessous',
+    'Saisissez ou collez votre propre URL de flux, ou importez un zip',
   'load.showAllTip':
     'Les flux du catalogue sont listés quand un horaire théorique a répondu au dernier contrôle quotidien, ou une source temps réel pour un flux sans horaire théorique. Tout afficher liste aussi les autres ; certains hôtes refusent un contrôle direct mais répondent via le proxy CORS.',
   'load.corsTip':
@@ -157,12 +154,18 @@ export const fr: Translation<typeof en> = {
   'load.trips_other': '{count} courses',
   'load.edits_one': '{count} modification',
   'load.edits_other': '{count} modifications',
-  'load.yourFeeds': 'Vos flux',
   'load.lastOpened': 'ouvert le {date}',
   'load.uploaded': 'fichier importé',
   'load.active': 'ouvert',
   'load.newer': 'version plus récente',
-  'load.update': 'Mettre à jour',
+  'load.back': 'Retour',
+  'load.pickFirst': "Choisissez d'abord un flux dans la liste",
+  'load.refetch': 'Récupérer à nouveau',
+  'load.refetchTip': 'Récupérer ce flux à nouveau depuis son URL',
+  'load.refetchNewerTip':
+    'Récupérer la version plus récente du catalogue, mise à jour le {date}',
+  'load.refetchUnavailable':
+    "Importé depuis un fichier, il n'y a donc pas d'URL à récupérer",
   'load.delete': 'Supprimer',
   'load.deleteTitle': 'Supprimer {name} ?',
   'load.deleteBody': 'Le flux sera supprimé de ce navigateur.',

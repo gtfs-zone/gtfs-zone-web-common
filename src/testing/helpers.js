@@ -251,12 +251,13 @@ export async function preparePage(
 
 /**
  * Load a feed zip through the shared load modal (`ui/load-modal`), which
- * must be open: pick the file, then press its Load button.
+ * must be open: open the custom feed page, pick the file, then press Load.
  *
  * @param {Page} page
  * @param {string} zipPath absolute path, e.g. `fixturePath(FEEDS.mbtaDemo)`
  */
 export async function loadFeedFile(page, zipPath) {
+  await page.locator('[data-custom-url]').click();
   await page.setInputFiles('#load-file-input', zipPath);
   await page
     .locator('.modal-open, dialog[open]')
