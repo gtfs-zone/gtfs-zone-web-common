@@ -193,7 +193,12 @@ export interface ActivePeriod {
  * and no end is open-ended — never render that as an end of 1970.
  */
 export function activePeriods(alert: ServiceAlert): ActivePeriod[] {
-  return (alert.activePeriod ?? []).map((p) => ({
+  return periods(alert.activePeriod);
+}
+
+/** TimeRanges with absent bounds left undefined. */
+export function periods(ranges: ServiceAlert['activePeriod']): ActivePeriod[] {
+  return (ranges ?? []).map((p) => ({
     start: presentNumber(p, 'start'),
     end: presentNumber(p, 'end'),
   }));
@@ -237,21 +242,73 @@ export function translations(
 }
 
 /**
- * The page's locale if the feed has it, else the browser's language, else
- * English, else the first.
+ * The entry in the page's locale if the list has one, else the browser's
+ * language, else English, else the first.
  */
-export function preferredText(ts: TranslatedString | null | undefined): string {
-  const list = translations(ts);
-  if (list.length === 0) {
-    return '';
-  }
+function pickLanguage<T extends { language: string }>(
+  list: readonly T[]
+): T | undefined {
   const inLanguage = (wanted: string) =>
     list.find((t) => t.language.toLowerCase().split('-')[0] === wanted);
-  const match =
+  return (
     inLanguage(getLocale()) ??
     inLanguage(navigator.language.split('-')[0].toLowerCase()) ??
-    list.find((t) => t.language.toLowerCase().startsWith('en'));
-  return (match ?? list[0]).text;
+    list.find((t) => t.language.toLowerCase().startsWith('en')) ??
+    list[0]
+  );
+}
+
+/** The translation `pickLanguage` chooses, or '' when there is none. */
+export function preferredText(ts: TranslatedString | null | undefined): string {
+  return pickLanguage(translations(ts))?.text ?? '';
+}
+
+/** `url` when it is an absolute http(s) URL (https only with `httpsOnly`). */
+export function safeUrl(url: string, httpsOnly = false): string | null {
+  try {
+    const parsed = new URL(url);
+    const ok = httpsOnly
+      ? parsed.protocol === 'https:'
+      : parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return ok ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface AlertImage {
+  url: string;
+  alt: string;
+}
+
+/**
+ * The alert's image in the preferred language, with its alternative text.
+ * Only https images with an `image/*` media type (or none given) are kept.
+ */
+export function alertImage(alert: ServiceAlert): AlertImage | null {
+  const images = (alert.image?.localizedImage ?? []).flatMap((img) => {
+    const url = safeUrl(String(img.url ?? ''), true);
+    const type = String(img.mediaType ?? '').toLowerCase();
+    return url && (!type || type.startsWith('image/'))
+      ? [{ url, language: img.language ?? '' }]
+      : [];
+  });
+  const picked = pickLanguage(images);
+  return picked
+    ? { url: picked.url, alt: preferredText(alert.imageAlternativeText) }
+    : null;
+}
+
+/**
+ * The text-to-speech version of a field when it says something other than
+ * the displayed text, else ''.
+ */
+export function distinctSpokenText(
+  spoken: TranslatedString | null | undefined,
+  shown: TranslatedString | null | undefined
+): string {
+  const text = preferredText(spoken);
+  return text && text.trim() !== preferredText(shown).trim() ? text : '';
 }
 
 export const CAUSE_LABELS: Record<number, string> = {
