@@ -8,6 +8,7 @@
 import type { EndpointStatus } from './rt-poller';
 import { REALTIME_ENDPOINT_LABELS } from './feed-selection';
 import { isLocalUrl, resolveRealtimeUrl } from './feed-url-resolve';
+import { liveDot } from '../ui/live-dot';
 import { escHtml, formatRelative, notReported, prop } from './entity-render';
 import { fieldRow, gtfsRtField, renderFieldTable } from './field';
 import { localClock } from './feed-time';
@@ -83,6 +84,11 @@ export interface EndpointStatusOptions extends EndpointUrlOptions {
   footer?: string;
 }
 
+/** Configured, fetched successfully at least once, and its last fetch did not fail. */
+export function isLive(ep: EndpointStatus): boolean {
+  return !!ep.url && ep.lastSuccessAt !== null && !ep.lastError;
+}
+
 /** The status block of one endpoint. */
 export function renderEndpointStatus(
   ep: EndpointStatus,
@@ -99,6 +105,7 @@ export function renderEndpointStatus(
   return `
     <div class="rounded-lg border border-base-300 p-3 space-y-2">
       <div class="flex items-center gap-2">
+        ${isLive(ep) ? liveDot() : ''}
         <h4 class="font-medium text-sm flex-1">${escHtml(label)}</h4>
         ${ep.inFlight ? '<span class="loading loading-spinner loading-xs"></span>' : ''}
         ${ep.lastError ? `<span class="badge badge-error badge-xs">${escHtml(t('endpoint.error'))}</span>` : ''}

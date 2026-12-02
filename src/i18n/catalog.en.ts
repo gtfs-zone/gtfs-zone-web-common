@@ -278,6 +278,7 @@ export const en = {
   'vehicle.scheduledGone':
     'Not on the road per the timetable as of {time}. Everything below is its last scheduled position.',
   'vehicle.rawScheduled': 'Scheduled vehicle (simulated)',
+  'live.title': 'Live data',
   'vehicle.live': 'Live',
   'vehicle.emptyId': 'empty in the feed',
   'vehicle.alerts': 'Alerts',
