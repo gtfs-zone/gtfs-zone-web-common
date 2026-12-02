@@ -180,7 +180,7 @@ runs the kit installs them itself.
 
 | module | what it gives |
 | --- | --- |
-| `playwright-preset.js` | `playwrightPreset({ port, testDir, webServerCommand, overrides })`: light, dark and `@mobile` projects, 1600x1000 at scale 1 (mobile 390x844 at 2), `en-US`, `America/New_York`, reduced motion, `pnpm run build` then `vite preview` as the web server, the Argos reporter (uploads only when `CI` is set) |
+| `playwright-preset.js` | `playwrightPreset({ port, testDir, webServerCommand, overrides })`: light and dark projects, 1600x1000 at scale 1, `en-US`, `America/New_York`, reduced motion, `pnpm run build` then `vite preview` as the web server, the Argos reporter (uploads only when `CI` is set) |
 | `helpers.js` | `fixturePath` (checks the file against `SHA256SUMS`), `FEEDS`, `mbtaDemoManifest`, `preparePage` (theme of the project, seen help pages, `freezeClock` at `FIXTURE_NOW`, `useFixtureBasemap`), `loadFeedFile` (the shared load modal), `waitForMapIdle(page, 'path.to.map')`, `screenshot` (`argosScreenshot` with animations off, the mouse parked, `VOLATILE_UI` hidden) |
 | `vitest-preset.js` | `vitestPreset(overrides)`: node environment, `tests/**/*.test.ts` and `src/**/*.test.ts`, this package inlined so Vite transforms its TypeScript; merge it over the app's Vite config for the aliases |
 

@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * Shared Playwright config for the apps' screenshot and UI specs: light, dark
- * and mobile projects, fixed viewport, scale, locale and time zone, the built
+ * Shared Playwright config for the apps' screenshot and UI specs: light and
+ * dark projects, fixed viewport, scale, locale and time zone, the built
  * app on `vite preview`, the Chromium args Argos recommends for stable font
  * rendering, and the Argos reporter (uploads only on CI).
  *
@@ -27,7 +27,6 @@ import { defineConfig } from '@playwright/test';
  */
 
 const DESKTOP = { width: 1600, height: 1000 };
-const MOBILE = { width: 390, height: 844 };
 // Matches RECOMMENDED_CHROMIUM_ARGS in @argos-ci/playwright's reporter, which warns without them.
 const CHROMIUM_ARGS = ['--disable-lcd-text', '--font-render-hinting=none'];
 
@@ -73,27 +72,8 @@ export function playwrightPreset({
       timeout: 180_000,
     },
     projects: [
-      {
-        name: 'light',
-        grepInvert: /@mobile/,
-        use: { colorScheme: 'light' },
-      },
-      {
-        name: 'dark',
-        grepInvert: /@mobile/,
-        use: { colorScheme: 'dark' },
-      },
-      {
-        name: 'mobile',
-        grep: /@mobile/,
-        use: {
-          colorScheme: 'light',
-          viewport: MOBILE,
-          deviceScaleFactor: 2,
-          isMobile: true,
-          hasTouch: true,
-        },
-      },
+      { name: 'light', use: { colorScheme: 'light' } },
+      { name: 'dark', use: { colorScheme: 'dark' } },
     ],
   };
   return defineConfig({
