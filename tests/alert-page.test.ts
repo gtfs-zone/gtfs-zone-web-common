@@ -54,6 +54,8 @@ function renderPage(record: AlertRecord): string {
         vehicles: new Map(),
         tripUpdates: [],
         alerts: new Map([[record.id, record]]),
+        rtStops: new Map(),
+        rtShapes: new Map(),
       },
       href: () => '#',
     },

@@ -135,6 +135,35 @@ export interface VehicleCarriage {
   carriageSequence?: number;
 }
 
+/** An experimental `Stop` entity: a stop the producer added to the schedule. */
+export interface RtStopRecord {
+  /** `stop_id`. */
+  id: string;
+  entityId: string;
+  /** Both absent when the producer sent no usable coordinates. */
+  lat?: number;
+  lon?: number;
+  stop: Stop;
+  /** Plain-object form of the same stop, for the raw dump. */
+  raw: unknown;
+}
+
+/** An experimental `Shape` entity, decoded. */
+export interface RtShapeRecord {
+  /** `shape_id`. */
+  id: string;
+  entityId: string;
+  /** `[lon, lat]` pairs; empty when `encoded_polyline` did not decode. */
+  coordinates: [number, number][];
+  raw: unknown;
+}
+
+/** The experimental entities of a poll round, from every endpoint. */
+export interface RtExtras {
+  stops: RtStopRecord[];
+  shapes: RtShapeRecord[];
+}
+
 /** A vehicle with a reported position, the ones a map can draw. */
 export function hasPosition<V extends VehiclePosition>(
   vehicle: V

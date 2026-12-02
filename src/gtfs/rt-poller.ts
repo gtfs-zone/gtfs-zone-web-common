@@ -5,12 +5,16 @@ import type {
   CarriageDetails,
   FeedEntity,
   FeedHeader,
+  RtExtras,
+  RtShapeRecord,
+  RtStopRecord,
   TripUpdateRecord,
   VehicleCarriage,
   VehiclePosition,
   VehiclePositionMessage,
 } from './rt-types';
 import { presentNumber } from './rt-types';
+import { decodePolyline } from '../util/polyline';
 import type { RealtimeEndpointName } from './feed-selection';
 import {
   REALTIME_ENDPOINTS,
@@ -165,6 +169,71 @@ export function applyFeedMessage(
   return { entities: [...next.values()], merged: next };
 }
 
+const NO_EXTRAS: RtExtras = { stops: [], shapes: [] };
+
+const TO_OBJECT = { longs: Number, enums: String, defaults: false } as const;
+
+/** The experimental `stop` and `shape` entities of one endpoint's message. */
+export function readExtras(entities: FeedEntity[]): RtExtras {
+  const stops: RtStopRecord[] = [];
+  const shapes: RtShapeRecord[] = [];
+  for (const e of entities) {
+    const stop = e.stop;
+    if (stop?.stopId) {
+      const lat = present(stop, 'stopLat', stop.stopLat);
+      const lon = present(stop, 'stopLon', stop.stopLon);
+      const usable =
+        lat !== undefined &&
+        lon !== undefined &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lon) <= 180;
+      stops.push({
+        id: stop.stopId,
+        entityId: e.id,
+        lat: usable ? lat : undefined,
+        lon: usable ? lon : undefined,
+        stop,
+        raw: transit_realtime.Stop.toObject(
+          stop as transit_realtime.Stop,
+          TO_OBJECT
+        ),
+      });
+    }
+    const shape = e.shape;
+    if (shape?.shapeId) {
+      shapes.push({
+        id: shape.shapeId,
+        entityId: e.id,
+        coordinates: decodePolyline(shape.encodedPolyline ?? '') ?? [],
+        raw: transit_realtime.Shape.toObject(
+          shape as transit_realtime.Shape,
+          TO_OBJECT
+        ),
+      });
+    }
+  }
+  return stops.length || shapes.length ? { stops, shapes } : NO_EXTRAS;
+}
+
+/** One record per id across endpoints, the first endpoint's winning. */
+export function unionExtras(sets: RtExtras[]): RtExtras {
+  const stops = new Map<string, RtStopRecord>();
+  const shapes = new Map<string, RtShapeRecord>();
+  for (const set of sets) {
+    for (const s of set.stops) {
+      if (!stops.has(s.id)) {
+        stops.set(s.id, s);
+      }
+    }
+    for (const s of set.shapes) {
+      if (!shapes.has(s.id)) {
+        shapes.set(s.id, s);
+      }
+    }
+  }
+  return { stops: [...stops.values()], shapes: [...shapes.values()] };
+}
+
 function emptyStatus(name: RealtimeEndpointName, url: string): EndpointStatus {
   return {
     name,
@@ -202,6 +271,12 @@ export class GTFSRealtime extends EventTarget {
     vehicles: null,
     tripUpdates: null,
     alerts: null,
+  };
+  /** Each endpoint's last `stop` and `shape` entities; kept through a failed fetch. */
+  private extras: Record<RealtimeEndpointName, RtExtras> = {
+    vehicles: NO_EXTRAS,
+    tripUpdates: NO_EXTRAS,
+    alerts: NO_EXTRAS,
   };
 
   constructor(
@@ -310,6 +385,7 @@ export class GTFSRealtime extends EventTarget {
       ep.header = readHeader(feed.header);
       ep.feedTimestamp = ep.header.timestamp;
       this.emitPayload(name, entities);
+      this.updateExtras(name, entities);
     } catch (err) {
       // The previous payload is deliberately left in place: a transient error
       // should not blank the map.
@@ -324,6 +400,27 @@ export class GTFSRealtime extends EventTarget {
         new CustomEvent<RealtimeEndpointName>('fetchend', { detail: name })
       );
     }
+  }
+
+  /**
+   * Store an endpoint's experimental entities and emit `extras`, the union
+   * over every endpoint, unless the endpoint had none before or now.
+   */
+  private updateExtras(
+    name: RealtimeEndpointName,
+    entities: FeedEntity[]
+  ): void {
+    const previous = this.extras[name];
+    const next = readExtras(entities);
+    this.extras[name] = next;
+    if (previous === NO_EXTRAS && next === NO_EXTRAS) {
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent<RtExtras>('extras', {
+        detail: unionExtras(REALTIME_ENDPOINTS.map((n) => this.extras[n])),
+      })
+    );
   }
 
   private emitPayload(

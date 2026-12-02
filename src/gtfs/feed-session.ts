@@ -21,6 +21,8 @@
 import { GTFSScheduled, type ScheduledOptions } from './scheduled';
 import type {
   AlertRecord,
+  RtShapeRecord,
+  RtStopRecord,
   TripUpdateRecord,
   VehiclePosition,
 } from './rt-types';
@@ -41,7 +43,7 @@ import { t } from '../i18n/messages';
  * parameter rather than a widening so `rt-index.ts` can hand the app's own
  * vehicles back out of its indexes.
  *
- * `scheduledFeed`, `vehicles` and `tripUpdates` are replaced, never mutated in
+ * `scheduledFeed`, `vehicles`, `tripUpdates`, `rtStops` and `rtShapes` are replaced, never mutated in
  * place: `RtPanel` reuses its `RtIndex` while their identities are unchanged.
  */
 export interface FeedSession<V extends VehiclePosition = VehiclePosition> {
@@ -53,6 +55,10 @@ export interface FeedSession<V extends VehiclePosition = VehiclePosition> {
   alerts: ReadonlyMap<string, AlertRecord>;
   /** The latest trip updates, as the producer sent them, in feed order. */
   tripUpdates: readonly TripUpdateRecord[];
+  /** Experimental `Stop` entities by `stop_id`. */
+  rtStops: ReadonlyMap<string, RtStopRecord>;
+  /** Experimental `Shape` entities by `shape_id`. */
+  rtShapes: ReadonlyMap<string, RtShapeRecord>;
 }
 
 /**
@@ -100,6 +106,8 @@ export class FeedSessionBase<V extends VehiclePosition = VehiclePosition>
   vehicles = new Map<string, V>();
   alerts = new Map<string, AlertRecord>();
   tripUpdates: TripUpdateRecord[] = [];
+  rtStops = new Map<string, RtStopRecord>();
+  rtShapes = new Map<string, RtShapeRecord>();
 
   /** How schedules are loaded; an app that only sees small feeds mirrors `all`. */
   protected scheduleOptions: ScheduledOptions = {};

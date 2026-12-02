@@ -11,7 +11,7 @@ import { t } from '../i18n/messages';
 import type { BreadcrumbItem } from '../ui/breadcrumb-trail';
 import { stopTypeLabel } from '../ui/breadcrumb-trail';
 import type { RoutePageRef } from './entity-render';
-import type { AlertRecord } from './rt-types';
+import type { AlertRecord, RtStopRecord } from './rt-types';
 import { preferredText } from './alerts';
 import type { GTFSScheduled } from './scheduled';
 import type { TreeLocation, TripLocation } from './tree-location';
@@ -343,7 +343,7 @@ export function rtTreeCrumbs(
 
 /**
  * Whether a tree location names something in the loaded data. Schedule and
- * the realtime nodes always do; Phase 5 widens route and stop to realtime ids.
+ * the realtime nodes always do; a stop may resolve from a realtime Stop entity.
  */
 export function validateTreeLocation(
   source: RtTreeSource,
@@ -399,8 +399,19 @@ export function prepareTreeLocation(
   return feed.loadTripTimes(loc.trip_id);
 }
 
-/** `TreeCrumbSource` over the parsed schedule, which may not be loaded. */
-export function scheduledCrumbSource(feed: Feed): TreeCrumbSource {
+/** A realtime `Stop` entity's name in the preferred language, else its id. */
+export function rtStopLabel(record: RtStopRecord): string {
+  return preferredText(record.stop.stopName) || record.id;
+}
+
+/**
+ * `TreeCrumbSource` over the parsed schedule, which may not be loaded. A stop
+ * the schedule lacks resolves from `rtStops`, the experimental `Stop` entities.
+ */
+export function scheduledCrumbSource(
+  feed: Feed,
+  rtStops?: ReadonlyMap<string, RtStopRecord>
+): TreeCrumbSource {
   const soleAgency = (): string | null =>
     feed?.agencies.length === 1 ? feed.agencies[0].id : null;
   return {
@@ -428,11 +439,19 @@ export function scheduledCrumbSource(feed: Feed): TreeCrumbSource {
     },
     stop(stopId) {
       const stop = feed?.stops.get(stopId);
-      return stop
+      if (stop) {
+        return {
+          label: stop.name || stop.id,
+          location_type: stop.location_type,
+          parent_station: stop.parent_station,
+        };
+      }
+      const record = rtStops?.get(stopId);
+      return record
         ? {
-            label: stop.name || stop.id,
-            location_type: stop.location_type,
-            parent_station: stop.parent_station,
+            label: rtStopLabel(record),
+            location_type: 0,
+            parent_station: record.stop.parentStation || undefined,
           }
         : null;
     },

@@ -21,6 +21,7 @@ import type {
   AlertRecord,
   FeedEntity,
   FeedHeader,
+  RtExtras,
   TripUpdate,
   TripUpdateRecord,
   VehiclePosition,
@@ -195,6 +196,8 @@ export interface PollResult {
   vehicles: VehiclePosition[];
   tripUpdates: TripUpdateRecord[];
   alerts: AlertRecord[];
+  /** The last `extras` event, or empty when none fired. */
+  extras: RtExtras;
   status: FeedStatus;
 }
 
@@ -245,7 +248,11 @@ export async function pollRounds(rounds: Payloads[]): Promise<PollResult> {
     vehicles: [],
     tripUpdates: [],
     alerts: [],
+    extras: { stops: [], shapes: [] },
   };
+  poller.addEventListener('extras', (e) => {
+    result.extras = (e as CustomEvent<RtExtras>).detail;
+  });
   poller.addEventListener('vehicles', (e) => {
     result.vehicles = (e as CustomEvent<VehiclePosition[]>).detail;
   });
@@ -272,13 +279,16 @@ export async function pollRounds(rounds: Payloads[]): Promise<PollResult> {
 
 /** A `FeedSession` over one poll's output and an optional schedule. */
 export function sessionOf(
-  poll: Pick<PollResult, 'vehicles' | 'tripUpdates'>,
+  poll: Pick<PollResult, 'vehicles' | 'tripUpdates'> &
+    Partial<Pick<PollResult, 'alerts' | 'extras'>>,
   scheduledFeed: GTFSScheduled | null = null
 ): FeedSession {
   return {
     scheduledFeed,
     vehicles: new Map(poll.vehicles.map((v) => [v.key, v])),
-    alerts: new Map(),
+    alerts: new Map((poll.alerts ?? []).map((a) => [a.id, a])),
     tripUpdates: poll.tripUpdates,
+    rtStops: new Map((poll.extras?.stops ?? []).map((s) => [s.id, s])),
+    rtShapes: new Map((poll.extras?.shapes ?? []).map((s) => [s.id, s])),
   };
 }

@@ -427,6 +427,9 @@ export const fr: Translation<typeof en> = {
     "la suite d'arrêts de cette course ne fait pas partie de celles affichées",
 
   'stop.missing': "L'arrêt {id} n'est pas dans l'horaire chargé.",
+  'stop.realtimeOnly':
+    "Absent de l'horaire chargé. Le flux temps réel a ajouté cet arrêt.",
+  'stop.raw': 'Stop (décodé)',
   'stop.coordinates': 'Coordonnées',
   'stop.platform': 'Quai {name}',
   'stop.platforms': 'Quais',

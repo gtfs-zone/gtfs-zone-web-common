@@ -1,6 +1,10 @@
 import * as maplibregl from 'maplibre-gl';
 import type { GTFSScheduled } from '../gtfs/scheduled';
-import { hasPosition, type VehiclePosition } from '../gtfs/rt-types';
+import {
+  hasPosition,
+  type RtExtras,
+  type VehiclePosition,
+} from '../gtfs/rt-types';
 import {
   BasemapControl,
   initialMapStyle,
@@ -321,6 +325,11 @@ export abstract class RtMapController<
     });
   }
 
+  /** Draw the realtime `Shape` and `Stop` entities of the last poll. */
+  showRealtimeExtras(extras: RtExtras): void {
+    this.whenLoaded(() => this.layers.setRealtimeExtras(extras));
+  }
+
   clearVehicles(): void {
     this.positions = [];
     this.whenLoaded(() => this.layers.setVehicles([]));
@@ -446,24 +455,29 @@ export abstract class RtMapController<
   }
 
   /**
-   * A trip the schedule lacks: spotlight its vehicle when one reports, plus
-   * the stops its trip update names that the schedule has. With no vehicle,
-   * frame those stops.
+   * A trip the schedule lacks, or one running on a realtime shape: spotlight
+   * its vehicle when one reports, the stops its trip update names, and the
+   * realtime shape `shapeId`. With no vehicle, frame the shape, else the stops.
    */
   protected focusTripStops(
     resolve: (positions: V[]) => V | undefined,
-    stopIds: string[]
+    stopIds: string[],
+    shapeId?: string
   ): void {
     const vehicle = resolve(this.positions);
     this.layers.setFocus(
       vehicle ? { kind: 'vehicle', id: vehicle.key } : null,
-      stopIds
+      stopIds,
+      shapeId
     );
     this.following = resolve;
     if (vehicle && hasPosition(vehicle)) {
       this.easeToPoint([vehicle.lon, vehicle.lat]);
     } else {
-      this.fitFocusBounds(this.layers.stopsBounds(stopIds));
+      this.fitFocusBounds(
+        (shapeId ? this.layers.shapeBounds(shapeId) : null) ??
+          this.layers.stopsBounds(stopIds)
+      );
     }
   }
 

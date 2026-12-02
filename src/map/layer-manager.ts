@@ -25,7 +25,12 @@ import type {
   MapGeoJSONFeature,
 } from 'maplibre-gl';
 import type { GTFSScheduled } from '../gtfs/scheduled';
-import { hasPosition, type VehiclePosition } from '../gtfs/rt-types';
+import {
+  hasPosition,
+  type RtExtras,
+  type VehiclePosition,
+} from '../gtfs/rt-types';
+import { RT_STOPS_CLICKAREA_LAYER, RtExtrasLayers } from './rt-extras-layers';
 import { vehicleRouteId } from '../gtfs/entity-render';
 import {
   ROUTES_SOURCE_LAYER,
@@ -170,6 +175,7 @@ const STOP_LAYERS = [
 const HIT_LAYERS = [
   VEHICLES_CLICKAREA_LAYER,
   STOPS_CLICKAREA_LAYER,
+  RT_STOPS_CLICKAREA_LAYER,
   ROUTES_CLICKAREA_LAYER,
 ] as const;
 
@@ -502,9 +508,12 @@ export class LayerManager<
   /** Resolved once per theme; `refreshAccentColor` re-reads it. */
   private accent = accentColor();
   private stopStyle = stopStyle(this.accent);
+  /** Realtime `Shape` and `Stop` entities. */
+  private extras: RtExtrasLayers;
 
   constructor(map: MapLibreMap, vehicleExtra?: VehicleExtra<V, X>) {
     this.map = map;
+    this.extras = new RtExtrasLayers(map, this.accent);
     this.vehicleExtra = vehicleExtra ?? null;
     map.on('moveend', () => this.rescaleVehicles());
     installRouteLabelImages(map, (routeId) => {
@@ -522,6 +531,7 @@ export class LayerManager<
     clearThemeColorCache();
     this.accent = accentColor();
     this.stopStyle = stopStyle(this.accent);
+    this.extras.setAccent(this.accent);
 
     for (const id of [
       STOP_FOCUS_HALO_LAYER,
@@ -589,13 +599,25 @@ export class LayerManager<
     this.syncFeatureState();
   }
 
+  /** Draw the realtime `Shape` and `Stop` entities of the last poll. */
+  setRealtimeExtras(extras: RtExtras): void {
+    this.extras.setData(extras);
+  }
+
   // ── Focus ──────────────────────────────────────────────────────────────────
 
   /**
    * `stopIds` spotlights those stops, as a route focus does its own: a trip
    * the schedule lacks, focused with its vehicle (or nothing) as the target.
+   * `shapeId` highlights a realtime shape.
    */
-  setFocus(target: FocusTarget, stopIds?: string[]): void {
+  setFocus(target: FocusTarget, stopIds?: string[], shapeId?: string): void {
+    this.extras.setFocus(
+      target?.kind === 'stop' && !this.feed?.stops.has(target.id)
+        ? target.id
+        : null,
+      shapeId ?? null
+    );
     // A platform is never drawn, so focusing one highlights and eases to its
     // drawn station instead. The panel still shows the
     // platform page; only the map resolves upward.
@@ -971,7 +993,9 @@ export class LayerManager<
   // ── Geometry lookups, for camera moves ─────────────────────────────────────
 
   stopPosition(stopId: string): [number, number] | null {
-    return this.feed?.resolvedPosition(stopId) ?? null;
+    return (
+      this.feed?.resolvedPosition(stopId) ?? this.extras.stopPosition(stopId)
+    );
   }
 
   /**
@@ -997,19 +1021,28 @@ export class LayerManager<
     let box: [number, number, number, number] | null = null;
     for (const id of stopIds) {
       const stop = this.feed?.stops.get(id);
-      if (!stop || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lon)) {
+      const point: [number, number] | null = stop
+        ? [stop.lon, stop.lat]
+        : this.extras.stopPosition(id);
+      if (!point || !point.every(Number.isFinite)) {
         continue;
       }
+      const [lon, lat] = point;
       box = box
         ? [
-            Math.min(box[0], stop.lon),
-            Math.min(box[1], stop.lat),
-            Math.max(box[2], stop.lon),
-            Math.max(box[3], stop.lat),
+            Math.min(box[0], lon),
+            Math.min(box[1], lat),
+            Math.max(box[2], lon),
+            Math.max(box[3], lat),
           ]
-        : [stop.lon, stop.lat, stop.lon, stop.lat];
+        : [lon, lat, lon, lat];
     }
     return corners(box);
+  }
+
+  /** Bounds of a realtime shape, or null when the feed did not send it. */
+  shapeBounds(shapeId: string): [[number, number], [number, number]] | null {
+    return this.extras.shapeBounds(shapeId);
   }
 
   /** Bounds of every drawn stop and route line: the "fit the whole feed" box. */
@@ -1040,6 +1073,7 @@ export class LayerManager<
   }
 
   clear(): void {
+    this.extras.remove();
     for (const id of LAYER_ORDER) {
       if (this.map.getLayer(id)) {
         this.map.removeLayer(id);
@@ -1089,6 +1123,8 @@ export class LayerManager<
   private addLayers(): void {
     this.addRouteLayers();
     this.addStopLayers();
+    // Realtime shapes under the schedule's stops, realtime stops above them.
+    this.extras.addTo(STOP_FOCUS_HALO_LAYER, undefined);
     // Above the stops so a label is not hidden under a station, below the
     // vehicles so it never covers one.
     if (!this.map.getLayer(ROUTE_LABELS_LAYER)) {
@@ -1561,7 +1597,11 @@ export class LayerManager<
             id: String(props.vehicle_id),
           };
         }
-        if (layer === STOPS_CLICKAREA_LAYER && props.stop_id) {
+        if (
+          (layer === STOPS_CLICKAREA_LAYER ||
+            layer === RT_STOPS_CLICKAREA_LAYER) &&
+          props.stop_id
+        ) {
           return { kind: 'stop', id: String(props.stop_id) };
         }
         if (layer === ROUTES_CLICKAREA_LAYER && props.route_id) {
