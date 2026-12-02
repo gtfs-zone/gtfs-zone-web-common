@@ -22,6 +22,10 @@
  * out from under a click on a day. The keyboard path is the input itself, which
  * is why the box stays typeable rather than going readonly.
  *
+ * The same grid also renders open in place (`mountCalendar`), for a form that
+ * shows its dates without a click: no anchor, no popover, no document
+ * listeners; a pick selects the day where it is and the caller reads `value()`.
+ *
  * Every string it renders is a number, a catalog string or an `Intl` name,
  * except the caller's highlight label, which is escaped.
  */
@@ -137,7 +141,7 @@ function gridStart(year: number, month0: number, weekStart: number): Date {
   return addDays(first, -offset);
 }
 
-function renderPopover(
+function renderGrid(
   year: number,
   month0: number,
   selected: Date | null,
@@ -258,6 +262,127 @@ function renderPopover(
   `;
 }
 
+/** The options' strings as days, parsed once per draw. */
+interface ResolvedDays {
+  selected: Date | null;
+  min: Date | null;
+  max: Date | null;
+  highlight: { start: Date; end: Date; label: string } | null;
+}
+
+function resolveDays(options: CalendarOptions): ResolvedDays {
+  const { codec } = options;
+  const start = options.highlight ? codec.parse(options.highlight.start) : null;
+  const end = options.highlight ? codec.parse(options.highlight.end) : null;
+  return {
+    selected: codec.parse(options.value),
+    min: options.min ? codec.parse(options.min) : null,
+    max: options.max ? codec.parse(options.max) : null,
+    highlight:
+      options.highlight && start && end
+        ? { start, end, label: options.highlight.label }
+        : null,
+  };
+}
+
+/** A month grid drawn into `root`, with its navigation wired. */
+interface Grid {
+  /** Takes new options and redraws; a changed value moves to its month. */
+  update: (options: CalendarOptions) => void;
+}
+
+/**
+ * Draw the grid into `root` and handle its clicks. Month navigation stays
+ * inside; a day, Today or Clear goes to `pick` with the stored string.
+ */
+function mountGrid(
+  root: HTMLElement,
+  initial: CalendarOptions,
+  pick: (value: string) => void
+): Grid {
+  let options = initial;
+  let days = resolveDays(options);
+  const opensOn = days.selected ?? todayUtc();
+  let year = opensOn.getUTCFullYear();
+  let month0 = opensOn.getUTCMonth();
+
+  const draw = (): void => {
+    root.innerHTML = renderGrid(
+      year,
+      month0,
+      days.selected,
+      days.min,
+      days.max,
+      days.highlight,
+      options
+    );
+  };
+
+  root.addEventListener('click', (e) => {
+    const button = (e.target as Element).closest(
+      'button'
+    ) as HTMLButtonElement | null;
+    if (!button || button.disabled || !root.contains(button)) {
+      return;
+    }
+
+    const nav = button.dataset.nav;
+    if (nav === 'prev' || nav === 'next') {
+      month0 += nav === 'prev' ? -1 : 1;
+      if (month0 < 0) {
+        month0 = 11;
+        year--;
+      } else if (month0 > 11) {
+        month0 = 0;
+        year++;
+      }
+      draw();
+      return;
+    }
+    const { highlight } = days;
+    if ((nav === 'feed-start' || nav === 'feed-end') && highlight) {
+      const edge = nav === 'feed-start' ? highlight.start : highlight.end;
+      year = edge.getUTCFullYear();
+      month0 = edge.getUTCMonth();
+      draw();
+      return;
+    }
+    if (nav === 'today') {
+      pick(options.codec.format(todayUtc()));
+      return;
+    }
+    if (nav === 'clear') {
+      pick('');
+      return;
+    }
+
+    const index = Number(button.dataset.day);
+    if (Number.isNaN(index)) {
+      return;
+    }
+    pick(
+      options.codec.format(
+        addDays(gridStart(year, month0, options.weekStart), index)
+      )
+    );
+  });
+
+  draw();
+
+  return {
+    update: (next) => {
+      const moved = next.value !== options.value;
+      options = next;
+      days = resolveDays(options);
+      if (moved && days.selected) {
+        year = days.selected.getUTCFullYear();
+        month0 = days.selected.getUTCMonth();
+      }
+      draw();
+    },
+  };
+}
+
 /**
  * Open the month grid anchored to an element, and return a function that closes
  * it. Any popover already open is closed first.
@@ -268,44 +393,15 @@ export function openCalendar(
 ): () => void {
   shared.activeClose?.();
 
-  const selected = options.codec.parse(options.value);
-  const min = options.min ? options.codec.parse(options.min) : null;
-  const max = options.max ? options.codec.parse(options.max) : null;
-  const highlightStart = options.highlight
-    ? options.codec.parse(options.highlight.start)
-    : null;
-  const highlightEnd = options.highlight
-    ? options.codec.parse(options.highlight.end)
-    : null;
-  const highlight =
-    options.highlight && highlightStart && highlightEnd
-      ? {
-          start: highlightStart,
-          end: highlightEnd,
-          label: options.highlight.label,
-        }
-      : null;
-  const opensOn = selected ?? todayUtc();
-  let year = opensOn.getUTCFullYear();
-  let month0 = opensOn.getUTCMonth();
-
   const popover = document.createElement('div');
   // Above the modal layer: this is a body child, so a z-index below a modal's
   // would hide it behind the modal whose form opened it.
   popover.className = `${POPOVER_CLASS} fixed z-[2000] w-64 p-2 bg-base-100 border border-base-300 rounded-lg shadow-lg`;
 
-  const draw = (): void => {
-    popover.innerHTML = renderPopover(
-      year,
-      month0,
-      selected,
-      min,
-      max,
-      highlight,
-      options
-    );
-  };
-  draw();
+  mountGrid(popover, options, (value) => {
+    close();
+    options.onPick(value);
+  });
   document.body.appendChild(popover);
 
   // Below the anchor, or above it when there is no room. Viewport coordinates,
@@ -359,57 +455,6 @@ export function openCalendar(
   // anchor's blur handler committing the edit first.
   popover.addEventListener('mousedown', (e) => e.preventDefault());
 
-  popover.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest(
-      'button'
-    ) as HTMLButtonElement | null;
-    if (!button || button.disabled) {
-      return;
-    }
-
-    const nav = button.dataset.nav;
-    if (nav === 'prev' || nav === 'next') {
-      month0 += nav === 'prev' ? -1 : 1;
-      if (month0 < 0) {
-        month0 = 11;
-        year--;
-      } else if (month0 > 11) {
-        month0 = 0;
-        year++;
-      }
-      draw();
-      return;
-    }
-    if ((nav === 'feed-start' || nav === 'feed-end') && highlight) {
-      const edge = nav === 'feed-start' ? highlight.start : highlight.end;
-      year = edge.getUTCFullYear();
-      month0 = edge.getUTCMonth();
-      draw();
-      return;
-    }
-    if (nav === 'today') {
-      const today = todayUtc();
-      year = today.getUTCFullYear();
-      month0 = today.getUTCMonth();
-      close();
-      options.onPick(options.codec.format(today));
-      return;
-    }
-    if (nav === 'clear') {
-      close();
-      options.onPick('');
-      return;
-    }
-
-    const index = Number(button.dataset.day);
-    if (Number.isNaN(index)) {
-      return;
-    }
-    const day = addDays(gridStart(year, month0, options.weekStart), index);
-    close();
-    options.onPick(options.codec.format(day));
-  });
-
   shared.activeClose = close;
   document.addEventListener('mousedown', onOutside, true);
   document.addEventListener('keydown', onKeydown, true);
@@ -423,6 +468,45 @@ export function openCalendar(
   });
 
   return close;
+}
+
+/** Options for a grid drawn in place: no anchor, so nothing closes it. */
+export type InlineCalendarOptions = Omit<CalendarOptions, 'onClose'>;
+
+/** A month grid that stays open in its container. */
+export interface InlineCalendar {
+  /** The picked day in the stored format, '' when none. */
+  value: () => string;
+  /**
+   * Change any option and redraw: a value typed elsewhere, or a `min` that
+   * follows another calendar's pick. A changed value moves to its month.
+   */
+  update: (changes: Partial<Omit<InlineCalendarOptions, 'onPick'>>) => void;
+}
+
+/**
+ * Draw the month grid open inside `container`, replacing its contents. A pick
+ * selects the day in place and then calls `onPick`. It holds no document
+ * listeners, so removing the container is all the teardown it needs.
+ */
+export function mountCalendar(
+  container: HTMLElement,
+  options: InlineCalendarOptions
+): InlineCalendar {
+  let current: CalendarOptions = options;
+  container.classList.add('w-64');
+  const grid = mountGrid(container, current, (value) => {
+    current = { ...current, value };
+    grid.update(current);
+    options.onPick(value);
+  });
+  return {
+    value: () => current.value,
+    update: (changes) => {
+      current = { ...current, ...changes };
+      grid.update(current);
+    },
+  };
 }
 
 export interface CalendarInputOptions extends Omit<
