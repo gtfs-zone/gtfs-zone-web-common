@@ -9,6 +9,8 @@
  */
 
 import type {
+  RtShapeRecord,
+  RtStopRecord,
   StopTimeUpdate,
   TripUpdate,
   TripUpdateRecord,
@@ -217,6 +219,11 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     stopTimes: new Map(),
   };
 
+  /** The session's experimental `Stop` entities, by `stop_id`. */
+  readonly rtStops: ReadonlyMap<string, RtStopRecord>;
+  /** The session's experimental `Shape` entities, by `shape_id`. */
+  readonly rtShapes: ReadonlyMap<string, RtShapeRecord>;
+
   /** Derivation is per trip update, and several vehicles can share one. */
   private readonly derivedByKey = new Map<string, number | undefined>();
   private readonly entryByVehicle = new Map<string, TripEntry>();
@@ -227,6 +234,8 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
     const feed = session.scheduledFeed;
     this.feed = feed;
     this.nowSeconds = nowSeconds;
+    this.rtStops = session.rtStops;
+    this.rtShapes = session.rtShapes;
 
     this.keyUpdates(session.tripUpdates, feed);
     for (const entry of this.entries) {
@@ -562,6 +571,12 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
   }
 
   /** The trip update a vehicle runs, if the poll has one. */
+  /** The realtime shape `trip_properties.shape_id` names, if the feed sent it. */
+  tripShape(entry: TripEntry): RtShapeRecord | undefined {
+    const shapeId = entry.update.tripProperties?.shapeId;
+    return shapeId ? this.rtShapes.get(shapeId) : undefined;
+  }
+
   entryForVehicle(vehicle: VehiclePosition): TripEntry | undefined {
     return this.entryByVehicle.get(vehicle.key);
   }

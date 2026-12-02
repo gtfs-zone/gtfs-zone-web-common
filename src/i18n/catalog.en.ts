@@ -414,6 +414,9 @@ export const en = {
   'route.unplacedPattern': "this trip's stop pattern is not among those shown",
 
   'stop.missing': 'Stop {id} is not in the loaded schedule.',
+  'stop.realtimeOnly':
+    'Not in the loaded schedule. The realtime feed added this stop.',
+  'stop.raw': 'Stop (decoded)',
   'stop.coordinates': 'Coordinates',
   'stop.platform': 'Platform {name}',
   'stop.platforms': 'Platforms',

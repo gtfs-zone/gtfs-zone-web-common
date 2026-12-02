@@ -123,13 +123,16 @@ export class RtPanel<S, V extends VehiclePosition = VehiclePosition> {
 
   /**
    * The realtime read-model for the current payloads, built on demand.
-   * Sessions replace `vehicles`, `tripUpdates` and `scheduledFeed` rather
+   * Sessions replace `vehicles`, `tripUpdates`, `rtStops`, `rtShapes` and
+   * `scheduledFeed` rather
    * than mutate them, so an unchanged identity means unchanged data.
    */
   get rtIndex(): RtIndex<V> {
     const inputs = [
       this.session.vehicles,
       this.session.tripUpdates,
+      this.session.rtStops,
+      this.session.rtShapes,
       this.session.scheduledFeed,
       this.scheduleData,
     ];

@@ -432,6 +432,9 @@ export const de: Translation<typeof en> = {
     'die Haltefolge dieser Fahrt gehört nicht zu den angezeigten',
 
   'stop.missing': 'Der Halt {id} ist nicht im geladenen Fahrplan.',
+  'stop.realtimeOnly':
+    'Nicht im geladenen Fahrplan. Der Echtzeit-Feed hat diesen Halt hinzugefügt.',
+  'stop.raw': 'Stop (dekodiert)',
   'stop.coordinates': 'Koordinaten',
   'stop.platform': 'Gleis {name}',
   'stop.platforms': 'Gleise',

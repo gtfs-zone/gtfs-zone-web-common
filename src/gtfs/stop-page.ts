@@ -10,11 +10,22 @@
  * in `stop_times`.
  */
 
-import type { AlertRecord, TripUpdate, VehiclePosition } from './rt-types';
-import { StopTimeRelationship, tripRemoved } from './rt-types';
+import type {
+  AlertRecord,
+  RtStopRecord,
+  TripUpdate,
+  VehiclePosition,
+} from './rt-types';
+import { StopTimeRelationship, presentNumber, tripRemoved } from './rt-types';
 import { tripRun, type TripRun } from './trip-run';
 import type { GTFSScheduled, Route, Stop } from './scheduled';
-import { alertsForStop } from './alerts';
+import {
+  alertsForStop,
+  distinctSpokenText,
+  preferredText,
+  safeUrl,
+} from './alerts';
+import { rtStopLabel } from './breadcrumbs';
 import { stopTypeLabel } from '../ui/breadcrumb-trail';
 import { zoneLabel } from './feed-time';
 import type { Prediction, RtIndex } from './rt-index';
@@ -33,13 +44,20 @@ import {
   primaryEvent,
   prop,
   propList,
+  renderRawJson,
   routeBadge,
   stopTimeRelationshipMark,
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
 import { entityRow } from './entity-row';
-import { fieldRow, gtfsField, renderRawFields } from './field';
+import {
+  fieldRow,
+  gtfsField,
+  gtfsRtField,
+  optionalFieldRow,
+  renderRawFields,
+} from './field';
 import {
   platformChangeMark,
   stopTimeChangeTexts,
@@ -278,6 +296,114 @@ function vehiclesSection<S extends PageRef, V extends VehiclePosition>(
   });
 }
 
+// --- Realtime-only stop ----------------------------------------------------
+
+/** Stop.WheelchairBoarding. */
+const WHEELCHAIR_BOARDING_LABELS: Record<number, string> = {
+  0: t('wheelchair.unknown'),
+  1: t('wheelchair.accessible'),
+  2: t('wheelchair.inaccessible'),
+};
+
+/**
+ * A stop the schedule lacks, from an experimental `Stop` entity: its fields,
+ * then what realtime says about it. Departures and vehicles need a schedule.
+ */
+function realtimeStopPage<S extends PageRef, V extends VehiclePosition>(
+  ctx: Ctx<S>,
+  rt: RtIndex<V>,
+  record: RtStopRecord,
+  options: StopPageOptions<S, V>
+): TreePage {
+  const feed = ctx.session.scheduledFeed;
+  const stop = record.stop;
+  const field = (name: string) => gtfsRtField('Stop', name);
+  const text = (value: string | null | undefined) =>
+    value ? escHtml(value) : '';
+  const url = safeUrl(preferredText(stop.stopUrl));
+  const parentId = stop.parentStation || '';
+  const parent = parentId ? feed?.stops.get(parentId) : undefined;
+  const wheelchair = presentNumber(stop, 'wheelchairBoarding');
+  const ids = [record.id];
+
+  return {
+    eyebrow: stopTypeLabel(0),
+    title: rtStopLabel(record),
+    id: record.id,
+    sections: [
+      {
+        body: `<p class="text-sm opacity-60">${escHtml(t('stop.realtimeOnly'))}</p>`,
+      },
+      {
+        body: propList([
+          optionalFieldRow(
+            field('stop_code'),
+            text(preferredText(stop.stopCode))
+          ),
+          optionalFieldRow(
+            field('tts_stop_name'),
+            text(distinctSpokenText(stop.ttsStopName, stop.stopName))
+          ),
+          optionalFieldRow(
+            field('stop_desc'),
+            text(preferredText(stop.stopDesc))
+          ),
+          record.lat !== undefined && record.lon !== undefined
+            ? prop(
+                t('stop.coordinates'),
+                escHtml(`${record.lat.toFixed(5)}, ${record.lon.toFixed(5)}`)
+              )
+            : '',
+          optionalFieldRow(field('zone_id'), text(stop.zoneId)),
+          optionalFieldRow(
+            field('stop_url'),
+            url
+              ? `<a href="${escHtml(url)}" target="_blank" rel="noopener" class="link">${escHtml(url)}</a>`
+              : ''
+          ),
+          parentId
+            ? fieldRow(
+                field('parent_station'),
+                parent
+                  ? entityLink(
+                      ctx,
+                      { type: 'stop', stop_id: parent.id },
+                      parent.name || parent.id
+                    )
+                  : escHtml(parentId)
+              )
+            : '',
+          optionalFieldRow(field('stop_timezone'), text(stop.stopTimezone)),
+          wheelchair !== undefined
+            ? fieldRow(
+                field('wheelchair_boarding'),
+                escHtml(
+                  WHEELCHAIR_BOARDING_LABELS[wheelchair] ?? String(wheelchair)
+                )
+              )
+            : '',
+          optionalFieldRow(field('level_id'), text(stop.levelId)),
+          optionalFieldRow(
+            field('platform_code'),
+            text(preferredText(stop.platformCode))
+          ),
+        ]),
+      },
+      ...(feed
+        ? [
+            departuresSection(ctx, rt, options, ids, false),
+            vehiclesSection(ctx, rt, options, ids, false),
+          ]
+        : []),
+      listSection(
+        t('stop.alerts'),
+        alertListOptions(ctx, stopAlerts(ctx, ids), t('alerts.noneHere'))
+      ),
+      { body: renderRawJson(t('stop.raw'), record.raw) },
+    ],
+  };
+}
+
 // --- Alerts -----------------------------------------------------------------
 
 /** Alerts naming the stop or any descendant, deduped. */
@@ -359,6 +485,10 @@ export function stopPage<S extends PageRef, V extends VehiclePosition>(
 ): TreePage {
   const feed = ctx.session.scheduledFeed;
   const stop = feed?.stops.get(stopId);
+  const record = stop ? undefined : rt.rtStops.get(stopId);
+  if (record) {
+    return realtimeStopPage(ctx, rt, record, options);
+  }
   if (!feed || !stop) {
     return {
       eyebrow: stopTypeLabel(undefined),
