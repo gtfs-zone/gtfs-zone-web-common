@@ -1,21 +1,27 @@
 /**
  * The one way into a feed, in two pages.
  *
- * The list page is one list of feed sources: a "Custom feed" row, the feeds
- * this browser stores (`options.library`), then the catalog. A stored row
- * opens in one click; its Refetch button, a catalog row and the custom row
- * go to the details page instead, filled in: the URL fields, proxy toggles
- * and upload, with Load. Back returns to the list and empties it. The custom
- * page is seeded from the current selection, so reopening it is how a loaded
- * feed is edited.
+ * The list page is one list of feed sources: a "Custom feed" row, the
+ * pinned catalog rows (`options.pinned`, each with its note line), the feeds
+ * this browser stores (`options.library`), then the rest of the catalog. A
+ * stored row opens in one click; its Refetch button, a catalog row and the
+ * custom row go to the details page instead, filled in: the URL fields, proxy
+ * toggles and upload, with Load. Back returns to the list and empties it. The
+ * custom page is seeded from the current selection, so reopening it is how a
+ * loaded feed is edited.
  *
  * Rows carry their URLs on the face of them. Two agencies with the same name
  * are otherwise indistinguishable, and it is worth knowing what you are about
  * to fetch before you fetch it.
  *
  * `options.sections` are rows an app lists above everything else, under its
- * own heading. The search narrows them by name and subtitle; picking one
- * closes the modal with its id and the app takes over.
+ * own heading, for picks with no catalog feed behind them. The search narrows
+ * them by name and subtitle; picking one closes the modal with its id and the
+ * app takes over.
+ *
+ * `options.pinned` lifts catalog feeds to the top of the list with a note
+ * line, e.g. how much of a feed an app has recorded. "Show all" and "Realtime
+ * only" never hide them; the search still narrows them.
  *
  * `options.details` lets an app add a block of its own to the details page,
  * per pick (an app row, a catalog row, the custom row or a Refetch). The block
@@ -109,7 +115,7 @@ interface FeedRow {
   pinNote?: string;
 }
 
-/** One feed this browser stores, as a row under "Your feeds". */
+/** One feed this browser stores, as a row of the list. */
 export interface StoredFeedOffer {
   id: string;
   name: string;
@@ -132,7 +138,7 @@ export interface StoredFeedOffer {
   uploaded?: boolean;
 }
 
-/** "Your feeds": the stored feeds and how to delete one. */
+/** The stored feeds and how to delete one. */
 export interface FeedLibrary {
   feeds: StoredFeedOffer[];
   /** Delete a stored feed. The modal has already asked for confirmation. */
@@ -150,7 +156,7 @@ export interface AppOffer {
   active?: boolean;
 }
 
-/** App rows under their own heading, listed before "Your feeds". */
+/** App rows under their own heading, listed above the custom row. */
 export interface OfferSection {
   heading: string;
   offers: AppOffer[];
@@ -162,7 +168,7 @@ export interface OfferSection {
  * The feed a link named, when it could not simply be loaded.
  *
  * The URLs are printed on the card rather than only filled into the fields,
- * because the point of the card is to say what the link asked for — a link that
+ * because the point of the card is to say what the link asked for: a link that
  * failed has already spent the user's trust once, and hiding what it named
  * below the fold spends it again.
  */
@@ -206,7 +212,7 @@ export interface DetailsBlock<T> {
 
 /**
  * What the modal closed with: `offer` is a row of `options.sections`,
- * `stored` restores a feed from "Your feeds", `update` loads a newer version
+ * `stored` restores a stored feed, `update` loads a newer version
  * of stored feed `id` from the catalog, and `selection` carries what the form
  * or a catalog row was filled with. `details` is the value of the
  * `options.details` block, when the pick had one.
@@ -241,7 +247,7 @@ export interface LoadModalOptions<T = never> {
    * still narrows them.
    */
   pinned?: ReadonlyMap<string, string>;
-  /** The stored feeds, listed after `sections` as "Your feeds". */
+  /** The stored feeds, listed after the pinned rows. */
   library?: FeedLibrary;
   /**
    * Why the modal is open, when it is open because something failed. Rendered

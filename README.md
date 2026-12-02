@@ -357,6 +357,26 @@ state and role chips. The modal lists the feeds the host app can use by default
 newest schedule first, with a "show all" toggle. Nothing is baked into a
 consumer's `public/`.
 
+## Load modal
+
+`showLoadModal(options)` from `ui/load-modal` is every app's way into a feed,
+in two pages:
+
+- The list: app rows (`options.sections`), a "Custom feed" row, pinned
+  catalog rows (`options.pinned`, catalog feed id to a note line), the stored
+  feeds (`options.library`), then the catalog. A stored feed opens in one
+  click; its Refetch button, a catalog row and the custom row open the
+  details page.
+- The details page: the schedule and realtime URL fields, proxy toggles and
+  zip upload, filled from the pick, with Back and Load. `options.details`
+  adds an app block (html, `mount`, `read`) per pick; its value comes back as
+  the result's `details`, and Load stays disabled while `read` returns an
+  error.
+
+`ui/calendar-input` gives a details block its dates: `attachCalendarInput` pops
+the month grid from a text input, `mountCalendar(container, options)` renders
+it open in place and returns `{ value(), update(changes) }`.
+
 ## Releasing
 
 `gh workflow run release.yml` runs `cz bump` on `main`, which writes the version
