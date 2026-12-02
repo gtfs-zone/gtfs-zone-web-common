@@ -593,8 +593,6 @@ export const en = {
   'alertPage.namesNothing': 'names nothing - applies to the whole feed',
   'alertPage.regenerated':
     'GTFS-RT alerts are keyed on the feed entity id, and some producers regenerate those between polls - the same disruption may now be under a different id.',
-  'alertPage.header': 'Header',
-  'alertPage.description': 'Description',
   'alertPage.properties': 'Properties',
   'alertPage.status': 'Status',
   'alertPage.level': 'Level',

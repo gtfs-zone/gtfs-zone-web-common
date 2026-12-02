@@ -10,12 +10,17 @@ import {
   EFFECT_LABELS,
   SEVERITY_LABELS,
   activePeriods,
+  alertImage,
   alertLevel,
+  distinctSpokenText,
   isActiveNow,
+  periods,
   preferredText,
+  safeUrl,
   selectorLevel,
   translations,
 } from './alerts';
+import type { ActivePeriod } from './alerts';
 import type { LinkContext, RenderContext } from './entity-render';
 import {
   entityLink,
@@ -28,7 +33,14 @@ import {
   propList,
   renderRawJson,
 } from './entity-render';
-import { fieldRow, gtfsRtField } from './field';
+import type { FieldRef } from './field';
+import {
+  fieldLabel,
+  fieldLabelText,
+  fieldRow,
+  gtfsRtField,
+  optionalFieldRow,
+} from './field';
 import { entityRow, entityRowList, rowSection } from './entity-row';
 import type { RtPageRef } from './rt-page';
 import type { TreePage, TreeSection } from './tree-page';
@@ -128,21 +140,40 @@ function renderOtherTranslations(
     </details>`;
 }
 
-/** Every language the feed supplied, not just the one we chose to display. */
+/**
+ * A translated text field in the preferred language, then every other
+ * language the feed supplied. `text` overrides the shown text.
+ */
 function renderTranslations(
-  label: string,
-  ts: ServiceAlert['headerText']
+  ref: FieldRef,
+  ts: ServiceAlert['headerText'],
+  text = preferredText(ts)
 ): string {
-  const list = translations(ts);
-  if (list.length === 0) {
+  if (!text) {
     return '';
   }
   return `
     <div class="space-y-1">
-      <p class="text-xs opacity-60">${escHtml(label)}</p>
-      <p class="text-sm whitespace-pre-wrap">${escHtml(preferredText(ts))}</p>
-      ${renderOtherTranslations(label, ts)}
+      <p class="text-xs opacity-60">${fieldLabel(ref)}</p>
+      <p class="text-sm whitespace-pre-wrap">${escHtml(text)}</p>
+      ${renderOtherTranslations(ref.field, ts)}
     </div>`;
+}
+
+/** The alert image, lazy-loaded, with its alternative text as `alt`. */
+function renderImage(alert: ServiceAlert): string {
+  const image = alertImage(alert);
+  if (!image) {
+    return '';
+  }
+  const alt = image.alt
+    ? `<p class="text-xs opacity-60">${fieldLabel(gtfsRtField('Alert', 'image_alternative_text'))}: ${escHtml(image.alt)}</p>`
+    : '';
+  return `<figure class="space-y-1">
+    <img src="${escHtml(image.url)}" alt="${escHtml(image.alt)}" loading="lazy"
+      referrerpolicy="no-referrer" class="max-w-full max-h-96 rounded border border-base-300">
+    ${alt}
+  </figure>`;
 }
 
 /**
@@ -188,12 +219,17 @@ function activeWindow(alert: ServiceAlert): string {
  * rendered with an end of 1970.
  */
 function renderActivePeriods(alert: ServiceAlert): string {
-  const periods = activePeriods(alert);
-  if (periods.length === 0) {
+  const list = activePeriods(alert);
+  if (list.length === 0) {
     return `<p class="text-xs opacity-60">${escHtml(t('alertPage.noPeriod'))}</p>`;
   }
+  return renderPeriods(list);
+}
+
+/** Time ranges as absolute times plus where now falls in each. */
+function renderPeriods(list: ActivePeriod[]): string {
   const now = Date.now() / 1000;
-  return `<ul class="text-xs space-y-1">${periods
+  return `<ul class="text-xs space-y-1">${list
     .map((p) => {
       const start =
         p.start === undefined ? t('alertPage.always') : formatAbsolute(p.start);
@@ -314,13 +350,37 @@ export function alertPage(
     };
   }
   const alert = record.alert;
-  const url = preferredText(alert.url);
+  const url = safeUrl(preferredText(alert.url));
+  const spokenHeader = distinctSpokenText(
+    alert.ttsHeaderText,
+    alert.headerText
+  );
+  const spokenDescription = distinctSpokenText(
+    alert.ttsDescriptionText,
+    alert.descriptionText
+  );
   const sections: TreeSection[] = [
-    { body: renderOtherTranslations(t('alertPage.header'), alert.headerText) },
+    { body: renderOtherTranslations('header_text', alert.headerText) },
     {
-      body: alert.descriptionText
-        ? renderTranslations(t('alertPage.description'), alert.descriptionText)
-        : '',
+      body: renderTranslations(
+        gtfsRtField('Alert', 'description_text'),
+        alert.descriptionText
+      ),
+    },
+    { body: renderImage(alert) },
+    {
+      body: [
+        renderTranslations(
+          gtfsRtField('Alert', 'tts_header_text'),
+          alert.ttsHeaderText,
+          spokenHeader
+        ),
+        renderTranslations(
+          gtfsRtField('Alert', 'tts_description_text'),
+          alert.ttsDescriptionText,
+          spokenDescription
+        ),
+      ].join(''),
     },
     {
       body: url
@@ -344,11 +404,19 @@ export function alertPage(
             CAUSE_LABELS[alert.cause as number] ?? String(alert.cause ?? '-')
           )
         ),
+        optionalFieldRow(
+          gtfsRtField('Alert', 'cause_detail'),
+          escHtml(preferredText(alert.causeDetail))
+        ),
         fieldRow(
           gtfsRtField('Alert', 'effect'),
           escHtml(
             EFFECT_LABELS[alert.effect as number] ?? String(alert.effect ?? '-')
           )
+        ),
+        optionalFieldRow(
+          gtfsRtField('Alert', 'effect_detail'),
+          escHtml(preferredText(alert.effectDetail))
         ),
         fieldRow(
           gtfsRtField('Alert', 'severity_level'),
@@ -360,6 +428,18 @@ export function alertPage(
       ]),
     },
     { title: t('alertPage.activePeriods'), body: renderActivePeriods(alert) },
+    {
+      title: fieldLabelText(gtfsRtField('Alert', 'communication_period')),
+      body: alert.communicationPeriod?.length
+        ? renderPeriods(periods(alert.communicationPeriod))
+        : '',
+    },
+    {
+      title: fieldLabelText(gtfsRtField('Alert', 'impact_period')),
+      body: alert.impactPeriod?.length
+        ? renderPeriods(periods(alert.impactPeriod))
+        : '',
+    },
     {
       title: t('alertPage.informedEntities'),
       body: (alert.informedEntity ?? []).length

@@ -608,8 +608,6 @@ export const fr: Translation<typeof en> = {
   'alertPage.namesNothing': "ne désigne rien - s'applique à tout le flux",
   'alertPage.regenerated':
     "Les alertes GTFS-RT sont identifiées par l'id d'entité du flux, et certains producteurs le régénèrent entre deux relevés - la même perturbation peut désormais avoir un autre id.",
-  'alertPage.header': 'Titre',
-  'alertPage.description': 'Description',
   'alertPage.properties': 'Propriétés',
   'alertPage.status': 'État',
   'alertPage.level': 'Portée',

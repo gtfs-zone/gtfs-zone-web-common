@@ -12,6 +12,7 @@ import type { BreadcrumbItem } from '../ui/breadcrumb-trail';
 import { stopTypeLabel } from '../ui/breadcrumb-trail';
 import type { RoutePageRef } from './entity-render';
 import type { AlertRecord } from './rt-types';
+import { preferredText } from './alerts';
 import type { GTFSScheduled } from './scheduled';
 import type { TreeLocation, TripLocation } from './tree-location';
 import { tripLocationValid } from './tree-location';
@@ -94,13 +95,13 @@ export function alertParentCrumb(
     : stopCrumb(feed, parent.stop_id);
 }
 
-/** A decoded alert's first header translation, or null. */
+/** A decoded alert's header in the preferred language, or null. */
 export function rtAlertHeader(
   alerts: ReadonlyMap<string, AlertRecord>,
   alertId: string
 ): string | null {
-  const header = alerts.get(alertId)?.alert.headerText?.translation?.[0]?.text;
-  return header ? String(header) : null;
+  const header = preferredText(alerts.get(alertId)?.alert.headerText);
+  return header || null;
 }
 
 /** The first route or stop a decoded alert informs, or null. */

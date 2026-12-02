@@ -613,8 +613,6 @@ export const de: Translation<typeof en> = {
   'alertPage.namesNothing': 'nennt nichts - gilt für den ganzen Feed',
   'alertPage.regenerated':
     'GTFS-RT-Meldungen sind über die Entity-ID des Feeds verknüpft, und manche Herausgeber erzeugen diese zwischen zwei Abrufen neu - dieselbe Störung kann jetzt eine andere ID haben.',
-  'alertPage.header': 'Überschrift',
-  'alertPage.description': 'Beschreibung',
   'alertPage.properties': 'Eigenschaften',
   'alertPage.status': 'Status',
   'alertPage.level': 'Geltungsbereich',
