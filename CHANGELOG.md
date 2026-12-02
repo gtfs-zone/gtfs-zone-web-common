@@ -1,3 +1,11 @@
+## v7.28.0 (2026-12-02)
+
+### Feat
+
+- **rt**: add trip modifications page, trip links and detour map focus
+- **rt**: draw realtime stops and shapes and open realtime-only stop pages
+- **rt**: merge differential feeds and drop deleted entities
+
 ## v7.27.0 (2026-12-02)
 
 ### Feat
