@@ -131,19 +131,17 @@ export const de: Translation<typeof en> = {
 
   'load.titleLoad': 'Feed laden',
   'load.titleOpen': 'Feed öffnen',
-  'load.listHeading': 'Feed-Kataloge',
   'load.listCredit':
     'aus {atlas} ({license}), dem {mobility}, der {ntd} und {rt}',
   'load.updated': 'aktualisiert am {date}',
   'load.kb': '{size} KB',
   'load.mb': '{size} MB',
   'load.catalogUnavailable': 'Feed-Kataloge nicht verfügbar - {reason}',
-  'load.selected': 'ausgewählt',
   'load.customTitle': 'Eigene Feed-URLs',
   'load.customRealtime':
-    'Geben Sie unten Ihre eigenen Fahrplan- und Echtzeit-URLs ein oder fügen Sie sie ein',
+    'Geben Sie Ihre eigenen Fahrplan- und Echtzeit-URLs ein oder fügen Sie sie ein',
   'load.customScheduled':
-    'Geben Sie unten Ihre eigene Feed-URL ein oder fügen Sie sie ein',
+    'Geben Sie Ihre eigene Feed-URL ein oder laden Sie eine ZIP-Datei hoch',
   'load.showAllTip':
     'Katalog-Feeds werden angezeigt, wenn ein Fahrplan bei der letzten täglichen Prüfung geantwortet hat, oder bei einem Feed ohne Fahrplan eine Echtzeit-Quelle. Alle anzeigen listet auch die übrigen; manche Server lehnen eine direkte Prüfung ab, antworten aber über den CORS-Proxy.',
   'load.corsTip':
@@ -157,12 +155,18 @@ export const de: Translation<typeof en> = {
   'load.trips_other': '{count} Fahrten',
   'load.edits_one': '{count} Änderung',
   'load.edits_other': '{count} Änderungen',
-  'load.yourFeeds': 'Ihre Feeds',
   'load.lastOpened': 'geöffnet am {date}',
   'load.uploaded': 'hochgeladene Datei',
   'load.active': 'geöffnet',
   'load.newer': 'neuere Version',
-  'load.update': 'Aktualisieren',
+  'load.back': 'Zurück',
+  'load.pickFirst': 'Wählen Sie zuerst einen Feed aus der Liste',
+  'load.refetch': 'Neu abrufen',
+  'load.refetchTip': 'Diesen Feed erneut von seiner URL abrufen',
+  'load.refetchNewerTip':
+    'Die neuere Katalogversion abrufen, aktualisiert am {date}',
+  'load.refetchUnavailable':
+    'Aus einer Datei hochgeladen, daher gibt es keine URL zum erneuten Abrufen',
   'load.delete': 'Löschen',
   'load.deleteTitle': '{name} löschen?',
   'load.deleteBody': 'Der Feed wird aus diesem Browser entfernt.',

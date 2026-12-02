@@ -1,31 +1,30 @@
 /**
- * The one way into a feed.
+ * The one way into a feed, in two pages.
  *
- * The feed catalog, hand-typed URLs and file upload are one screen here,
- * because they were never really different tasks: you are always choosing a
- * feed source, and the only thing that varies is where the URLs come from.
- *
- * So the slots at the top are plain URL fields, and every result row is a
- * shortcut that fills them in. That single change is what makes the rest work:
- * "load a catalog feed and then fix one of its URLs" needs no separate mode,
- * and neither does "come back and edit what is loaded": the modal opens seeded
- * from the current selection, which is why the right panel needs no editors of
- * its own.
+ * The list page is one list of feed sources: a "Custom feed" row, the feeds
+ * this browser stores (`options.library`), then the catalog. A stored row
+ * opens in one click; its Refetch button, a catalog row and the custom row
+ * go to the details page instead, filled in: the URL fields, proxy toggles
+ * and upload, with Load. Back returns to the list and empties it. The custom
+ * page is seeded from the current selection, so reopening it is how a loaded
+ * feed is edited.
  *
  * Rows carry their URLs on the face of them. Two agencies with the same name
  * are otherwise indistinguishable, and it is worth knowing what you are about
  * to fetch before you fetch it.
  *
  * `options.sections` are rows an app lists above everything else, under its
- * own heading (accuracy's TIDES archive). The search narrows them by name and
- * subtitle; picking one closes the modal with its id and the app takes over.
+ * own heading. The search narrows them by name and subtitle; picking one
+ * closes the modal with its id and the app takes over.
  *
- * `options.library` is the feeds this browser already stores ("Your feeds"),
- * listed next: picking one restores it, and a stored feed whose catalog
- * entry was republished since its import gets an update button.
+ * `options.details` lets an app add a block of its own to the details page,
+ * per pick (an app row, a catalog row, the custom row or a Refetch). The block
+ * can hide the URL fields, keeps Load disabled while it reads as an error,
+ * and its value comes back in the result. With a block, an app row goes to
+ * the details page too instead of closing at once.
  *
- * Catalog rows load in one click when they carry a schedule; a realtime-only
- * row fills the realtime fields and waits for a schedule.
+ * A stored feed whose catalog entry was republished since its import is
+ * badged, and its Refetch fills the details page from the newer entry.
  *
  * `options.notice` and `options.linkedWith` are the failure half of the same
  * idea: when a link named a feed and it could not be loaded, the modal opens
@@ -54,12 +53,11 @@ import {
 import { feedStateBadge, roleChips, roleIcon } from '../gtfs/feed-badges';
 import { FeedMatcher } from '../gtfs/feed-search';
 import type { FeedSelection } from '../gtfs/feed-selection';
-import { describeMissing, isComplete } from '../gtfs/feed-selection';
+import { describeMissing } from '../gtfs/feed-selection';
 import { normalizeFeedUrl, validateFeedUrl } from '../gtfs/feed-url-resolve';
 import type { ModalAction } from './modal-utils';
 import { renderTrashIcon, renderUploadIcon, showModal } from './modal-utils';
 import { renderTooltipTrigger } from './field-label';
-import { SELECTED_ROW_CLASS } from './selectable-row';
 import { t } from '../i18n/messages';
 import { formatDate, formatNumber } from '../i18n/fmt';
 
@@ -177,19 +175,53 @@ export interface LinkedOffer {
 }
 
 /**
+ * What opened the details page: an app row, a catalog row, the custom row
+ * (or the linked card), or a stored feed's Refetch.
+ */
+export type DetailsPick =
+  | { kind: 'offer'; id: string }
+  | { kind: 'catalog'; feed: CatalogFeed }
+  | { kind: 'custom' }
+  | { kind: 'refetch'; id: string };
+
+/** An app block on the details page, below the URL fields. */
+export interface DetailsBlock<T> {
+  /** HTML of the block. */
+  html: string;
+  /**
+   * Hide the URL fields, so the block is the whole page. Always the case for
+   * an app row, which has no URLs.
+   */
+  hideUrls?: boolean;
+  /**
+   * Wires the block once it is in the DOM. `changed` re-runs validation.
+   * Returns an optional cleanup, run when the page is left or the modal closes.
+   */
+  mount?(root: HTMLElement, changed: () => void): (() => void) | void;
+  /** The block's value, or why Load stays disabled. */
+  read(): { value: T } | { error: string };
+}
+
+/**
  * What the modal closed with: `offer` is a row of `options.sections`,
  * `stored` restores a feed from "Your feeds", `update` loads a newer version
  * of stored feed `id` from the catalog, and `selection` carries what the form
- * or a catalog row was filled with.
+ * or a catalog row was filled with. `details` is the value of the
+ * `options.details` block, when the pick had one.
  */
-export type LoadModalResult =
-  | { kind: 'offer'; id: string }
+export type LoadModalResult<T = never> =
+  | { kind: 'offer'; id: string; details?: T }
   | { kind: 'stored'; id: string }
-  | { kind: 'update'; id: string; selection: FeedSelection }
-  | { kind: 'selection'; selection: FeedSelection }
+  | { kind: 'update'; id: string; selection: FeedSelection; details?: T }
+  | { kind: 'selection'; selection: FeedSelection; details?: T }
   | null;
 
-export interface LoadModalOptions {
+export interface LoadModalOptions<T = never> {
+  /**
+   * An app block for the details page of `pick`, or null for none. With a
+   * block, an app row goes to the details page instead of closing at once.
+   */
+  details?: (pick: DetailsPick) => DetailsBlock<T> | null;
   /** Show the realtime section; realtime is optional either way. Default true. */
   realtime?: boolean;
   /**
@@ -339,11 +371,10 @@ function urlLine(label: string, url: string | undefined): string {
   </p>`;
 }
 
-function renderRow(row: FeedRow, selected: boolean, realtime: boolean): string {
-  const classes = selected ? SELECTED_ROW_CLASS : 'hover:bg-base-200';
+function renderRow(row: FeedRow, realtime: boolean): string {
   const { feed } = row;
   return `
-    <button type="button" class="w-full text-left px-3 py-2 rounded-lg flex items-start gap-2 ${classes}" data-row-id="${escHtml(row.rowId)}">
+    <button type="button" class="w-full text-left px-3 py-2 rounded-lg flex items-start gap-2 hover:bg-base-200" data-row-id="${escHtml(row.rowId)}">
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium truncate">${escHtml(feed.name)}</p>
         <p class="text-xs flex items-center gap-1.5 min-w-0">
@@ -356,20 +387,11 @@ function renderRow(row: FeedRow, selected: boolean, realtime: boolean): string {
         ${realtime ? urlLine(roleIcon('trip_updates'), row.tripUpdatesUrl) : ''}
         ${realtime ? urlLine(roleIcon('alerts'), row.alertsUrl) : ''}
       </div>
-      <div class="flex gap-1 shrink-0 pt-0.5 items-center">
-        ${selected ? `<span class="text-xs opacity-60">${t('load.selected')}</span>` : ''}
-        ${realtime ? roleChips(feed) : ''}
-      </div>
+      ${realtime ? `<div class="flex gap-1 shrink-0 pt-0.5 items-center">${roleChips(feed)}</div>` : ''}
     </button>`;
 }
 
-/**
- * Always the first row, and never filtered out by the search.
- *
- * The URL fields are at the bottom of the modal, where the eye is not, so the
- * list has to name them: "type my own URL" is a choice of feed source like any
- * other, and the only one that had no row.
- */
+/** Always the first row, and never filtered out by the search. */
 function customUrlRow(realtime: boolean): string {
   const subtitle = realtime
     ? t('load.customRealtime')
@@ -383,23 +405,18 @@ function customUrlRow(realtime: boolean): string {
     </button>`;
 }
 
-/** The visible rows under the catalogs' heading and credit. */
+/** The custom row, then the stored feeds (HTML), then the catalog rows. */
 function renderRows(
+  stored: string,
   rows: FeedRow[],
-  selected: Set<string>,
   realtime: boolean,
   emptyText: string
 ): string {
-  const custom = customUrlRow(realtime);
+  const head = customUrlRow(realtime) + stored;
   if (rows.length === 0) {
-    return `${custom}<p class="text-sm opacity-40 text-center py-8">${emptyText}</p>`;
+    return `${head}<p class="text-sm opacity-40 text-center py-8">${emptyText}</p>`;
   }
-  const out = [
-    `<p class="text-xs uppercase tracking-wide opacity-50 px-3 pt-3 pb-1">${t('load.listHeading')}</p>`,
-    `<p class="text-xs opacity-60 px-3 pb-1">${listCredit()}</p>`,
-    ...rows.map((row) => renderRow(row, selected.has(row.rowId), realtime)),
-  ];
-  return custom + out.join('');
+  return head + rows.map((row) => renderRow(row, realtime)).join('');
 }
 
 function corsToggle(id: string): string {
@@ -447,38 +464,57 @@ function storedMeta(offer: StoredFeedOffer): string {
     .join(' - ');
 }
 
-/** One row under "Your feeds"; `newer` is the catalog row of a newer version. */
+/** The schedule URL a stored feed can be fetched again from, if any. */
+function refetchUrl(offer: StoredFeedOffer): string | undefined {
+  return offer.uploaded ? undefined : offer.sourceUrl;
+}
+
+/**
+ * One stored feed as a list row: a click opens it, Refetch goes to the
+ * details page. `newer` is the catalog row of a newer version.
+ */
 function storedRow(offer: StoredFeedOffer, newer: FeedRow | undefined): string {
   const id = escHtml(offer.id);
   const border = offer.active ? 'border-primary/40' : 'border-transparent';
+  const refetchable = Boolean(newer || refetchUrl(offer));
+  const refetchTitle = !refetchable
+    ? t('load.refetchUnavailable')
+    : newer
+      ? t('load.refetchNewerTip', { date: newer.feed.lastModified ?? '' })
+      : t('load.refetchTip');
   return `
       <div class="flex items-center gap-1 rounded-lg border ${border} hover:bg-base-200 pr-1">
         <button type="button" data-stored-id="${id}" class="flex-1 min-w-0 text-left px-3 py-2">
           <p class="text-sm font-medium flex items-center gap-1.5 min-w-0">
             <span class="truncate">${escHtml(offer.name)}</span>
             ${offer.active ? `<span class="badge badge-xs badge-primary shrink-0">${t('load.active')}</span>` : ''}
-            ${newer ? `<span class="badge badge-xs badge-info shrink-0" title="${escHtml(t('load.updated', { date: newer.feed.lastModified ?? '' }))}">${t('load.newer')}</span>` : ''}
+            ${newer ? `<span class="badge badge-xs badge-info shrink-0">${t('load.newer')}</span>` : ''}
           </p>
           <p class="text-xs opacity-60 truncate">${storedMeta(offer)}</p>
+          ${urlLine('', refetchUrl(offer))}
         </button>
-        ${newer ? `<button type="button" data-update-id="${id}" class="btn btn-xs btn-info btn-outline shrink-0">${t('load.update')}</button>` : ''}
+        <button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'} shrink-0" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>
         <button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square shrink-0" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
           ${renderTrashIcon('h-3.5 w-3.5')}
         </button>
       </div>`;
 }
 
-/** "Your feeds", or nothing when no feed is stored. */
+/** The stored feeds whose name or source URL contains `query` (lowercased). */
 function renderLibrary(
   feeds: StoredFeedOffer[],
-  newer: Map<string, FeedRow>
+  newer: Map<string, FeedRow>,
+  query: string
 ): string {
-  if (feeds.length === 0) {
-    return '';
-  }
-  return `
-      <p class="text-xs uppercase tracking-wide opacity-50 px-3 pb-1">${t('load.yourFeeds')}</p>
-      ${feeds.map((f) => storedRow(f, newer.get(f.id))).join('')}`;
+  return feeds
+    .filter(
+      (f) =>
+        !query ||
+        f.name.toLowerCase().includes(query) ||
+        (refetchUrl(f) ?? '').toLowerCase().includes(query)
+    )
+    .map((f) => storedRow(f, newer.get(f.id)))
+    .join('');
 }
 
 /**
@@ -530,6 +566,43 @@ function rowSelection(row: FeedRow, realtime: boolean): FeedSelection {
             label: row.feed.name,
           }
         : null,
+  };
+}
+
+/**
+ * A link's URLs as a selection, with the proxy settings of `current` (the
+ * link as loaded), or the proxy on for `withCors`.
+ */
+function linkedSelection(
+  offer: LinkedOffer,
+  current: FeedSelection | null,
+  withCors: boolean
+): FeedSelection {
+  const hasRt = Boolean(
+    offer.vehiclesUrl || offer.tripUpdatesUrl || offer.alertsUrl
+  );
+  return {
+    scheduled: offer.scheduledUrl
+      ? {
+          kind: 'url',
+          url: offer.scheduledUrl,
+          useCors:
+            withCors ||
+            (current?.scheduled?.kind === 'url'
+              ? current.scheduled.useCors
+              : true),
+          label: offer.label,
+        }
+      : null,
+    realtime: hasRt
+      ? {
+          vehiclesUrl: offer.vehiclesUrl,
+          tripUpdatesUrl: offer.tripUpdatesUrl,
+          alertsUrl: offer.alertsUrl,
+          useCors: withCors || (current?.realtime?.useCors ?? true),
+          label: offer.label,
+        }
+      : null,
   };
 }
 
@@ -642,13 +715,19 @@ function input(id: string): HTMLInputElement {
   return document.getElementById(id) as HTMLInputElement;
 }
 
+/** Show one of the two pages; `hidden` and `flex` are swapped together. */
+function showPage(el: HTMLElement, on: boolean): void {
+  el.classList.toggle('hidden', !on);
+  el.classList.toggle('flex', on);
+}
+
 const CUSTOM_SCHEDULED = t('load.customScheduledLabel');
 const CUSTOM_RT = t('load.customRealtimeLabel');
 
-export async function showLoadModal(
+export async function showLoadModal<T = never>(
   current: FeedSelection | null,
-  options: LoadModalOptions = {}
-): Promise<LoadModalResult> {
+  options: LoadModalOptions<T> = {}
+): Promise<LoadModalResult<T>> {
   const realtime = options.realtime ?? true;
   const realtimeOnlyToggle = realtime && options.realtimeOnly !== undefined;
 
@@ -677,34 +756,33 @@ export async function showLoadModal(
   };
 
   // The catalog is already in flight while the modal paints, and is not
-  // allowed to keep it shut: the URL fields and upload need no list at all.
+  // allowed to keep it shut: stored feeds and the custom page need no list.
   // Rows land when it does.
   const catalog = catalogFeedRows(realtime);
   let loading = true;
   let rows: FeedRow[] = [];
   let matcher = new FeedMatcher([]);
   let visible: FeedRow[] = [];
-  let result: LoadModalResult = null;
+  let result: LoadModalResult<T> = null;
   let library = [...(options.library?.feeds ?? [])];
   const sections = options.sections ?? [];
   let newer = new Map<string, FeedRow>();
 
-  // Slot state that is not held in the DOM: the labels a row click supplies,
-  // which row each slot came from, and an uploaded file (which cannot be put
-  // back into a file input).
-  let scheduledLabel = current?.scheduled?.label ?? CUSTOM_SCHEDULED;
-  let rtLabel = current?.realtime?.label ?? CUSTOM_RT;
-  let scheduledRowId: string | null = null;
-  let rtRowId: string | null = null;
-  let scheduledFile: File | undefined =
-    current?.scheduled?.kind === 'file' ? current.scheduled.file : undefined;
+  // Details page state that is not held in the DOM: what it was opened for,
+  // the app block and its cleanup, the selection labels, and an uploaded file
+  // (which cannot be put back into a file input). Null `details` means the
+  // list page is showing.
+  let details: DetailsPick | null = null;
+  let block: DetailsBlock<T> | null = null;
+  let unmountBlock: (() => void) | undefined;
+  let scheduledLabel = CUSTOM_SCHEDULED;
+  let rtLabel = CUSTOM_RT;
+  let scheduledFile: File | undefined;
 
   const rtSection = `
-      <section id="load-rt-section" class="shrink-0 rounded-lg border border-base-300 p-3 space-y-2 transition-colors">
+      <section class="shrink-0 rounded-lg border border-base-300 p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <h4 class="font-medium text-sm truncate">
-            ${t('load.realtimeGtfs')} <span id="load-rt-label" class="font-normal opacity-60"></span>
-          </h4>
+          <h4 class="font-medium text-sm truncate">${t('load.realtimeGtfs')}</h4>
           ${corsToggle('load-rt-cors')}
         </div>
         ${rtField('load-vehicles-url', 'Vehicle Positions', 'https://…/vehicle_positions.pb')}
@@ -713,11 +791,9 @@ export async function showLoadModal(
       </section>`;
 
   const scheduledSection = `
-      <section id="load-scheduled-section" class="shrink-0 rounded-lg border border-base-300 p-3 space-y-2 transition-colors">
+      <section class="shrink-0 rounded-lg border border-base-300 p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <h4 class="font-medium text-sm truncate">
-            ${t('load.scheduledGtfs')} <span id="load-scheduled-label" class="font-normal opacity-60"></span>
-          </h4>
+          <h4 class="font-medium text-sm truncate">${t('load.scheduledGtfs')}</h4>
           ${corsToggle('load-scheduled-cors')}
         </div>
         <div class="flex gap-2">
@@ -733,50 +809,56 @@ export async function showLoadModal(
         </div>
       </section>`;
 
-  // A fixed-height column, not a stack that grows with its contents. The slots
-  // are as tall as they are — the realtime app has four URL fields where the
-  // editor has one — so a content-sized modal is a different height in each
-  // app, and tall enough in the realtime one to make the modal body scroll
-  // *behind* the result list's own scrollbar. Pinning the height and letting
-  // the results absorb the slack means there is exactly one scrollbar on the
-  // screen, always the same one, in both apps.
-  //
-  // Search first: results lead, and the URL/upload block sits below as the
-  // escape hatch.
+  // A fixed-height column, not a stack that grows with its contents, so the
+  // modal is the same size in every app and on both pages. The result list
+  // absorbs the slack on the list page, so there is exactly one scrollbar.
   const body = `
     <div class="flex h-full min-h-0 min-w-0 flex-col gap-3">
-      ${options.notice ? noticeBlock(options.notice) : ''}
-      ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
-      <div id="load-sections" class="shrink-0 max-h-56 overflow-y-auto overflow-x-hidden space-y-0.5"></div>
-      <div id="load-library" class="shrink-0 max-h-56 overflow-y-auto overflow-x-hidden space-y-0.5"></div>
+      <div id="load-list-page" class="flex min-h-0 flex-1 flex-col gap-3">
+        ${options.notice ? noticeBlock(options.notice) : ''}
+        ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
+        <div id="load-sections" class="shrink-0 max-h-56 overflow-y-auto overflow-x-hidden space-y-0.5"></div>
 
-      <div class="flex shrink-0 items-center gap-3">
-        <input type="text" id="load-search" class="input input-bordered input-sm min-w-0 flex-1" placeholder="${escHtml(t('load.searchPlaceholder'))}" autofocus />
-        ${
-          realtimeOnlyToggle
-            ? `<label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
-          <input type="checkbox" id="load-realtime-only" class="toggle toggle-xs"${options.realtimeOnly ? ' checked' : ''} />
-          ${t('load.realtimeOnly')}
-          ${renderTooltipTrigger(t('load.realtimeOnlyTip'), '<span class="opacity-60">?</span>')}
-        </label>`
-            : ''
-        }
-        <label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
-          <input type="checkbox" id="load-show-all" class="toggle toggle-xs" />
-          ${t('load.showAll')} <span id="load-hidden-count" class="opacity-60"></span>
-          ${renderTooltipTrigger(t('load.showAllTip'), '<span class="opacity-60">?</span>')}
-        </label>
+        <div class="flex shrink-0 items-center gap-3">
+          <input type="text" id="load-search" class="input input-bordered input-sm min-w-0 flex-1" placeholder="${escHtml(t('load.searchPlaceholder'))}" autofocus />
+          ${
+            realtimeOnlyToggle
+              ? `<label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
+            <input type="checkbox" id="load-realtime-only" class="toggle toggle-xs"${options.realtimeOnly ? ' checked' : ''} />
+            ${t('load.realtimeOnly')}
+            ${renderTooltipTrigger(t('load.realtimeOnlyTip'), '<span class="opacity-60">?</span>')}
+          </label>`
+              : ''
+          }
+          <label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
+            <input type="checkbox" id="load-show-all" class="toggle toggle-xs" />
+            ${t('load.showAll')} <span id="load-hidden-count" class="opacity-60"></span>
+            ${renderTooltipTrigger(t('load.showAllTip'), '<span class="opacity-60">?</span>')}
+          </label>
+        </div>
+        <div id="load-results" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
+
+        <p id="load-status" class="shrink-0 text-xs opacity-60 flex items-center gap-2">
+          <span class="loading loading-spinner loading-xs"></span> ${t('load.loadingFeeds')}
+        </p>
+        <div id="load-notes" class="shrink-0 space-y-1"></div>
+        <p class="shrink-0 text-xs opacity-50">${listCredit()}</p>
       </div>
-      <div id="load-results" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
 
-      <p id="load-status" class="shrink-0 text-xs opacity-60 flex items-center gap-2">
-        <span class="loading loading-spinner loading-xs"></span> ${t('load.loadingFeeds')}
-      </p>
-      <div id="load-notes" class="shrink-0 space-y-1"></div>
-
-      ${scheduledSection}
-
-      ${realtime ? rtSection : ''}
+      <div id="load-details-page" class="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden">
+        <div class="flex shrink-0 items-start gap-2">
+          <button type="button" id="load-back" class="btn btn-ghost btn-xs shrink-0">${t('load.back')}</button>
+          <div class="min-w-0">
+            <p id="load-details-title" class="text-sm font-medium truncate"></p>
+            <p id="load-details-subtitle" class="text-xs opacity-60 truncate"></p>
+          </div>
+        </div>
+        <div id="load-url-fields" class="flex shrink-0 flex-col gap-3">
+          ${scheduledSection}
+          ${realtime ? rtSection : ''}
+        </div>
+        <div id="load-details-block" class="shrink-0 empty:hidden"></div>
+      </div>
     </div>
   `;
 
@@ -825,6 +907,38 @@ export async function showLoadModal(
     };
   };
 
+  /** Whether the details page shows the URL fields. */
+  const urlsShown = (): boolean =>
+    details !== null && details.kind !== 'offer' && !block?.hideUrls;
+
+  /** Why the details page cannot load, or '' when it can. */
+  const describeDetailsProblem = (): string => {
+    if (urlsShown()) {
+      const problem = describeBadUrl() || describeMissing(readForm());
+      if (problem) {
+        return problem;
+      }
+    }
+    const read = block?.read();
+    return read && 'error' in read ? read.error : '';
+  };
+
+  /** The details page as a result, or null while it cannot load. */
+  const detailsResult = (): LoadModalResult<T> => {
+    if (!details || describeDetailsProblem()) {
+      return null;
+    }
+    const read = block?.read();
+    const extra = read && 'value' in read ? { details: read.value } : {};
+    if (details.kind === 'offer') {
+      return { kind: 'offer', id: details.id, ...extra };
+    }
+    const sel = urlsShown() ? readForm() : { scheduled: null, realtime: null };
+    return details.kind === 'refetch'
+      ? { kind: 'update', id: details.id, selection: sel, ...extra }
+      : { kind: 'selection', selection: sel, ...extra };
+  };
+
   await showModal({
     title:
       library.length > 0 || options.linkedWith || sections.length > 0
@@ -847,11 +961,11 @@ export async function showLoadModal(
         label: t('common.load'),
         className: 'btn-primary',
         onClick: () => {
-          const sel = readForm();
-          if (describeBadUrl() || !isComplete(sel)) {
+          const out = detailsResult();
+          if (!out) {
             return true;
           }
-          result = { kind: 'selection', selection: sel };
+          result = out;
           return;
         },
       },
@@ -859,13 +973,6 @@ export async function showLoadModal(
       ...(options.extraActions ?? []),
     ],
     onMount: (close) => {
-      const libraryEl = document.getElementById('load-library')!;
-      const renderLibraryEl = () => {
-        libraryEl.innerHTML = renderLibrary(library, newer);
-        libraryEl.classList.toggle('hidden', library.length === 0);
-      };
-      renderLibraryEl();
-
       const searchInput = input('load-search');
       const sectionsEl = document.getElementById('load-sections')!;
       const renderSectionsEl = () => {
@@ -886,11 +993,23 @@ export async function showLoadModal(
         const pick = (e.target as HTMLElement).closest<HTMLElement>(
           '[data-offer-id]'
         );
-        if (pick?.dataset.offerId) {
-          console.log(`[LoadModal] picked offer ${pick.dataset.offerId}`);
-          result = { kind: 'offer', id: pick.dataset.offerId };
-          close();
+        const id = pick?.dataset.offerId;
+        if (!id) {
+          return;
         }
+        console.log(`[LoadModal] picked offer ${id}`);
+        const offer = sections
+          .flatMap((s) => s.offers)
+          .find((o) => o.id === id);
+        const subtitle = escHtml(offer?.subtitle ?? '');
+        if (
+          offer &&
+          openDetails({ kind: 'offer', id }, offer.name, subtitle, null)
+        ) {
+          return;
+        }
+        result = { kind: 'offer', id };
+        close();
       });
       const showAllInput = input('load-show-all');
       const realtimeOnlyInput = realtimeOnlyToggle
@@ -898,8 +1017,12 @@ export async function showLoadModal(
         : null;
       const hiddenCountEl = document.getElementById('load-hidden-count')!;
       const resultsEl = document.getElementById('load-results')!;
-      const scheduledLabelEl = document.getElementById('load-scheduled-label')!;
-      const rtLabelEl = document.getElementById('load-rt-label');
+      const listPage = document.getElementById('load-list-page')!;
+      const detailsPage = document.getElementById('load-details-page')!;
+      const detailsTitle = document.getElementById('load-details-title')!;
+      const detailsSubtitle = document.getElementById('load-details-subtitle')!;
+      const urlFieldsEl = document.getElementById('load-url-fields')!;
+      const blockEl = document.getElementById('load-details-block')!;
       const fileInput = input('load-file-input');
       const fileRow = document.getElementById('load-file-row')!;
       const fileNameEl = document.getElementById('load-file-name')!;
@@ -911,12 +1034,10 @@ export async function showLoadModal(
         .querySelector<HTMLButtonElement>('button[data-idx="0"]')!;
 
       const renderResults = () => {
-        const selected = new Set(
-          [scheduledRowId, rtRowId].filter(Boolean) as string[]
-        );
+        const query = searchInput.value.trim().toLowerCase();
         resultsEl.innerHTML = renderRows(
+          renderLibrary(library, newer, query),
           visible,
-          selected,
           realtime,
           loading ? t('load.loading') : t('load.noResults')
         );
@@ -937,108 +1058,90 @@ export async function showLoadModal(
         }
       };
 
+      /** Load is enabled only on a details page that can load. */
       const revalidate = () => {
-        scheduledLabelEl.textContent = scheduledFile
-          ? `— ${scheduledFile.name}`
-          : `— ${scheduledLabel}`;
-        if (rtLabelEl) {
-          rtLabelEl.textContent = `— ${rtLabel}`;
+        if (!details) {
+          loadBtn.disabled = true;
+          loadBtn.title = t('load.pickFirst');
+          hintEl.textContent = '';
+          return;
         }
-        const problem = describeBadUrl() || describeMissing(readForm());
+        const problem = describeDetailsProblem();
         loadBtn.disabled = problem !== '';
+        loadBtn.title = '';
         hintEl.textContent = problem;
       };
 
-      /**
-       * The URL block sits below the result list, so a row click fills a
-       * section the eye is not on. Flash its border to say the click landed.
-       */
-      const flashSection = (id: string) => {
-        const el = document.getElementById(id);
-        if (!el) {
-          return;
-        }
-        el.classList.add('border-primary', 'bg-primary/5');
-        window.setTimeout(() => {
-          el.classList.remove('border-primary', 'bg-primary/5');
-        }, 600);
-      };
-
-      /** Fill whichever slots a row supplies, and leave the other one alone. */
-      const applyRow = (rowId: string) => {
-        const row = rows.find((r) => r.rowId === rowId);
-        if (!row) {
-          return;
-        }
-
-        if (row.provides !== 'rt') {
-          scheduledFile = undefined;
-          fileInput.value = '';
-          showFile();
-          input('load-scheduled-url').value = row.scheduledUrl ?? '';
-          input('load-scheduled-cors').checked = row.scheduledCors;
-          scheduledLabel = row.feed.name;
-          scheduledRowId = row.rowId;
-          flashSection('load-scheduled-section');
-        }
-        if (realtime && row.provides !== 'scheduled') {
-          input('load-vehicles-url').value = row.vehiclesUrl ?? '';
-          input('load-trip-updates-url').value = row.tripUpdatesUrl ?? '';
-          input('load-alerts-url').value = row.alertsUrl ?? '';
-          input('load-rt-cors').checked = row.rtCors;
-          rtLabel = row.feed.name;
-          rtRowId = row.rowId;
-          flashSection('load-rt-section');
-        }
-        renderResults();
-        revalidate();
-      };
-
-      /**
-       * Put the link's URLs back in the fields. The fields are already seeded
-       * from the same selection when the modal opens, so this only matters
-       * after they have been edited — which is exactly when the card stops
-       * being a restatement and starts being an undo.
-       */
-      const applyLinked = (offer: LinkedOffer) => {
-        scheduledFile = undefined;
+      /** Fill the details page from `sel`, or empty it for null. */
+      const fillDetails = (sel: FeedSelection | null) => {
+        const scheduled = sel?.scheduled ?? null;
+        scheduledFile = scheduled?.kind === 'file' ? scheduled.file : undefined;
         fileInput.value = '';
+        input('load-scheduled-url').value =
+          scheduled?.kind === 'url' ? scheduled.url : '';
+        input('load-scheduled-cors').checked =
+          scheduled?.kind === 'url' ? scheduled.useCors : true;
+        scheduledLabel = scheduled?.label ?? CUSTOM_SCHEDULED;
         showFile();
-        input('load-scheduled-url').value = offer.scheduledUrl ?? '';
-        scheduledLabel = offer.label;
-        scheduledRowId = null;
-        flashSection('load-scheduled-section');
         if (realtime) {
-          input('load-vehicles-url').value = offer.vehiclesUrl ?? '';
-          input('load-trip-updates-url').value = offer.tripUpdatesUrl ?? '';
-          input('load-alerts-url').value = offer.alertsUrl ?? '';
-          rtLabel = offer.label;
-          rtRowId = null;
-          flashSection('load-rt-section');
+          const rt = sel?.realtime ?? null;
+          input('load-vehicles-url').value = rt?.vehiclesUrl ?? '';
+          input('load-trip-updates-url').value = rt?.tripUpdatesUrl ?? '';
+          input('load-alerts-url').value = rt?.alertsUrl ?? '';
+          input('load-rt-cors').checked = rt?.useCors ?? true;
+          rtLabel = rt?.label ?? CUSTOM_RT;
         }
-        renderResults();
-        revalidate();
+      };
+
+      /** Take down the app block, running its cleanup. */
+      const dropBlock = () => {
+        unmountBlock?.();
+        unmountBlock = undefined;
+        block = null;
+        blockEl.innerHTML = '';
       };
 
       /**
-       * Typing detaches the slot from the row it came from: the URLs are no
-       * longer that agency's, so neither is the name.
+       * Go to the details page for `pick`, filled from `sel`. `subtitle` is
+       * HTML. An app row with no block does not open it: returns false.
        */
-      const detachScheduled = () => {
-        if (scheduledRowId === null) {
-          return;
+      const openDetails = (
+        pick: DetailsPick,
+        title: string,
+        subtitle: string,
+        sel: FeedSelection | null
+      ): boolean => {
+        dropBlock();
+        const next = options.details?.(pick) ?? null;
+        if (pick.kind === 'offer' && !next) {
+          return false;
         }
-        scheduledRowId = null;
-        scheduledLabel = CUSTOM_SCHEDULED;
-        renderResults();
+        details = pick;
+        block = next;
+        fillDetails(sel);
+        detailsTitle.textContent = title;
+        detailsSubtitle.innerHTML = subtitle;
+        urlFieldsEl.classList.toggle('hidden', !urlsShown());
+        showPage(listPage, false);
+        showPage(detailsPage, true);
+        if (block) {
+          blockEl.innerHTML = block.html;
+          unmountBlock = block.mount?.(blockEl, revalidate) ?? undefined;
+        }
+        revalidate();
+        (sel || !urlsShown() ? loadBtn : input('load-scheduled-url')).focus();
+        return true;
       };
-      const detachRt = () => {
-        if (rtRowId === null) {
-          return;
-        }
-        rtRowId = null;
-        rtLabel = CUSTOM_RT;
-        renderResults();
+
+      /** Back to the list; the details page is emptied. */
+      const closeDetails = () => {
+        details = null;
+        dropBlock();
+        fillDetails(null);
+        showPage(detailsPage, false);
+        showPage(listPage, true);
+        revalidate();
+        searchInput.focus();
       };
 
       const filterAndRender = () => {
@@ -1079,44 +1182,14 @@ export async function showLoadModal(
         statusEl.classList.add('hidden');
         statusEl.classList.remove('flex');
         matcher = new FeedMatcher(rows.map((r) => r.feed));
-        filterAndRender();
         newer = newerVersions(library, rows);
         if (newer.size > 0) {
           console.log(
             `[LoadModal] newer catalog versions for ${[...newer.keys()].join(', ')}`
           );
-          renderLibraryEl();
         }
+        filterAndRender();
       })();
-
-      // Stored rows neither read nor validate the form, so they close the
-      // modal directly rather than going through the action bar.
-      libraryEl.addEventListener('click', (e) => {
-        const target = e.target as HTMLElement;
-        const del = target.closest<HTMLElement>('[data-delete-id]');
-        if (del?.dataset.deleteId) {
-          void deleteStored(del.dataset.deleteId);
-          return;
-        }
-        const upd = target.closest<HTMLElement>('[data-update-id]');
-        const updateId = upd?.dataset.updateId;
-        const row = updateId ? newer.get(updateId) : undefined;
-        if (updateId && row) {
-          console.log(`[LoadModal] update ${updateId} from ${row.feed.feedId}`);
-          result = {
-            kind: 'update',
-            id: updateId,
-            selection: rowSelection(row, realtime),
-          };
-          close();
-          return;
-        }
-        const pick = target.closest<HTMLElement>('[data-stored-id]');
-        if (pick?.dataset.storedId) {
-          result = { kind: 'stored', id: pick.dataset.storedId };
-          close();
-        }
-      });
 
       const deleteStored = async (id: string) => {
         const offer = library.find((f) => f.id === id);
@@ -1136,54 +1209,100 @@ export async function showLoadModal(
         console.log(`[LoadModal] deleted stored feed ${id}`);
         library = library.filter((f) => f.id !== id);
         newer.delete(id);
-        renderLibraryEl();
+        renderResults();
+      };
+
+      /**
+       * Refetch a stored feed: the details page, filled with the newer catalog
+       * version when there is one, otherwise with the URL it came from.
+       */
+      const refetchStored = (id: string) => {
+        const offer = library.find((f) => f.id === id);
+        if (!offer) {
+          return;
+        }
+        const row = newer.get(id);
+        const url = refetchUrl(offer);
+        const sel: FeedSelection | null = row
+          ? rowSelection(row, realtime)
+          : url
+            ? {
+                scheduled: {
+                  kind: 'url',
+                  url,
+                  useCors: true,
+                  label: offer.name,
+                },
+                realtime: null,
+              }
+            : null;
+        if (!sel) {
+          return;
+        }
+        console.log(`[LoadModal] refetch ${id}`);
+        openDetails(
+          { kind: 'refetch', id },
+          offer.name,
+          storedMeta(offer),
+          sel
+        );
       };
 
       // Delegated, so re-rendering the list never re-wires handlers.
       resultsEl.addEventListener('click', (e) => {
         const target = e.target as HTMLElement;
         if (target.closest('[data-custom-url]')) {
-          const section = document.getElementById('load-scheduled-section');
-          section?.scrollIntoView({ block: 'nearest' });
-          flashSection('load-scheduled-section');
-          input('load-scheduled-url').focus();
+          // Seeded from what is loaded, so this is how a loaded feed is edited.
+          openDetails({ kind: 'custom' }, t('load.customTitle'), '', current);
+          return;
+        }
+        const del = target.closest<HTMLElement>('[data-delete-id]');
+        if (del?.dataset.deleteId) {
+          void deleteStored(del.dataset.deleteId);
+          return;
+        }
+        const refetch = target.closest<HTMLElement>('[data-refetch-id]');
+        if (refetch?.dataset.refetchId) {
+          refetchStored(refetch.dataset.refetchId);
+          return;
+        }
+        // Stored rows neither read nor validate the form, so they close the
+        // modal directly rather than going through the action bar.
+        const stored = target.closest<HTMLElement>('[data-stored-id]');
+        if (stored?.dataset.storedId) {
+          result = { kind: 'stored', id: stored.dataset.storedId };
+          close();
           return;
         }
         const btn = target.closest<HTMLElement>('[data-row-id]');
         const row = rows.find((r) => r.rowId === btn?.dataset.rowId);
-        if (!row) {
-          return;
+        if (row) {
+          openDetails(
+            { kind: 'catalog', feed: row.feed },
+            row.feed.name,
+            row.subtitle,
+            rowSelection(row, realtime)
+          );
         }
-        // A row with a schedule loads; a realtime-only row waits for one.
-        const sel = rowSelection(row, realtime);
-        if (isComplete(sel)) {
-          result = { kind: 'selection', selection: sel };
-          close();
-          return;
-        }
-        applyRow(row.rowId);
+      });
+
+      document.getElementById('load-back')!.addEventListener('click', () => {
+        closeDetails();
       });
 
       const linked = options.linkedWith;
       if (linked) {
         // The card and its retry are the Load button on the link's URLs, the
-        // retry with the proxy boxes ticked first: same form, same validation,
-        // same result. A link that does not validate stays in the fields.
+        // retry with the proxy toggles on: same form, same validation, same
+        // result. A link that does not validate stays on the details page.
         const loadLinked = (withCors: boolean) => {
-          applyLinked(linked);
-          if (withCors) {
-            input('load-scheduled-cors').checked = true;
-            if (realtime) {
-              input('load-rt-cors').checked = true;
-            }
+          const sel = linkedSelection(linked, current, withCors);
+          openDetails({ kind: 'custom' }, linked.label, '', sel);
+          const out = detailsResult();
+          if (out) {
+            result = out;
+            close();
           }
-          revalidate();
-          const sel = readForm();
-          if (describeBadUrl() || !isComplete(sel)) {
-            return;
-          }
-          result = { kind: 'selection', selection: sel };
-          close();
         };
         document
           .getElementById('load-linked')!
@@ -1193,20 +1312,22 @@ export async function showLoadModal(
           ?.addEventListener('click', () => loadLinked(true));
       }
 
+      // Typing detaches a half from the feed it came from: the URLs are no
+      // longer that agency's, so neither is the name.
       input('load-scheduled-url').addEventListener('input', () => {
-        detachScheduled();
+        scheduledLabel = CUSTOM_SCHEDULED;
         revalidate();
       });
       if (realtime) {
         RT_FIELD_IDS.forEach((id) => {
           input(id).addEventListener('input', () => {
-            detachRt();
+            rtLabel = CUSTOM_RT;
             revalidate();
           });
         });
       }
 
-      // The proxy checkbox is an input to URL validation, not just to the
+      // The proxy toggle is an input to URL validation, not just to the
       // result, so an http URL flips between fine and blocked as it is toggled.
       input('load-scheduled-cors').addEventListener('change', revalidate);
       if (realtime) {
@@ -1220,7 +1341,6 @@ export async function showLoadModal(
         });
       fileInput.addEventListener('change', () => {
         scheduledFile = fileInput.files?.[0];
-        detachScheduled();
         showFile();
         revalidate();
       });
@@ -1240,23 +1360,12 @@ export async function showLoadModal(
       showAllInput.addEventListener('change', filterAndRender);
       realtimeOnlyInput?.addEventListener('change', filterAndRender);
 
-      // Seed from what is loaded, so reopening the modal is how a feed is edited.
-      if (current?.scheduled?.kind === 'url') {
-        input('load-scheduled-url').value = current.scheduled.url;
-        input('load-scheduled-cors').checked = current.scheduled.useCors;
-      }
-      if (realtime && current?.realtime) {
-        input('load-vehicles-url').value = current.realtime.vehiclesUrl ?? '';
-        input('load-trip-updates-url').value =
-          current.realtime.tripUpdatesUrl ?? '';
-        input('load-alerts-url').value = current.realtime.alertsUrl ?? '';
-        input('load-rt-cors').checked = current.realtime.useCors;
-      }
-      showFile();
       revalidate();
       renderResults();
     },
   });
 
+  // The modal is gone, so the block is too; let it release what it holds.
+  unmountBlock?.();
   return result;
 }

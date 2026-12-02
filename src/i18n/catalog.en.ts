@@ -128,18 +128,15 @@ export const en = {
 
   'load.titleLoad': 'Load Feed',
   'load.titleOpen': 'Open a Feed',
-  'load.listHeading': 'Feed catalogs',
   'load.listCredit':
     'from {atlas} ({license}), the {mobility}, the {ntd} and {rt}',
   'load.updated': 'updated {date}',
   'load.kb': '{size} KB',
   'load.mb': '{size} MB',
   'load.catalogUnavailable': 'Feed catalogs unavailable - {reason}',
-  'load.selected': 'selected',
   'load.customTitle': 'Custom feed URLs',
-  'load.customRealtime':
-    'Type or paste your own scheduled and realtime URLs below',
-  'load.customScheduled': 'Type or paste your own feed URL below',
+  'load.customRealtime': 'Type or paste your own scheduled and realtime URLs',
+  'load.customScheduled': 'Type or paste your own feed URL, or upload a zip',
   'load.showAllTip':
     'Catalog feeds are listed when a schedule answered the last daily check, or a realtime endpoint did for a feed with no schedule. Show all lists the rest too; some hosts refuse a bare check but answer the CORS proxy.',
   'load.corsTip':
@@ -153,12 +150,17 @@ export const en = {
   'load.trips_other': '{count} trips',
   'load.edits_one': '{count} edit',
   'load.edits_other': '{count} edits',
-  'load.yourFeeds': 'Your feeds',
   'load.lastOpened': 'opened {date}',
   'load.uploaded': 'uploaded file',
   'load.active': 'open',
   'load.newer': 'newer version',
-  'load.update': 'Update',
+  'load.back': 'Back',
+  'load.pickFirst': 'Pick a feed from the list first',
+  'load.refetch': 'Refetch',
+  'load.refetchTip': 'Fetch this feed again from its URL',
+  'load.refetchNewerTip': 'Fetch the newer catalog version, updated {date}',
+  'load.refetchUnavailable':
+    'Uploaded from a file, so there is no URL to fetch again',
   'load.delete': 'Delete',
   'load.deleteTitle': 'Delete {name}?',
   'load.deleteBody': 'This removes the feed from this browser.',
