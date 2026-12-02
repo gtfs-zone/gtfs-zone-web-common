@@ -114,7 +114,7 @@ export function renderResourcesSection(): string {
 }
 
 /**
- * Where Load -> Feed catalogs comes from and whose data a loaded feed is. The
+ * Where the Load list comes from and whose data a loaded feed is. The
  * Transitland Atlas is CC BY 4.0 and asks for a link; the Mobility Database
  * catalog is CC0; the NTD GTFS weblinks are a US government work.
  */

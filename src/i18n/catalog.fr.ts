@@ -115,10 +115,9 @@ export const fr: Translation<typeof en> = {
   'about.specLabel': 'Référence de la spécification GTFS',
   'about.specNote': 'référence officielle des fichiers et des champs',
   'about.transitlandNote':
-    'des flux GTFS réels, un des catalogues derrière Charger -&gt; Catalogues de flux',
+    'des flux GTFS réels, un des catalogues derrière Charger',
   'about.dataSources': 'Sources de données',
-  'about.feedListNote':
-    'la liste de flux vérifiés derrière Charger -&gt; Catalogues de flux',
+  'about.feedListNote': 'la liste de flux vérifiés derrière Charger',
   'about.atlasNote': 'catalogue de flux, {license}',
   'about.mobilityNote': 'catalogue de flux de MobilityData, {license}',
   'about.ntdNote': 'liens GTFS déclarés à la FTA, domaine public',

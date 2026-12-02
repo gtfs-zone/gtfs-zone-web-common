@@ -114,11 +114,9 @@ export const de: Translation<typeof en> = {
   'about.resources': 'Ressourcen',
   'about.specLabel': 'GTFS-Spezifikation',
   'about.specNote': 'offizielle Referenz der Dateien und Felder',
-  'about.transitlandNote':
-    'reale GTFS-Feeds, einer der Kataloge hinter Laden -&gt; Feed-Kataloge',
+  'about.transitlandNote': 'reale GTFS-Feeds, einer der Kataloge hinter Laden',
   'about.dataSources': 'Datenquellen',
-  'about.feedListNote':
-    'die geprüfte Feed-Liste hinter Laden -&gt; Feed-Kataloge',
+  'about.feedListNote': 'die geprüfte Feed-Liste hinter Laden',
   'about.atlasNote': 'Feed-Katalog, {license}',
   'about.mobilityNote': 'Feed-Katalog von MobilityData, {license}',
   'about.ntdNote': 'an die FTA gemeldete GTFS-Links, gemeinfrei',

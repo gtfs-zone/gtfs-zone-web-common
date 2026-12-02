@@ -105,6 +105,8 @@ interface FeedRow {
   valid: boolean;
   /** Fills at least one realtime slot. */
   hasRt: boolean;
+  /** Plain text from `options.pinned`; set on pinned rows only. */
+  pinNote?: string;
 }
 
 /** One feed this browser stores, as a row under "Your feeds". */
@@ -233,6 +235,12 @@ export interface LoadModalOptions<T = never> {
   extraActions?: ModalAction[];
   /** App rows listed first, each section under its heading. */
   sections?: OfferSection[];
+  /**
+   * Catalog feed ids to list first, each with a plain-text note line, in the
+   * map's order. Neither "Show all" nor "Realtime only" hides them; the search
+   * still narrows them.
+   */
+  pinned?: ReadonlyMap<string, string>;
   /** The stored feeds, listed after `sections` as "Your feeds". */
   library?: FeedLibrary;
   /**
@@ -377,6 +385,7 @@ function renderRow(row: FeedRow, realtime: boolean): string {
     <button type="button" class="w-full text-left px-3 py-2 rounded-lg flex items-start gap-2 hover:bg-base-200" data-row-id="${escHtml(row.rowId)}">
       <div class="flex-1 min-w-0">
         <p class="text-sm font-medium truncate">${escHtml(feed.name)}</p>
+        ${row.pinNote ? `<p class="text-xs text-primary truncate">${escHtml(row.pinNote)}</p>` : ''}
         <p class="text-xs flex items-center gap-1.5 min-w-0">
           ${feedStateBadge(feed.state, feed.since, 'xs', feed.neverUp)}
           <span class="opacity-70 truncate">${row.meta}</span>
@@ -405,18 +414,45 @@ function customUrlRow(realtime: boolean): string {
     </button>`;
 }
 
-/** The custom row, then the stored feeds (HTML), then the catalog rows. */
+/**
+ * The custom row, the pinned catalog rows, the stored feeds (HTML), then the
+ * other catalog rows.
+ */
 function renderRows(
   stored: string,
+  pinned: FeedRow[],
   rows: FeedRow[],
   realtime: boolean,
   emptyText: string
 ): string {
-  const head = customUrlRow(realtime) + stored;
-  if (rows.length === 0) {
+  const head =
+    customUrlRow(realtime) +
+    pinned.map((row) => renderRow(row, realtime)).join('') +
+    stored;
+  if (pinned.length === 0 && rows.length === 0) {
     return `${head}<p class="text-sm opacity-40 text-center py-8">${emptyText}</p>`;
   }
   return head + rows.map((row) => renderRow(row, realtime)).join('');
+}
+
+/**
+ * Marks the rows named in `pinned` with their note and returns them in the
+ * map's order; feed ids with no row are skipped.
+ */
+function pinRows(
+  rows: FeedRow[],
+  pinned: ReadonlyMap<string, string>
+): FeedRow[] {
+  const byId = new Map(rows.map((r) => [r.feed.feedId, r]));
+  const out: FeedRow[] = [];
+  for (const [feedId, note] of pinned) {
+    const row = byId.get(feedId);
+    if (row) {
+      row.pinNote = note;
+      out.push(row);
+    }
+  }
+  return out;
 }
 
 function corsToggle(id: string): string {
@@ -763,6 +799,8 @@ export async function showLoadModal<T = never>(
   let rows: FeedRow[] = [];
   let matcher = new FeedMatcher([]);
   let visible: FeedRow[] = [];
+  let pinnedRows: FeedRow[] = [];
+  let visiblePinned: FeedRow[] = [];
   let result: LoadModalResult<T> = null;
   let library = [...(options.library?.feeds ?? [])];
   const sections = options.sections ?? [];
@@ -1037,6 +1075,7 @@ export async function showLoadModal<T = never>(
         const query = searchInput.value.trim().toLowerCase();
         resultsEl.innerHTML = renderRows(
           renderLibrary(library, newer, query),
+          visiblePinned,
           visible,
           realtime,
           loading ? t('load.loading') : t('load.noResults')
@@ -1147,12 +1186,18 @@ export async function showLoadModal<T = never>(
       const filterAndRender = () => {
         // No query keeps catalog order, newest schedule first; a query ranks.
         const ranked = matcher.match(searchInput.value);
-        const matched = ranked ? ranked.map((i) => rows[i]) : rows;
+        const matched = (ranked ? ranked.map((i) => rows[i]) : rows).filter(
+          (r) => r.pinNote === undefined
+        );
+        // Pinned rows keep the map's order with no query, the rank with one.
+        visiblePinned = ranked
+          ? ranked.map((i) => rows[i]).filter((r) => r.pinNote !== undefined)
+          : pinnedRows;
         const realtimeOnly = realtimeOnlyInput?.checked ?? false;
         const listed = matched.filter(
           (r) => (showAllInput.checked || r.valid) && (!realtimeOnly || r.hasRt)
         );
-        // Counts what both filters hide.
+        // Counts what both filters hide; pinned rows are never hidden.
         const hidden = matched.length - listed.length;
         hiddenCountEl.textContent = hidden > 0 ? `(+${hidden})` : '';
         visible = listed.slice(0, DISPLAY_CAP);
@@ -1182,6 +1227,7 @@ export async function showLoadModal<T = never>(
         statusEl.classList.add('hidden');
         statusEl.classList.remove('flex');
         matcher = new FeedMatcher(rows.map((r) => r.feed));
+        pinnedRows = pinRows(rows, options.pinned ?? new Map());
         newer = newerVersions(library, rows);
         if (newer.size > 0) {
           console.log(

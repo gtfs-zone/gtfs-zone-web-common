@@ -113,9 +113,9 @@ export const en = {
   'about.specLabel': 'GTFS Spec Reference',
   'about.specNote': 'official file format and field reference',
   'about.transitlandNote':
-    'real-world GTFS feeds, one of the catalogs behind Load -&gt; Feed catalogs',
+    'real-world GTFS feeds, one of the catalogs behind Load',
   'about.dataSources': 'Data Sources',
-  'about.feedListNote': 'the checked feed list behind Load -&gt; Feed catalogs',
+  'about.feedListNote': 'the checked feed list behind Load',
   'about.atlasNote': 'feed catalog, {license}',
   'about.mobilityNote': 'feed catalog by MobilityData, {license}',
   'about.ntdNote': 'GTFS weblinks reported to the FTA, public domain',
