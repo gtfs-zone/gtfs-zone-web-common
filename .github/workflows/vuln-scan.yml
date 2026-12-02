@@ -16,6 +16,6 @@ permissions:
 
 jobs:
   vuln-scan:
-    uses: gtfs-zone/.github/.github/workflows/vuln-scan.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
+    uses: gtfs-zone/.github/.github/workflows/vuln-scan.yml@7b590501fb9d476753372be9435e37ceef40fa20 # main
     secrets:
       gatus-token: ${{ secrets.GATUS_VULN_SCAN_TOKEN }}
