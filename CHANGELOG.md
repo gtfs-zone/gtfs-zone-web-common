@@ -1,3 +1,11 @@
+## v7.27.0 (2026-12-02)
+
+### Feat
+
+- **ui**: add a shared live dot for arriving realtime data
+- **alerts**: show image, spoken text, details and periods
+- **testing**: drop the mobile Playwright project
+
 ## v7.26.0 (2026-12-01)
 
 ### Feat
