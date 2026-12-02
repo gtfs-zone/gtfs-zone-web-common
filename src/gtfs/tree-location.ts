@@ -37,7 +37,8 @@ export type TreeLocation =
   | { type: 'trip_updates' }
   | { type: 'service_alerts' }
   | { type: 'vehicle'; vehicle_key: string }
-  | { type: 'alert'; alert_id: string };
+  | { type: 'alert'; alert_id: string }
+  | { type: 'trip_modifications'; modifications_id: string };
 
 export type TreePageType = Exclude<TreeLocation['type'], 'home'>;
 
@@ -61,6 +62,7 @@ export const TREE_PAGE_SPECS: PageSpecs<TreeLocation, TreePageType> = {
   service_alerts: {},
   vehicle: { vehicle_key: 'vehicle' },
   alert: { alert_id: 'alert' },
+  trip_modifications: { modifications_id: 'modifications' },
 };
 
 /** A trip location names a trip: a trip_id, or a route and a start time. */

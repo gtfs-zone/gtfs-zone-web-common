@@ -3,8 +3,13 @@ import type { GTFSScheduled } from '../gtfs/scheduled';
 import {
   hasPosition,
   type RtExtras,
+  type TripModifications,
   type VehiclePosition,
 } from '../gtfs/rt-types';
+import {
+  replacementStopIds,
+  selectedShapeIds,
+} from '../gtfs/trip-modifications';
 import {
   BasemapControl,
   initialMapStyle,
@@ -479,6 +484,22 @@ export abstract class RtMapController<
           this.layers.stopsBounds(stopIds)
       );
     }
+  }
+
+  /**
+   * A TripModifications page: spotlight its replacement stops and the first
+   * detour shape the realtime feed sent, and frame them. Nothing to follow.
+   */
+  protected focusTripModifications(modifications: TripModifications): void {
+    const shapeId = selectedShapeIds(modifications).find((id) =>
+      this.layers.shapeBounds(id)
+    );
+    const stopIds = replacementStopIds(modifications);
+    if (!shapeId && stopIds.length === 0) {
+      this.focusNone();
+      return;
+    }
+    this.focusTripStops(() => undefined, stopIds, shapeId);
   }
 
   /** Frame bounds whenever auto-zoom allows it. */

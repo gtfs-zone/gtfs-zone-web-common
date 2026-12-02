@@ -41,6 +41,7 @@ import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { treeNodeCrumb } from './breadcrumbs';
 import type { TripLocation } from './tree-location';
 import { tripRun } from './trip-run';
+import { tripModificationsListOptions } from './trip-modifications';
 import { t } from '../i18n/messages';
 
 /** An endpoint's status and how to show its URL. */
@@ -333,6 +334,8 @@ export interface TripUpdatesOptions<
 > extends RealtimeNodeOptions {
   /** The page a trip update row links to; a row without one is text. */
   tripLink?: (loc: TripLocation) => S | undefined;
+  /** The page a TripModifications row links to, by entity id. */
+  modificationsLink?: (id: string) => S | undefined;
 }
 
 /** The Trip updates node. */
@@ -400,6 +403,17 @@ export function tripUpdatesPage<S extends PageRef>(
           }`,
         empty: t('node.noUpdates'),
       }),
+      index.tripModifications.size
+        ? listSection(
+            t('node.tripModifications'),
+            tripModificationsListOptions(
+              ctx,
+              [...index.tripModifications.values()],
+              options.modificationsLink,
+              ''
+            )
+          )
+        : null,
     ]),
   };
 }

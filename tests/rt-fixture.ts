@@ -248,7 +248,7 @@ export async function pollRounds(rounds: Payloads[]): Promise<PollResult> {
     vehicles: [],
     tripUpdates: [],
     alerts: [],
-    extras: { stops: [], shapes: [] },
+    extras: { stops: [], shapes: [], tripModifications: [] },
   };
   poller.addEventListener('extras', (e) => {
     result.extras = (e as CustomEvent<RtExtras>).detail;
@@ -290,5 +290,8 @@ export function sessionOf(
     tripUpdates: poll.tripUpdates,
     rtStops: new Map((poll.extras?.stops ?? []).map((s) => [s.id, s])),
     rtShapes: new Map((poll.extras?.shapes ?? []).map((s) => [s.id, s])),
+    tripModifications: new Map(
+      (poll.extras?.tripModifications ?? []).map((m) => [m.id, m])
+    ),
   };
 }

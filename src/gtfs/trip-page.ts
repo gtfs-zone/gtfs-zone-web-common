@@ -52,6 +52,7 @@ import {
   type TripLocation,
 } from './tree-location';
 import { tripRun } from './trip-run';
+import { modificationRows, modificationsForTrip } from './trip-modifications';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
@@ -380,6 +381,15 @@ export function tripPage<
         : tripStopTimesTable(ctx, feed, trip, predictions, currentSequence)
       : predictionsTable(ctx, predictions, currentSequence);
 
+  const modifiedTrip = update?.trip?.modifiedTrip;
+  const modifications = modificationsForTrip(session.tripModifications, {
+    tripId,
+    startDate,
+    startTime: loc.start_time || run?.startTime,
+    modifiedTrip,
+  });
+  const affectedId = modifiedTrip?.affectedTripId || '';
+
   const alerts = tripId
     ? alertsForTrip(session, tripId, routeId)
     : routeId
@@ -459,6 +469,25 @@ export function tripPage<
         ),
       ]),
     },
+    modifications.length || affectedId
+      ? {
+          title: t('trip.modified'),
+          body: `${
+            affectedId
+              ? propList([
+                  fieldRow(
+                    gtfsRtField('ModifiedTripSelector', 'affected_trip_id'),
+                    entityLink(
+                      ctx,
+                      { type: 'trip', trip_id: affectedId },
+                      feed?.trips.get(affectedId)?.headsign || affectedId
+                    )
+                  ),
+                ])
+              : ''
+          }${modificationRows(ctx, modifications)}`,
+        }
+      : null,
     trip && feed
       ? serviceSection(feed, trip.service_id, options.weekStart)
       : null,

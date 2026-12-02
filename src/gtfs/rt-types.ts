@@ -158,10 +158,22 @@ export interface RtShapeRecord {
   raw: unknown;
 }
 
+/**
+ * An experimental `TripModifications` entity. It has no id of its own:
+ * `ModifiedTripSelector.modifications_id` names the `FeedEntity.id`.
+ */
+export interface RtTripModificationsRecord {
+  /** `FeedEntity.id`. */
+  id: string;
+  modifications: TripModifications;
+  raw: unknown;
+}
+
 /** The experimental entities of a poll round, from every endpoint. */
 export interface RtExtras {
   stops: RtStopRecord[];
   shapes: RtShapeRecord[];
+  tripModifications: RtTripModificationsRecord[];
 }
 
 /** A vehicle with a reported position, the ones a map can draw. */
