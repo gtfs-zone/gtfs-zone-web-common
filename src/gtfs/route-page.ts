@@ -71,6 +71,7 @@ import type { RtPageHooks, RtPageRef } from './rt-page';
 import { feedServiceDate, formatServiceDate } from './feed-time';
 import { tripLocationFor, type TripLocation } from './tree-location';
 import { tripRun, type TripRun } from './trip-run';
+import { realtimeIds } from './realtime-ids';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
 
@@ -692,6 +693,96 @@ function routeAlerts<S extends PageRef>(
   return [...own, ...feedWideAlerts(ctx.session).filter((r) => !ids.has(r.id))];
 }
 
+/** Vehicles on a route, as a list section. */
+function vehiclesListSection<S extends PageRef, V extends VehiclePosition>(
+  ctx: RenderContext<S | RtPageRef>,
+  feed: GTFSScheduled | null,
+  vehicles: V[],
+  routeId: string,
+  options: RoutePageOptions<S, V>
+): TreeSection {
+  return listSection(t('route.vehicles'), {
+    name: 'route-vehicles',
+    items: vehicles,
+    row: (v) =>
+      entityRow<S>(ctx, {
+        state: options.vehicleLink(v),
+        label: vehicleDisplayName(feed, v),
+        sublabel: v.tripId
+          ? feed?.findTrip(v.tripId, routeId)?.headsign || v.tripId
+          : undefined,
+        badge:
+          v.currentStatus === undefined
+            ? undefined
+            : VEHICLE_STATUS_LABELS[v.currentStatus],
+        leadHtml: tripRelationshipMark(v.scheduleRelationship) || undefined,
+      }),
+    empty: t('route.noVehicles'),
+  });
+}
+
+/**
+ * A route the schedule lacks but the realtime data names: a note, then its
+ * vehicles, trip updates and alerts.
+ */
+function realtimeRoutePage<S extends PageRef, V extends VehiclePosition>(
+  ctx: RenderContext<S | RtPageRef>,
+  rt: RtIndex<V>,
+  routeId: string,
+  options: RoutePageOptions<S, V>
+): TreePage {
+  const feed = ctx.session.scheduledFeed;
+  const updates = rt.entries.filter(
+    (entry) => tripRun(feed, entry.update).routeId === routeId
+  );
+  return {
+    eyebrow: t('crumb.route'),
+    title: routeId,
+    id: routeId,
+    sections: [
+      {
+        body: `<p class="text-sm opacity-60">${escHtml(t('route.realtimeOnly'))}</p>`,
+      },
+      vehiclesListSection(
+        ctx,
+        feed,
+        rt.vehiclesByRoute.get(routeId) ?? [],
+        routeId,
+        options
+      ),
+      listSection(t('node.updates'), {
+        name: 'route-updates',
+        items: updates,
+        row: (entry) => {
+          const run = tripRun(feed, entry.update);
+          const tripId = entry.loc?.trip_id;
+          return entityRow<S>(ctx, {
+            state: entry.loc ? options.tripLink?.(entry.loc) : undefined,
+            label: run.headsign || tripId || t('trip.unnamed'),
+            sublabel: [
+              tripId && run.headsign ? tripId : '',
+              [run.startDate, run.startTime].filter(Boolean).join(' '),
+            ]
+              .filter(Boolean)
+              .join(' - '),
+            labelClass: tripRemoved(run.relationship)
+              ? REMOVED_TRIP_CLASS
+              : undefined,
+            leadHtml: tripRelationshipMark(run.relationship) || undefined,
+          });
+        },
+        searchText: (entry) =>
+          `${tripRun(feed, entry.update).headsign ?? ''} ${entry.loc?.trip_id ?? ''}`,
+        empty: t('node.noUpdates'),
+      }),
+      listSection(
+        t('route.alerts'),
+        alertListOptions(ctx, routeAlerts(ctx, routeId), t('alerts.noneHere'))
+      ),
+    ],
+  };
+}
+
 /** A route: its strip with live vehicles, the day's trips, vehicles and alerts. */
 export function routePage<S extends PageRef, V extends VehiclePosition>(
   ctx: RenderContext<S | RtPageRef>,
@@ -702,6 +793,9 @@ export function routePage<S extends PageRef, V extends VehiclePosition>(
   const feed = ctx.session.scheduledFeed;
   const route = feed?.routes.get(routeId);
   const eyebrow = t('crumb.route');
+  if (!route && realtimeIds(ctx.session).routes.has(routeId)) {
+    return realtimeRoutePage(ctx, rt, routeId, options);
+  }
   if (!feed || !route) {
     return {
       eyebrow,
@@ -802,24 +896,7 @@ export function routePage<S extends PageRef, V extends VehiclePosition>(
       },
       { title: t('route.stops'), body: strip },
       ...tripSections,
-      listSection(t('route.vehicles'), {
-        name: 'route-vehicles',
-        items: vehicles,
-        row: (v) =>
-          entityRow<S>(ctx, {
-            state: options.vehicleLink(v),
-            label: vehicleDisplayName(feed, v),
-            sublabel: v.tripId
-              ? feed.findTrip(v.tripId, route.id)?.headsign || v.tripId
-              : undefined,
-            badge:
-              v.currentStatus === undefined
-                ? undefined
-                : VEHICLE_STATUS_LABELS[v.currentStatus],
-            leadHtml: tripRelationshipMark(v.scheduleRelationship) || undefined,
-          }),
-        empty: t('route.noVehicles'),
-      }),
+      vehiclesListSection(ctx, feed, vehicles, route.id, options),
       listSection(
         t('route.alerts'),
         alertListOptions(ctx, routeAlerts(ctx, route.id), t('alerts.noneHere'))

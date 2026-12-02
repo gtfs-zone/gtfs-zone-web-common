@@ -68,6 +68,8 @@ export const de: Translation<typeof en> = {
   'progress.processing': 'Wird verarbeitet...',
   'progress.cancelling': 'Wird abgebrochen...',
   'load.chooseScheduled': 'Wählen Sie einen Fahrplan-Feed',
+  'load.chooseScheduledOrRealtime':
+    'Wählen Sie einen Fahrplan-Feed oder einen Echtzeit-Endpunkt',
   'progress.restoring':
     '{label} wird aus der gespeicherten Kopie wiederhergestellt…',
   'cache.storeFailed':
@@ -154,6 +156,11 @@ export const de: Translation<typeof en> = {
   'load.edits_one': '{count} Änderung',
   'load.edits_other': '{count} Änderungen',
   'load.lastOpened': 'geöffnet am {date}',
+  'load.lastOpenedBadge': 'zuletzt geöffnet',
+  'load.lastOpenedTip':
+    'Zuletzt geöffnet: öffnet aus diesem Browser ohne erneuten Download',
+  'load.downloaded': 'heruntergeladen am {date}',
+  'load.uploadedOn': 'hochgeladen am {date}',
   'load.uploaded': 'hochgeladene Datei',
   'load.active': 'geöffnet',
   'load.newer': 'neuere Version',
@@ -358,6 +365,7 @@ export const de: Translation<typeof en> = {
     'Aus der in diesem Browser gespeicherten Kopie wiederhergestellt, nicht erneut heruntergeladen. Der Server meldete dieselbe Version, oder der Feed wurde unter Ihre Feeds geöffnet.',
   'schedule.none':
     'Kein Fahrplan geladen. Linien, Haltestellen und Fahrpläne stammen aus einem GTFS-Fahrplanfeed.',
+  'schedule.add': 'Fahrplan hinzufügen',
   'schedule.noFeedInfo': 'Keine {file} in diesem Feed.',
   'schedule.agencies': 'Verkehrsunternehmen',
   'schedule.noAgencies': 'Keine Verkehrsunternehmen in agency.txt.',
@@ -408,6 +416,8 @@ export const de: Translation<typeof en> = {
   'trip.raw': 'TripUpdate (dekodiert)',
 
   'route.missing': 'Die Linie {id} ist nicht im geladenen Fahrplan.',
+  'route.realtimeOnly':
+    'Nicht im geladenen Fahrplan. Der Echtzeit-Feed nennt diese Linie.',
   'route.typeCode': 'route_type {code}',
   'route.stops': 'Halte',
   'route.loadingStops': 'Halte der Linie werden geladen…',
@@ -439,6 +449,8 @@ export const de: Translation<typeof en> = {
   'stop.missing': 'Der Halt {id} ist nicht im geladenen Fahrplan.',
   'stop.realtimeOnly':
     'Nicht im geladenen Fahrplan. Der Echtzeit-Feed hat diesen Halt hinzugefügt.',
+  'stop.realtimeNamed':
+    'Nicht im geladenen Fahrplan. Der Echtzeit-Feed nennt diese Haltestelle.',
   'stop.raw': 'Stop (dekodiert)',
   'modifications.title_one': 'Änderungen an {count} Fahrt',
   'modifications.title_other': 'Änderungen an {count} Fahrten',

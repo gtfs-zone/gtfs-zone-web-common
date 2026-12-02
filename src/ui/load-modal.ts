@@ -29,8 +29,11 @@
  * and its value comes back in the result. With a block, an app row goes to
  * the details page too instead of closing at once.
  *
- * A stored feed whose catalog entry was republished since its import is
- * badged, and its Refetch fills the details page from the newer entry.
+ * A stored feed with a catalog entry (same schedule URL) is drawn as that
+ * catalog row, which is then not listed again; others keep a plain row. Each
+ * is badged "open" or "last opened" and says when it was downloaded. One whose
+ * catalog entry was republished since its import is also badged, and its
+ * Refetch fills the details page from the newer entry.
  *
  * `options.notice` and `options.linkedWith` are the failure half of the same
  * idea: when a link named a feed and it could not be loaded, the modal opens
@@ -128,6 +131,11 @@ export interface StoredFeedOffer {
   bytes?: number;
   /** Epoch ms. */
   lastOpened?: number;
+  /**
+   * When the schedule was downloaded or uploaded, epoch ms. Set for a cached
+   * copy of a feed, which is badged "last opened" while it is not the open one.
+   */
+  savedAt?: number;
   /** The feed currently open in the app. */
   active?: boolean;
   /** The schedule URL it was loaded from, unproxied; matched to the catalog. */
@@ -237,6 +245,11 @@ export interface LoadModalOptions<T = never> {
    * toggle and no filter. Ignored when `realtime` is false.
    */
   realtimeOnly?: boolean;
+  /**
+   * Load a selection that names realtime endpoints and no schedule. Ignored
+   * when `realtime` is false.
+   */
+  allowRealtimeOnly?: boolean;
   /** Extra buttons in the action bar, e.g. "New Empty Feed". */
   extraActions?: ModalAction[];
   /** App rows listed first, each section under its heading. */
@@ -385,16 +398,29 @@ function urlLine(label: string, url: string | undefined): string {
   </p>`;
 }
 
-function renderRow(row: FeedRow, realtime: boolean): string {
+/**
+ * A catalog row's contents. `badges` (HTML) follow the name; `extraMeta`
+ * (HTML) is appended to the size and date line. `chips` false leaves out the
+ * role chips, for a caller that places them itself.
+ */
+function rowBody(
+  row: FeedRow,
+  realtime: boolean,
+  badges = '',
+  extraMeta = '',
+  chips = true
+): string {
   const { feed } = row;
+  const meta = [row.meta, extraMeta].filter(Boolean).join(' - ');
   return `
-    <button type="button" class="w-full text-left px-3 py-2 rounded-lg flex items-start gap-2 hover:bg-base-200" data-row-id="${escHtml(row.rowId)}">
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-medium truncate">${escHtml(feed.name)}</p>
+        <p class="text-sm font-medium flex items-center gap-1.5 min-w-0">
+          <span class="truncate">${escHtml(feed.name)}</span>${badges}
+        </p>
         ${row.pinNote ? `<p class="text-xs text-primary truncate">${escHtml(row.pinNote)}</p>` : ''}
         <p class="text-xs flex items-center gap-1.5 min-w-0">
           ${feedStateBadge(feed.state, feed.since, 'xs', feed.neverUp)}
-          <span class="opacity-70 truncate">${row.meta}</span>
+          <span class="opacity-70 truncate">${meta}</span>
         </p>
         ${row.subtitle ? `<p class="text-xs opacity-60 truncate">${row.subtitle}</p>` : ''}
         ${urlLine(realtime ? roleIcon('scheduled') : '', row.scheduledUrl)}
@@ -402,7 +428,13 @@ function renderRow(row: FeedRow, realtime: boolean): string {
         ${realtime ? urlLine(roleIcon('trip_updates'), row.tripUpdatesUrl) : ''}
         ${realtime ? urlLine(roleIcon('alerts'), row.alertsUrl) : ''}
       </div>
-      ${realtime ? `<div class="flex gap-1 shrink-0 pt-0.5 items-center">${roleChips(feed)}</div>` : ''}
+      ${realtime && chips ? `<div class="flex gap-1 shrink-0 pt-0.5 items-center">${roleChips(feed)}</div>` : ''}`;
+}
+
+function renderRow(row: FeedRow, realtime: boolean): string {
+  return `
+    <button type="button" class="w-full text-left px-3 py-2 rounded-lg flex items-start gap-2 hover:bg-base-200" data-row-id="${escHtml(row.rowId)}">
+      ${rowBody(row, realtime)}
     </button>`;
 }
 
@@ -488,22 +520,52 @@ function storedMeta(offer: StoredFeedOffer): string {
     .filter(Boolean)
     .join(', ');
   return [
-    offer.uploaded ? escHtml(t('load.uploaded')) : '',
+    // "uploaded {date}" already says it.
+    offer.uploaded && offer.savedAt === undefined
+      ? escHtml(t('load.uploaded'))
+      : '',
     counts ? escHtml(counts) : '',
     offer.edits === undefined
       ? ''
       : `<span class="${offer.edits > 0 ? 'text-warning' : ''}">${escHtml(t('load.edits', { count: offer.edits }))}</span>`,
     offer.bytes === undefined ? '' : escHtml(formatBytes(offer.bytes)),
-    offer.lastOpened === undefined
-      ? ''
-      : escHtml(
-          t('load.lastOpened', {
-            date: formatDate(offer.lastOpened, { dateStyle: 'medium' }),
-          })
-        ),
+    storedWhen(offer),
   ]
     .filter(Boolean)
     .join(' - ');
+}
+
+/**
+ * When a stored feed was downloaded (or uploaded), else when it was last
+ * opened, as escaped HTML.
+ */
+function storedWhen(offer: StoredFeedOffer): string {
+  const date = (ms: number) => formatDate(ms, { dateStyle: 'medium' });
+  if (offer.savedAt !== undefined) {
+    return escHtml(
+      t(offer.uploaded ? 'load.uploadedOn' : 'load.downloaded', {
+        date: date(offer.savedAt),
+      })
+    );
+  }
+  return offer.lastOpened === undefined
+    ? ''
+    : escHtml(t('load.lastOpened', { date: date(offer.lastOpened) }));
+}
+
+/** The badges after a stored feed's name: open or last opened, and newer. */
+function storedBadges(offer: StoredFeedOffer, newer: boolean): string {
+  const state = offer.active
+    ? `<span class="badge badge-xs badge-primary shrink-0">${t('load.active')}</span>`
+    : offer.savedAt !== undefined
+      ? `<span class="badge badge-xs badge-outline shrink-0" title="${escHtml(t('load.lastOpenedTip'))}">${t('load.lastOpenedBadge')}</span>`
+      : '';
+  return (
+    state +
+    (newer
+      ? `<span class="badge badge-xs badge-info shrink-0">${t('load.newer')}</span>`
+      : '')
+  );
 }
 
 /** The schedule URL a stored feed can be fetched again from, if any. */
@@ -513,9 +575,15 @@ function refetchUrl(offer: StoredFeedOffer): string | undefined {
 
 /**
  * One stored feed as a list row: a click opens it, Refetch goes to the
- * details page. `newer` is the catalog row of a newer version.
+ * details page. `match` is its catalog row, whose look it takes; `newer` is
+ * the catalog row of a newer version.
  */
-function storedRow(offer: StoredFeedOffer, newer: FeedRow | undefined): string {
+function storedRow(
+  offer: StoredFeedOffer,
+  match: FeedRow | undefined,
+  newer: FeedRow | undefined,
+  realtime: boolean
+): string {
   const id = escHtml(offer.id);
   const border = offer.active ? 'border-primary/40' : 'border-transparent';
   const refetchable = Boolean(newer || refetchUrl(offer));
@@ -524,46 +592,75 @@ function storedRow(offer: StoredFeedOffer, newer: FeedRow | undefined): string {
     : newer
       ? t('load.refetchNewerTip', { date: newer.feed.lastModified ?? '' })
       : t('load.refetchTip');
+  const chips =
+    match && realtime
+      ? `<div class="flex gap-1 items-center">${roleChips(match.feed)}</div>`
+      : '';
+  // The role chips and the buttons share the right column, so the chips sit
+  // where a catalog row has them and the buttons stay clear of the badges.
   return `
-      <div class="flex items-center gap-1 rounded-lg border ${border} hover:bg-base-200 pr-1">
-        <button type="button" data-stored-id="${id}" class="flex-1 min-w-0 text-left px-3 py-2">
+      <div class="flex items-start rounded-lg border ${border} hover:bg-base-200">
+        ${
+          match
+            ? `<button type="button" data-stored-id="${id}" class="flex-1 min-w-0 text-left pl-3 py-2 flex items-start gap-2">
+          ${rowBody(match, realtime, storedBadges(offer, Boolean(newer)), storedWhen(offer), false)}
+        </button>`
+            : `<button type="button" data-stored-id="${id}" class="flex-1 min-w-0 text-left pl-3 py-2">
           <p class="text-sm font-medium flex items-center gap-1.5 min-w-0">
-            <span class="truncate">${escHtml(offer.name)}</span>
-            ${offer.active ? `<span class="badge badge-xs badge-primary shrink-0">${t('load.active')}</span>` : ''}
-            ${newer ? `<span class="badge badge-xs badge-info shrink-0">${t('load.newer')}</span>` : ''}
+            <span class="truncate">${escHtml(offer.name)}</span>${storedBadges(offer, Boolean(newer))}
           </p>
           <p class="text-xs opacity-60 truncate">${storedMeta(offer)}</p>
           ${urlLine('', refetchUrl(offer))}
-        </button>
-        <button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'} shrink-0" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>
-        <button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square shrink-0" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
-          ${renderTrashIcon('h-3.5 w-3.5')}
-        </button>
+        </button>`
+        }
+        <div class="flex shrink-0 flex-col items-end gap-1.5 px-3 pt-2.5 pb-2">
+          ${chips}
+          <div class="flex items-center gap-1">
+            <button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'}" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>
+            <button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
+              ${renderTrashIcon('h-3.5 w-3.5')}
+            </button>
+          </div>
+        </div>
       </div>`;
 }
 
-/** The stored feeds whose name or source URL contains `query` (lowercased). */
+/**
+ * The stored feeds as rows. With a query, a feed with a catalog row is kept
+ * when the search ranked that row (`ranked`), any other when its name or
+ * source URL contains `query` (lowercased).
+ */
 function renderLibrary(
   feeds: StoredFeedOffer[],
+  matches: Map<string, FeedRow>,
   newer: Map<string, FeedRow>,
-  query: string
+  query: string,
+  ranked: Set<FeedRow> | null,
+  realtime: boolean
 ): string {
   return feeds
-    .filter(
-      (f) =>
-        !query ||
+    .filter((f) => {
+      if (!query) {
+        return true;
+      }
+      const match = matches.get(f.id);
+      if (match && ranked) {
+        return ranked.has(match);
+      }
+      return (
         f.name.toLowerCase().includes(query) ||
         (refetchUrl(f) ?? '').toLowerCase().includes(query)
-    )
-    .map((f) => storedRow(f, newer.get(f.id)))
+      );
+    })
+    .map((f) => storedRow(f, matches.get(f.id), newer.get(f.id), realtime))
     .join('');
 }
 
 /**
- * The catalog row of a newer version of each stored feed, by stored id: the
- * row whose schedule URL is the feed's source URL, with a later Last-Modified.
+ * The catalog row of each stored feed, by stored id: the row whose schedule
+ * URL is the feed's source URL. Uploads and unlisted URLs have none.
  */
-function newerVersions(
+function matchStored(
   feeds: StoredFeedOffer[],
   rows: FeedRow[]
 ): Map<string, FeedRow> {
@@ -575,11 +672,30 @@ function newerVersions(
   }
   const out = new Map<string, FeedRow>();
   for (const f of feeds) {
-    if (!f.sourceUrl || !f.sourceModified) {
-      continue;
+    const row = f.sourceUrl && byUrl.get(normalizeFeedUrl(f.sourceUrl));
+    if (row) {
+      out.set(f.id, row);
     }
-    const row = byUrl.get(normalizeFeedUrl(f.sourceUrl));
-    if (row?.feed.lastModified && row.feed.lastModified > f.sourceModified) {
+  }
+  return out;
+}
+
+/**
+ * The catalog row of a newer version of each stored feed, by stored id: its
+ * matched row, when that has a later Last-Modified.
+ */
+function newerVersions(
+  feeds: StoredFeedOffer[],
+  matches: Map<string, FeedRow>
+): Map<string, FeedRow> {
+  const out = new Map<string, FeedRow>();
+  for (const f of feeds) {
+    const row = matches.get(f.id);
+    if (
+      f.sourceModified &&
+      row?.feed.lastModified &&
+      row.feed.lastModified > f.sourceModified
+    ) {
       out.set(f.id, row);
     }
   }
@@ -772,6 +888,9 @@ export async function showLoadModal<T = never>(
 ): Promise<LoadModalResult<T>> {
   const realtime = options.realtime ?? true;
   const realtimeOnlyToggle = realtime && options.realtimeOnly !== undefined;
+  const completeness = {
+    allowRealtimeOnly: realtime && Boolean(options.allowRealtimeOnly),
+  };
 
   /** Every URL field on screen, so validation can name the one that is wrong. */
   const urlFields = realtime
@@ -811,6 +930,9 @@ export async function showLoadModal<T = never>(
   let library = [...(options.library?.feeds ?? [])];
   const sections = options.sections ?? [];
   let newer = new Map<string, FeedRow>();
+  let matches = new Map<string, FeedRow>();
+  // Catalog rows the search ranked, or null with no query.
+  let rankedRows: Set<FeedRow> | null = null;
 
   // Details page state that is not held in the DOM: what it was opened for,
   // the app block and its cleanup, the selection labels, and an uploaded file
@@ -890,12 +1012,9 @@ export async function showLoadModal<T = never>(
       </div>
 
       <div id="load-details-page" class="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden">
-        <div class="flex shrink-0 items-start gap-2">
-          <button type="button" id="load-back" class="btn btn-ghost btn-xs shrink-0">${t('load.back')}</button>
-          <div class="min-w-0">
-            <p id="load-details-title" class="text-sm font-medium truncate"></p>
-            <p id="load-details-subtitle" class="text-xs opacity-60 truncate"></p>
-          </div>
+        <div class="shrink-0 min-w-0">
+          <p id="load-details-title" class="text-sm font-medium truncate"></p>
+          <p id="load-details-subtitle" class="text-xs opacity-60 truncate"></p>
         </div>
         <div id="load-url-fields" class="flex shrink-0 flex-col gap-3">
           ${scheduledSection}
@@ -958,7 +1077,8 @@ export async function showLoadModal<T = never>(
   /** Why the details page cannot load, or '' when it can. */
   const describeDetailsProblem = (): string => {
     if (urlsShown()) {
-      const problem = describeBadUrl() || describeMissing(readForm());
+      const problem =
+        describeBadUrl() || describeMissing(readForm(), completeness);
       if (problem) {
         return problem;
       }
@@ -994,8 +1114,9 @@ export async function showLoadModal<T = never>(
     // is deliberately not set here, so both apps take it from their own
     // `showModal` default and the modal is the same size in each.
     boxClassName: 'h-[80vh]',
-    actionBarContent:
-      '<p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>',
+    // Back sits in the action bar, shown on the details page only.
+    actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
+      <p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>`,
     escapeAction: 1,
     // Deliberately no `enterAction`: the search box is the field most likely to
     // have focus, and Enter there meaning "load" would fire on a half-typed
@@ -1071,6 +1192,7 @@ export async function showLoadModal<T = never>(
       const fileRow = document.getElementById('load-file-row')!;
       const fileNameEl = document.getElementById('load-file-name')!;
       const hintEl = document.getElementById('load-hint')!;
+      const backBtn = document.getElementById('load-back')!;
       const statusEl = document.getElementById('load-status')!;
       const notesEl = document.getElementById('load-notes')!;
       const loadBtn = resultsEl
@@ -1080,7 +1202,7 @@ export async function showLoadModal<T = never>(
       const renderResults = () => {
         const query = searchInput.value.trim().toLowerCase();
         resultsEl.innerHTML = renderRows(
-          renderLibrary(library, newer, query),
+          renderLibrary(library, matches, newer, query, rankedRows, realtime),
           visiblePinned,
           visible,
           realtime,
@@ -1169,6 +1291,7 @@ export async function showLoadModal<T = never>(
         urlFieldsEl.classList.toggle('hidden', !urlsShown());
         showPage(listPage, false);
         showPage(detailsPage, true);
+        backBtn.classList.remove('hidden');
         if (block) {
           blockEl.innerHTML = block.html;
           unmountBlock = block.mount?.(blockEl, revalidate) ?? undefined;
@@ -1185,6 +1308,7 @@ export async function showLoadModal<T = never>(
         fillDetails(null);
         showPage(detailsPage, false);
         showPage(listPage, true);
+        backBtn.classList.add('hidden');
         revalidate();
         searchInput.focus();
       };
@@ -1192,13 +1316,20 @@ export async function showLoadModal<T = never>(
       const filterAndRender = () => {
         // No query keeps catalog order, newest schedule first; a query ranks.
         const ranked = matcher.match(searchInput.value);
+        rankedRows = ranked ? new Set(ranked.map((i) => rows[i])) : null;
+        // A catalog row a stored feed took is listed only as that feed.
+        const taken = new Set(
+          library.map((f) => matches.get(f.id)).filter(Boolean)
+        );
         const matched = (ranked ? ranked.map((i) => rows[i]) : rows).filter(
-          (r) => r.pinNote === undefined
+          (r) => r.pinNote === undefined && !taken.has(r)
         );
         // Pinned rows keep the map's order with no query, the rank with one.
-        visiblePinned = ranked
-          ? ranked.map((i) => rows[i]).filter((r) => r.pinNote !== undefined)
-          : pinnedRows;
+        visiblePinned = (
+          ranked
+            ? ranked.map((i) => rows[i]).filter((r) => r.pinNote !== undefined)
+            : pinnedRows
+        ).filter((r) => !taken.has(r));
         const realtimeOnly = realtimeOnlyInput?.checked ?? false;
         const listed = matched.filter(
           (r) => (showAllInput.checked || r.valid) && (!realtimeOnly || r.hasRt)
@@ -1234,7 +1365,8 @@ export async function showLoadModal<T = never>(
         statusEl.classList.remove('flex');
         matcher = new FeedMatcher(rows.map((r) => r.feed));
         pinnedRows = pinRows(rows, options.pinned ?? new Map());
-        newer = newerVersions(library, rows);
+        matches = matchStored(library, rows);
+        newer = newerVersions(library, matches);
         if (newer.size > 0) {
           console.log(
             `[LoadModal] newer catalog versions for ${[...newer.keys()].join(', ')}`
@@ -1261,7 +1393,9 @@ export async function showLoadModal<T = never>(
         console.log(`[LoadModal] deleted stored feed ${id}`);
         library = library.filter((f) => f.id !== id);
         newer.delete(id);
-        renderResults();
+        // Its catalog row is listed again.
+        matches.delete(id);
+        filterAndRender();
       };
 
       /**
@@ -1338,7 +1472,7 @@ export async function showLoadModal<T = never>(
         }
       });
 
-      document.getElementById('load-back')!.addEventListener('click', () => {
+      backBtn.addEventListener('click', () => {
         closeDetails();
       });
 

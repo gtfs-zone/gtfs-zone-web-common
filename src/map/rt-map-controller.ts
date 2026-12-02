@@ -148,6 +148,8 @@ export abstract class RtMapController<
    * camera gesture (see `initialize`).
    */
   private following: ((positions: V[]) => V | undefined) | null = null;
+  /** Set by `fitVehiclesOnce` until a vehicle is drawn. */
+  private fitVehiclesPending = false;
 
   /**
    * The focus the camera is currently showing. Kept so the auto-zoom refit can
@@ -300,6 +302,8 @@ export abstract class RtMapController<
 
   loadScheduledFeed(feed: GTFSScheduled): void {
     this.feed = feed;
+    // The schedule frames itself.
+    this.fitVehiclesPending = false;
     this.whenLoaded(() => {
       this.layers.setScheduledFeed(feed);
       this.fitFeed();
@@ -311,10 +315,25 @@ export abstract class RtMapController<
     this.whenLoaded(() => this.layers.setScheduledFeed(null));
   }
 
+  /**
+   * Frame the vehicles once, on the next `showVehicles` that draws one. For a
+   * load with no schedule, which has no feed extent to fit on load.
+   */
+  fitVehiclesOnce(): void {
+    this.fitVehiclesPending = true;
+  }
+
   showVehicles(positions: V[]): void {
     this.positions = positions;
     this.whenLoaded(() => {
       this.layers.setVehicles(positions);
+      if (this.fitVehiclesPending) {
+        const bounds = this.layers.vehicleBounds();
+        if (bounds) {
+          this.fitVehiclesPending = false;
+          this.map.fitBounds(bounds, { padding: this.padding(), maxZoom: 15 });
+        }
+      }
       // Follow: re-centre on the followed vehicle's new position. If it has
       // gone, leave the camera where it is; the page says so in words. Ungated
       // by auto-zoom: pressing Follow is a request for camera movement, not a

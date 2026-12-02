@@ -169,6 +169,7 @@ export class ParseCache {
       trips: e.trips,
       bytes: e.bytes,
       lastOpened: e.lastOpened,
+      savedAt: e.savedAt,
       active: e.id === activeId,
       sourceUrl: e.sourceUrl || undefined,
       sourceModified: isoDay(e.lastModified),

@@ -13,6 +13,7 @@ import { stopTypeLabel } from '../ui/breadcrumb-trail';
 import type { RoutePageRef } from './entity-render';
 import type { AlertRecord, RtStopRecord } from './rt-types';
 import { preferredText } from './alerts';
+import { realtimeIds, type RealtimeIdSource } from './realtime-ids';
 import type { GTFSScheduled } from './scheduled';
 import type { TreeLocation, TripLocation } from './tree-location';
 import { tripLocationValid } from './tree-location';
@@ -422,12 +423,13 @@ export function rtStopLabel(record: RtStopRecord): string {
 }
 
 /**
- * `TreeCrumbSource` over the parsed schedule, which may not be loaded. A stop
- * the schedule lacks resolves from `rtStops`, the experimental `Stop` entities.
+ * `TreeCrumbSource` over the parsed schedule, which may not be loaded. A route
+ * or stop the schedule lacks resolves from `realtime` when the realtime data
+ * names it: a stop from its `Stop` entity, else by id, as does a route.
  */
 export function scheduledCrumbSource(
   feed: Feed,
-  rtStops?: ReadonlyMap<string, RtStopRecord>
+  realtime?: RealtimeIdSource
 ): TreeCrumbSource {
   const soleAgency = (): string | null =>
     feed?.agencies.length === 1 ? feed.agencies[0].id : null;
@@ -439,7 +441,9 @@ export function scheduledCrumbSource(
     route(routeId) {
       const route = feed?.routes.get(routeId);
       if (!route) {
-        return null;
+        return realtime && realtimeIds(realtime).routes.has(routeId)
+          ? { label: routeId, agency_id: null }
+          : null;
       }
       const known =
         route.agency_id && feed?.agencies.some((a) => a.id === route.agency_id);
@@ -463,13 +467,16 @@ export function scheduledCrumbSource(
           parent_station: stop.parent_station,
         };
       }
-      const record = rtStops?.get(stopId);
-      return record
-        ? {
-            label: rtStopLabel(record),
-            location_type: 0,
-            parent_station: record.stop.parentStation || undefined,
-          }
+      const record = realtime?.rtStops.get(stopId);
+      if (record) {
+        return {
+          label: rtStopLabel(record),
+          location_type: 0,
+          parent_station: record.stop.parentStation || undefined,
+        };
+      }
+      return realtime && realtimeIds(realtime).stops.has(stopId)
+        ? { label: stopId, location_type: 0 }
         : null;
     },
   };
