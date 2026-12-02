@@ -289,6 +289,7 @@ export const de: Translation<typeof en> = {
   'vehicle.scheduledGone':
     'Seit {time} laut Fahrplan nicht mehr unterwegs. Alle folgenden Angaben sind die letzte Fahrplanposition.',
   'vehicle.rawScheduled': 'Fahrzeug laut Fahrplan (simuliert)',
+  'live.title': 'Live-Daten',
   'vehicle.live': 'Live',
   'vehicle.emptyId': 'leer im Feed',
   'vehicle.alerts': 'Meldungen',

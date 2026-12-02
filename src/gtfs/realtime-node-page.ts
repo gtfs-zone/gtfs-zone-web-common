@@ -27,9 +27,11 @@ import {
   vehicleRouteId,
 } from './entity-render';
 import {
+  isLive,
   renderEndpointStatus,
   type EndpointStatusOptions,
 } from './endpoint-status';
+import { liveDot } from '../ui/live-dot';
 import { entityRow } from './entity-row';
 import { roleIcon } from './feed-badges';
 import { isActiveNow } from './alerts';
@@ -451,6 +453,8 @@ export interface TreeNodeState {
   state: string;
   /** Epoch ms the state's age counts from, shown live beside it. */
   since?: number;
+  /** Realtime data is arriving: the row shows the live dot. */
+  live?: boolean;
 }
 
 /** What an endpoint's node row says about it. */
@@ -469,7 +473,12 @@ export function endpointNodeState(
     };
   }
   if (ep.lastFetchedAt) {
-    return { type, state: t('node.stateFetched'), since: ep.lastFetchedAt };
+    return {
+      type,
+      state: t('node.stateFetched'),
+      since: ep.lastFetchedAt,
+      live: isLive(ep),
+    };
   }
   return { type, state: t('node.stateWaiting') };
 }
@@ -489,7 +498,7 @@ export function treeNodeRows(
         badgeHtml:
           node.since === undefined
             ? undefined
-            : `<span class="text-xs opacity-60" data-since="${node.since}">${escHtml(formatRelative(node.since))}</span>`,
+            : `<span class="inline-flex items-center gap-1.5">${node.live ? liveDot() : ''}<span class="text-xs opacity-60" data-since="${node.since}">${escHtml(formatRelative(node.since))}</span></span>`,
       })
     )
     .join('')}</ul>`;

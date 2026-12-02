@@ -6,6 +6,7 @@
 import type { FeedSession } from './feed-session';
 import type { VehiclePosition } from './rt-types';
 import type { GTFSScheduled } from './scheduled';
+import { liveDot } from '../ui/live-dot';
 import { alertsForTrip } from './alerts';
 import type { RtIndex } from './rt-index';
 import type { RenderContext } from './entity-render';
@@ -376,6 +377,7 @@ export function vehiclePage<V extends VehiclePosition = VehiclePosition>(
     sharedIdBanner ? { body: sharedIdBanner } : null,
     {
       title: t(vehicle.scheduled ? 'vehicle.scheduled' : 'vehicle.live'),
+      titleExtra: live && !vehicle.scheduled ? liveDot() : undefined,
       body: vehicle.scheduled
         ? renderScheduledProps(vehicle)
         : propList([

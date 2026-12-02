@@ -288,6 +288,7 @@ export const fr: Translation<typeof en> = {
   'vehicle.scheduledGone':
     "Ne circule plus selon l'horaire depuis {time}. Tout ce qui suit est sa dernière position théorique.",
   'vehicle.rawScheduled': 'Véhicule théorique (simulé)',
+  'live.title': 'Données en direct',
   'vehicle.live': 'En direct',
   'vehicle.emptyId': 'vide dans le flux',
   'vehicle.alerts': 'Alertes',
