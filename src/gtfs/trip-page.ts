@@ -16,17 +16,14 @@ import type { GTFSScheduled, Route, Trip } from './scheduled';
 import type { LinkContext, PageRef, RenderContext } from './entity-render';
 import type { StopPageRef } from './breadcrumbs';
 import {
-  TRIP_RELATIONSHIP_NAMES,
-  TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   entityLink,
   escHtml,
   formatDelay,
-  formatRelative,
-  notReported,
   prop,
   propList,
   renderRawJson,
   routeBadge,
+  timestampWithAge,
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
@@ -52,6 +49,7 @@ import {
   type TripLocation,
 } from './tree-location';
 import { tripRun } from './trip-run';
+import { relationshipRow, routeRow } from './trip-rows';
 import { modificationRows, modificationsForTrip } from './trip-modifications';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { t } from '../i18n/messages';
@@ -227,18 +225,15 @@ function updateSection(
     body: propList([
       relationship === undefined
         ? ''
-        : fieldRow(
+        : relationshipRow(
             descriptorField('schedule_relationship'),
-            `${escHtml(TRIP_RELATIONSHIP_NAMES[relationship] ?? String(relationship))} ${mono(
-              TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ??
-                String(relationship)
-            )}`
+            relationship
           ),
       timestamp === undefined
         ? ''
         : fieldRow(
             gtfsRtField('TripUpdate', 'timestamp'),
-            `<span data-since="${timestamp * 1000}">${escHtml(formatRelative(timestamp * 1000))}</span>`
+            timestampWithAge(timestamp)
           ),
       delay === undefined
         ? ''
@@ -415,17 +410,11 @@ export function tripPage<
         },
     {
       body: propList([
-        fieldRow(
+        routeRow(
+          ctx,
           trip?.route_id ? tripField('route_id') : descriptorField('route_id'),
-          route
-            ? entityLink(
-                ctx,
-                { type: 'route', route_id: route.id },
-                route.short_name || route.long_name || route.id
-              )
-            : routeId
-              ? mono(routeId)
-              : notReported()
+          feed,
+          routeId
         ),
         original
           ? prop(
