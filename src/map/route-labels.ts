@@ -6,6 +6,7 @@
  */
 
 import type {
+  ExpressionSpecification,
   FilterSpecification,
   Map as MapLibreMap,
   SymbolLayerSpecification,
@@ -25,7 +26,13 @@ const LABEL_HEIGHT = 18;
 export interface RouteLabel {
   text: string;
   color: string;
+  textColor: string;
 }
+
+/** Prefix of the vehicle badge image ids; the rest is the route id. */
+const BADGE_IMAGE = 'route-badge|';
+const BADGE_FONT = '700 11px system-ui, sans-serif';
+const BADGE_HEIGHT = 16;
 
 /** The name shown for a route: short name, then long name, then the id. */
 export function routeLabelText(route: {
@@ -57,6 +64,32 @@ function labelImage(text: string, color: string): ImageData {
   ctx.fillStyle = color;
   ctx.fillText(text, w / 2, h / 2);
   return ctx.getImageData(0, 0, w * 2, h * 2);
+}
+
+/** `text` in a pill filled with `color`, white edge, as image data at 2x. */
+function badgeImage(text: string, color: string, textColor: string): ImageData {
+  const probe = document.createElement('canvas').getContext('2d')!;
+  probe.font = BADGE_FONT;
+  const h = BADGE_HEIGHT;
+  const w = Math.max(h, Math.ceil(probe.measureText(text).width) + 10);
+  const canvas = document.createElement('canvas');
+  canvas.width = (w + 2) * 2;
+  canvas.height = (h + 2) * 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
+  ctx.beginPath();
+  ctx.roundRect(1, 1, w, h, h / 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.font = BADGE_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textColor;
+  ctx.fillText(text, 1 + w / 2, 1 + h / 2 + 0.5);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 /**
@@ -96,6 +129,11 @@ export function routeLabelLayerSpec(
   };
 }
 
+/** The badge image of the feature's `route_id`, for vehicle labels. */
+export function routeBadgeImage(): ExpressionSpecification {
+  return ['concat', BADGE_IMAGE, ['get', 'route_id']];
+}
+
 /** Filter that labels only these routes. */
 export function routeLabelFilter(routeIds: string[]): FilterSpecification {
   return [
@@ -116,14 +154,23 @@ export function installRouteLabelImages(
   lookup: (routeId: string) => RouteLabel | null
 ): void {
   map.setMissingStyleImageResolver((id) => {
-    if (!id.startsWith(LABEL_IMAGE) || map.hasImage(id)) {
+    if (map.hasImage(id)) {
       return;
     }
-    const label = lookup(id.slice(LABEL_IMAGE.length));
-    if (label) {
-      map.addImage(id, labelImage(label.text, label.color), {
-        pixelRatio: 2,
-      });
+    if (id.startsWith(LABEL_IMAGE)) {
+      const label = lookup(id.slice(LABEL_IMAGE.length));
+      if (label) {
+        map.addImage(id, labelImage(label.text, label.color), {
+          pixelRatio: 2,
+        });
+      }
+    } else if (id.startsWith(BADGE_IMAGE)) {
+      const label = lookup(id.slice(BADGE_IMAGE.length));
+      if (label) {
+        map.addImage(id, badgeImage(label.text, label.color, label.textColor), {
+          pixelRatio: 2,
+        });
+      }
     }
   });
 }
@@ -137,8 +184,12 @@ export function clearRouteLabelImages(
   routeIds?: string[]
 ): void {
   const ids = routeIds
-    ? routeIds.map((id) => `${LABEL_IMAGE}${id}`)
-    : map.listImages().filter((id) => id.startsWith(LABEL_IMAGE));
+    ? routeIds.flatMap((id) => [`${LABEL_IMAGE}${id}`, `${BADGE_IMAGE}${id}`])
+    : map
+        .listImages()
+        .filter(
+          (id) => id.startsWith(LABEL_IMAGE) || id.startsWith(BADGE_IMAGE)
+        );
   for (const id of ids) {
     if (map.hasImage(id)) {
       map.removeImage(id);

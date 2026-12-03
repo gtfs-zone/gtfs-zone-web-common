@@ -2,7 +2,9 @@ import * as maplibregl from 'maplibre-gl';
 import type { GTFSScheduled } from '../gtfs/scheduled';
 import {
   hasPosition,
+  type AlertRecord,
   type RtExtras,
+  type ServiceAlert,
   type TripModifications,
   type VehiclePosition,
 } from '../gtfs/rt-types';
@@ -64,6 +66,17 @@ const DEFAULT_VIEW: MapView = {
 };
 
 type Bounds = [[number, number], [number, number]];
+
+/** The box around both, either of which may be null. */
+function unionBounds(a: Bounds | null, b: Bounds | null): Bounds | null {
+  if (!a || !b) {
+    return a ?? b;
+  }
+  return [
+    [Math.min(a[0][0], b[0][0]), Math.min(a[0][1], b[0][1])],
+    [Math.max(a[1][0], b[1][0]), Math.max(a[1][1], b[1][1])],
+  ];
+}
 
 /**
  * Map view and appearance live in localStorage rather than the URL: they are
@@ -330,6 +343,19 @@ export abstract class RtMapController<
     });
   }
 
+  /**
+   * Where each vehicle's delay comes from, for its ring colour. Read when
+   * `showVehicles` next draws; null draws every ring dark.
+   */
+  setVehicleDelaySource(source: ((v: V) => number | undefined) | null): void {
+    this.whenLoaded(() => this.layers.setVehicleDelaySource(source));
+  }
+
+  /** Alert markers above the stops the active alerts name. */
+  showStopAlerts(records: AlertRecord[]): void {
+    this.whenLoaded(() => this.layers.setStopAlerts(records));
+  }
+
   /** Draw the realtime `Shape` and `Stop` entities of the last poll. */
   showRealtimeExtras(extras: RtExtras): void {
     this.whenLoaded(() => this.layers.setRealtimeExtras(extras));
@@ -500,6 +526,47 @@ export abstract class RtMapController<
       return;
     }
     this.focusTripStops(() => undefined, stopIds, shapeId);
+  }
+
+  /**
+   * An alert's page: spotlight what its informed entities name and frame it.
+   * A stop selector lights the stop; a route selector with no stop lights the
+   * route and its stops; a trip selector lights its stops, else its route.
+   * An alert naming only agencies or route types keeps the view.
+   */
+  protected focusAlert(alert: ServiceAlert): void {
+    const stopIds = new Set<string>();
+    const routeIds = new Set<string>();
+    for (const e of alert.informedEntity ?? []) {
+      const tripId = e.trip?.tripId;
+      if (e.stopId) {
+        stopIds.add(e.stopId);
+      } else if (tripId) {
+        const times = this.feed?.stopTimesByTrip.get(tripId);
+        const routeId =
+          e.trip?.routeId || this.feed?.findTrip(tripId)?.route_id;
+        if (times?.length) {
+          times.forEach((t) => stopIds.add(t.stop_id));
+        } else if (routeId) {
+          routeIds.add(routeId);
+        }
+      } else if (e.routeId) {
+        routeIds.add(e.routeId);
+      }
+    }
+    if (stopIds.size === 0 && routeIds.size === 0) {
+      this.focusNone();
+      return;
+    }
+    const stops = [...stopIds];
+    const routes = [...routeIds];
+    this.layers.setFocus(null, stops, undefined, routes);
+    this.fitFocusBounds(
+      routes.reduce(
+        (box, id) => unionBounds(box, this.layers.routeBounds(id)),
+        this.layers.stopsBounds(stops)
+      )
+    );
   }
 
   /** Frame bounds whenever auto-zoom allows it. */

@@ -27,10 +27,20 @@ import type {
 import type { GTFSScheduled } from '../gtfs/scheduled';
 import {
   hasPosition,
+  type AlertRecord,
   type RtExtras,
   type VehiclePosition,
 } from '../gtfs/rt-types';
+import { isActiveNow } from '../gtfs/alerts';
+import { DELAY_RING_COLORS } from '../gtfs/map-key';
 import { RT_STOPS_CLICKAREA_LAYER, RtExtrasLayers } from './rt-extras-layers';
+import {
+  STOP_ALERTS_LAYER,
+  StopAlertLayers,
+  alertSeverity,
+  worseSeverity,
+  type StopAlertPoint,
+} from './stop-alert-layers';
 import { vehicleRouteId } from '../gtfs/entity-render';
 import {
   ROUTES_SOURCE_LAYER,
@@ -49,6 +59,7 @@ import {
   clearRouteLabelImages,
   installRouteLabelImages,
   routeLabelFilter,
+  routeBadgeImage,
   routeLabelLayerSpec,
   routeLabelText,
 } from './route-labels';
@@ -129,6 +140,7 @@ const VEHICLES_DOT_LAYER = 'vehicles-dot';
 const VEHICLES_ARROW_CASING_LAYER = 'vehicles-arrow-casing';
 const VEHICLES_ARROW_RING_LAYER = 'vehicles-arrow-ring';
 const VEHICLES_ARROW_LAYER = 'vehicles-arrow';
+const VEHICLES_LABEL_LAYER = 'vehicles-label';
 const VEHICLES_CLICKAREA_LAYER = 'vehicles-clickarea';
 
 /** The colored route line. The editor names this layer `routes-background`. */
@@ -153,6 +165,7 @@ const LAYER_ORDER = [
   VEHICLES_ARROW_CASING_LAYER,
   VEHICLES_ARROW_RING_LAYER,
   VEHICLES_ARROW_LAYER,
+  VEHICLES_LABEL_LAYER,
   VEHICLES_CLICKAREA_LAYER,
 ] as const;
 
@@ -174,6 +187,7 @@ const STOP_LAYERS = [
  */
 const HIT_LAYERS = [
   VEHICLES_CLICKAREA_LAYER,
+  STOP_ALERTS_LAYER,
   STOPS_CLICKAREA_LAYER,
   RT_STOPS_CLICKAREA_LAYER,
   ROUTES_CLICKAREA_LAYER,
@@ -270,6 +284,50 @@ function stopStyle(accent: string): StopStyleOptions {
 /** Outer ring of every vehicle, so a route-colored marker reads on top of its
  *  own route line; the white inner ring keeps it readable on dark basemaps. */
 const VEHICLE_CASING_COLOR = '#0f172a';
+
+/** Outer ring colour by `delay_class`, the same rule as `formatDelay`. */
+function delayRing(): ExpressionSpecification {
+  return [
+    'match',
+    ['get', 'delay_class'],
+    ...Object.entries(DELAY_RING_COLORS).flatMap(([cls, [token, fallback]]) => [
+      cls,
+      resolveThemeColor(token, fallback),
+    ]),
+    VEHICLE_CASING_COLOR,
+  ] as unknown as ExpressionSpecification;
+}
+
+/** `formatDelay`'s classes: under a minute either way, early, under 5 min late, later. */
+function delayClass(seconds: number | undefined): string {
+  if (seconds === undefined) {
+    return '';
+  }
+  if (Math.abs(seconds) < 60) {
+    return 'on-time';
+  }
+  if (seconds < 0) {
+    return 'early';
+  }
+  return seconds < 300 ? 'late' : 'very-late';
+}
+
+/** Vehicle badges show from this zoom. */
+const VEHICLE_LABEL_MIN_ZOOM = 15;
+
+/**
+ * Gap from a vehicle's centre to its badge's left edge by zoom: about the
+ * dot's radius, so the badge touches the vehicle's side.
+ */
+const VEHICLE_LABEL_OFFSET = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  15,
+  ['literal', [7, 0]],
+  18,
+  ['literal', [11, 0]],
+] as unknown as ExpressionSpecification;
 
 /** Fill of a scheduled (simulated) vehicle; its route color moves to the edge. */
 const VEHICLE_SCHEDULED_FILL = '#ffffff';
@@ -510,15 +568,28 @@ export class LayerManager<
   private stopStyle = stopStyle(this.accent);
   /** Realtime `Shape` and `Stop` entities. */
   private extras: RtExtrasLayers;
+  private stopAlerts: StopAlertLayers;
+  private alertRecords: AlertRecord[] = [];
+  /** Delay in seconds of a vehicle, from the app's trip updates. */
+  private vehicleDelay: ((v: V) => number | undefined) | null = null;
+  /** Routes spotlit with no focus target, from `setFocus`. */
+  private focusRouteIds: string[] | null = null;
 
   constructor(map: MapLibreMap, vehicleExtra?: VehicleExtra<V, X>) {
     this.map = map;
     this.extras = new RtExtrasLayers(map, this.accent);
+    this.stopAlerts = new StopAlertLayers(map);
     this.vehicleExtra = vehicleExtra ?? null;
     map.on('moveend', () => this.rescaleVehicles());
     installRouteLabelImages(map, (routeId) => {
       const route = this.feed?.routes.get(routeId);
-      return route ? { text: routeLabelText(route), color: route.color } : null;
+      return route
+        ? {
+            text: routeLabelText(route),
+            color: route.color,
+            textColor: route.text_color,
+          }
+        : null;
     });
   }
 
@@ -571,6 +642,7 @@ export class LayerManager<
       clearRouteLabelImages(this.map);
     }
     this.refreshStopFade(feed?.stopTiles.stops ?? 0);
+    this.setStopAlerts(this.alertRecords);
     // A new feed almost never contains the old focus; AppState clears it
     // separately, but the map's own spotlight and feature state have to go now
     // either way. setFocus(null) wipes every source's feature state, so a stale
@@ -599,6 +671,51 @@ export class LayerManager<
     this.syncFeatureState();
   }
 
+  /** Where `buildVehicles` reads each vehicle's delay from; null for none. */
+  setVehicleDelaySource(source: ((v: V) => number | undefined) | null): void {
+    this.vehicleDelay = source;
+  }
+
+  /** Markers above the drawn stops the active alerts name, most severe per stop. */
+  setStopAlerts(records: AlertRecord[]): void {
+    this.alertRecords = records;
+    const feed = this.feed;
+    const byStop = new Map<string, StopAlertPoint>();
+    for (const record of records) {
+      if (!feed || !isActiveNow(record.alert)) {
+        continue;
+      }
+      const severity = alertSeverity(record.alert.severityLevel);
+      const stopIds = new Set(
+        this.drawnStopIds(
+          (record.alert.informedEntity ?? []).flatMap((e) =>
+            e.stopId ? [e.stopId] : []
+          )
+        )
+      );
+      for (const stopId of stopIds) {
+        const stop = feed.stops.get(stopId);
+        if (!stop) {
+          continue;
+        }
+        const point = byStop.get(stopId);
+        if (point) {
+          point.severity = worseSeverity(point.severity, severity);
+          point.count++;
+        } else {
+          byStop.set(stopId, {
+            stopId,
+            lon: stop.lon,
+            lat: stop.lat,
+            severity,
+            count: 1,
+          });
+        }
+      }
+    }
+    this.stopAlerts.setData([...byStop.values()]);
+  }
+
   /** Draw the realtime `Shape` and `Stop` entities of the last poll. */
   setRealtimeExtras(extras: RtExtras): void {
     this.extras.setData(extras);
@@ -609,9 +726,15 @@ export class LayerManager<
   /**
    * `stopIds` spotlights those stops, as a route focus does its own: a trip
    * the schedule lacks, focused with its vehicle (or nothing) as the target.
-   * `shapeId` highlights a realtime shape.
+   * `shapeId` highlights a realtime shape. `routeIds` spotlights those routes
+   * and their stops when there is no target (an alert's routes).
    */
-  setFocus(target: FocusTarget, stopIds?: string[], shapeId?: string): void {
+  setFocus(
+    target: FocusTarget,
+    stopIds?: string[],
+    shapeId?: string,
+    routeIds?: string[]
+  ): void {
     this.extras.setFocus(
       target?.kind === 'stop' && !this.feed?.stops.has(target.id)
         ? target.id
@@ -626,21 +749,36 @@ export class LayerManager<
         ? { kind: 'stop', id: this.drawnAncestor(target.id) }
         : target;
 
+    this.focusRouteIds = !target && routeIds?.length ? routeIds : null;
     // Route focus spotlights the route and its stops; anything else clears it.
     this.wantedRouteStopIds =
       target?.kind === 'route'
         ? this.stopIdsForRoute(target.id)
-        : this.drawnStopIds(stopIds ?? []);
-    const routeIds = target?.kind === 'route' ? [target.id] : null;
+        : [
+            ...new Set([
+              ...this.drawnStopIds(stopIds ?? []),
+              ...(this.focusRouteIds ?? []).flatMap((id) =>
+                this.stopIdsForRoute(id)
+              ),
+            ]),
+          ];
+    const dimRouteIds =
+      target?.kind === 'route' ? [target.id] : this.focusRouteIds;
     this.applyStopDim();
     this.applySpotlight(this.spotlightRouteIds());
-    this.applyVehicleDim(routeIds);
+    this.applyVehicleDim(dimRouteIds);
     this.syncFeatureState();
   }
 
-  /** Routes to spotlight: the focused route, or the focused vehicle's route. */
+  /**
+   * Routes to spotlight: the focused route, the focused vehicle's route, or
+   * the routes focused without a target.
+   */
   private spotlightRouteIds(): string[] | null {
     const target = this.focus;
+    if (!target) {
+      return this.focusRouteIds;
+    }
     if (target?.kind === 'route') {
       return [target.id];
     }
@@ -784,6 +922,7 @@ export class LayerManager<
    */
   private applyStopDim(): void {
     const dim = this.wantedRouteStopIds.length > 0 ? SPOTLIGHT_STOP_DIM : null;
+    this.stopAlerts.setLit(dim === null ? null : this.wantedRouteStopIds);
     if (this.map.getLayer(STOPS_BACKGROUND_LAYER)) {
       const fade = this.stopFade(dim);
       this.map.setPaintProperty(STOPS_BACKGROUND_LAYER, 'circle-opacity', fade);
@@ -908,6 +1047,7 @@ export class LayerManager<
       VEHICLES_ARROW_CASING_LAYER,
       VEHICLES_ARROW_RING_LAYER,
       VEHICLES_ARROW_LAYER,
+      VEHICLES_LABEL_LAYER,
     ]) {
       if (this.map.getLayer(id)) {
         this.map.setPaintProperty(id, 'icon-opacity', opacity);
@@ -1065,7 +1205,8 @@ export class LayerManager<
     this.addSources();
     this.addLayers();
     // Neither paint overrides nor feature state survive a style swap.
-    const routeIds = this.focus?.kind === 'route' ? [this.focus.id] : null;
+    const routeIds =
+      this.focus?.kind === 'route' ? [this.focus.id] : this.focusRouteIds;
     this.applyStopDim();
     this.applySpotlight(this.spotlightRouteIds());
     this.applyVehicleDim(routeIds);
@@ -1074,6 +1215,7 @@ export class LayerManager<
 
   clear(): void {
     this.extras.remove();
+    this.stopAlerts.remove();
     for (const id of LAYER_ORDER) {
       if (this.map.getLayer(id)) {
         this.map.removeLayer(id);
@@ -1133,6 +1275,7 @@ export class LayerManager<
       );
     }
     this.addVehicleLayers();
+    this.stopAlerts.addTo(undefined);
   }
 
   private addRouteLayers(): void {
@@ -1424,7 +1567,7 @@ export class LayerManager<
       filter: noBearing,
       paint: {
         'circle-radius': sized(VEHICLES_CASING_LAYER, 'circle-radius'),
-        'circle-color': VEHICLE_CASING_COLOR,
+        'circle-color': delayRing(),
       },
     });
 
@@ -1452,11 +1595,7 @@ export class LayerManager<
         image,
       ] as unknown as ExpressionSpecification;
     for (const [id, image, color] of [
-      [
-        VEHICLES_ARROW_CASING_LAYER,
-        wide('vehicle-arrow-casing'),
-        VEHICLE_CASING_COLOR,
-      ],
+      [VEHICLES_ARROW_CASING_LAYER, wide('vehicle-arrow-casing'), delayRing()],
       [VEHICLES_ARROW_RING_LAYER, wide('vehicle-arrow-ring'), inner],
       [VEHICLES_ARROW_LAYER, 'vehicle-arrow', fill],
     ] as const) {
@@ -1478,6 +1617,24 @@ export class LayerManager<
         },
       });
     }
+
+    // The route's badge against each vehicle: filled in the route colour, unlike
+    // the line labels. Badges collide with each other but never hide a vehicle.
+    this.map.addLayer({
+      id: VEHICLES_LABEL_LAYER,
+      type: 'symbol',
+      source: VEHICLES_SOURCE,
+      minzoom: VEHICLE_LABEL_MIN_ZOOM,
+      filter: ['==', ['get', 'has_label'], true],
+      layout: {
+        'icon-image': routeBadgeImage(),
+        'icon-anchor': 'left',
+        'icon-offset': VEHICLE_LABEL_OFFSET,
+        'icon-allow-overlap': false,
+        'icon-ignore-placement': false,
+        'icon-padding': 2,
+      },
+    });
 
     // Never smaller than the largest drawn vehicle (focused halo aside): the
     // clickarea is the sole hit-test layer, same contract as the stops one.
@@ -1590,6 +1747,9 @@ export class LayerManager<
           continue;
         }
         const props = feature.properties ?? {};
+        if (layer === STOP_ALERTS_LAYER && props.stop_id) {
+          return { kind: 'stop', id: String(props.stop_id) };
+        }
         if (layer === VEHICLES_CLICKAREA_LAYER && props.vehicle_id) {
           return {
             ...(this.vehicleExtra?.target(props) ?? ({} as X)),
@@ -1646,6 +1806,8 @@ export class LayerManager<
           color: route?.color ?? VEHICLE_UNMATCHED_COLOR,
           route_id: routeId ?? '',
           trip_id: v.tripId ?? '',
+          delay_class: delayClass(this.vehicleDelay?.(v)),
+          has_label: Boolean(route),
         },
       };
     });
