@@ -1,3 +1,9 @@
+## v7.31.0 (2026-12-03)
+
+### Feat
+
+- **map**: route badges, delay rings and stop alert markers
+
 ## v7.30.0 (2026-12-02)
 
 ### Feat
