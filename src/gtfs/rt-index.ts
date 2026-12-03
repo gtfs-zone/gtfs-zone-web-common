@@ -587,6 +587,35 @@ export class RtIndex<V extends VehiclePosition = VehiclePosition> {
   }
 
   /**
+   * A vehicle's delay in seconds, positive late: the first prediction at or
+   * after its current stop, else the first not yet in the past. Undefined
+   * when its trip has no update or no prediction carries a delay.
+   */
+  delayForVehicle(vehicle: VehiclePosition): number | undefined {
+    const entry = this.entryByVehicle.get(vehicle.key);
+    if (!entry) {
+      return undefined;
+    }
+    const withDelay = entry.predictions
+      .map((p) => ({
+        p,
+        delay: p.arrivalEvent.delay ?? p.departureEvent.delay ?? p.delay,
+      }))
+      .filter((d) => d.delay !== undefined);
+    const seq = this.stopSequenceFor(vehicle)?.sequence;
+    const atStop =
+      seq === undefined
+        ? undefined
+        : withDelay.find(
+            (d) => d.p.stop_sequence !== undefined && d.p.stop_sequence >= seq
+          );
+    const upcoming = withDelay.find(
+      (d) => d.p.time === undefined || d.p.time >= this.nowSeconds
+    );
+    return (atStop ?? upcoming ?? withDelay.at(-1))?.delay;
+  }
+
+  /**
    * The trip page a vehicle links to: its trip update's, which carries the
    * start time or entity id when the poll needs them, else its own trip's.
    */

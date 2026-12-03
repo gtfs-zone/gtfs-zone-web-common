@@ -381,6 +381,25 @@ in two pages:
 the month grid from a text input, `mountCalendar(container, options)` renders
 it open in place and returns `{ value(), update(changes) }`.
 
+## Realtime map marks
+
+`RtMapController` draws three marks beyond the vehicles themselves:
+
+- Route badge: the route's short name in a pill of the route colour against
+  each vehicle, from zoom 15. No wiring.
+- Delay ring: the vehicle's outer ring in the `formatDelay` colours.
+  `setVehicleDelaySource(fn)` gives each vehicle's delay in seconds (the
+  viewer passes `RtIndex.delayForVehicle`); without it the ring stays dark.
+- Stop alerts: a square marker over each drawn stop an active alert names,
+  coloured by the worst severity there, from zoom 11. The app calls
+  `showStopAlerts(records)` on every alerts poll. A click selects the stop.
+  While stops are spotlit, markers off them dim.
+
+`focusAlert(alert)` frames and spotlights what an alert names: its stops, a
+route-only selector's route, a trip's stops (else its route). An alert naming
+only agencies or route types keeps the view. `realtimeKeyRows()` from
+`gtfs/map-key` gives the map key rows for all three marks.
+
 ## Releasing
 
 `gh workflow run release.yml` runs `cz bump` on `main`, which writes the version
