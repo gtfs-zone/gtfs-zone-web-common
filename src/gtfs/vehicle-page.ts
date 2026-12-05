@@ -11,8 +11,6 @@ import { alertsForTrip } from './alerts';
 import type { RtIndex } from './rt-index';
 import type { RenderContext } from './entity-render';
 import {
-  TRIP_RELATIONSHIP_NAMES,
-  TRIP_SCHEDULE_RELATIONSHIP_LABELS,
   VEHICLE_STATUS_LABELS,
   entityLink,
   escHtml,
@@ -32,6 +30,7 @@ import { stopTimeChangeNotes } from './stop-time-changes';
 import { carriageTrain } from './carriages';
 import { countBadge } from './entity-row';
 import { vehicleProps } from './vehicle-props';
+import { relationshipRow, routeRow } from './trip-rows';
 import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
@@ -101,34 +100,14 @@ function renderAddedTripRoute(
       notReported(t('vehicle.notInSchedule'))
     );
   }
-  const route = vehicle.routeId ? feed?.routes.get(vehicle.routeId) : undefined;
-  const routeHtml = !vehicle.routeId
-    ? notReported(t('vehicle.noRouteId'))
-    : route
-      ? entityLink(
-          ctx,
-          { type: 'route', route_id: route.id },
-          route.short_name || route.long_name || route.id
-        )
-      : `<span class="font-mono">${escHtml(vehicle.routeId)}</span>`;
-  return fieldRow(
-    descriptorField('route_id'),
-    `${routeHtml} ${tripRelationshipMark(rel)}`
-  );
+  return routeRow(ctx, descriptorField('route_id'), feed, vehicle.routeId, {
+    missing: t('vehicle.noRouteId'),
+    extraHtml: tripRelationshipMark(rel),
+  });
 }
 
 const descriptorField = (name: string): FieldRef =>
   gtfsRtField('TripDescriptor', name);
-
-/** A trip's schedule_relationship in plain language, with the spec value. */
-function relationshipValue(relationship: number | undefined): string {
-  if (relationship === undefined) {
-    return notReported();
-  }
-  const spec =
-    TRIP_SCHEDULE_RELATIONSHIP_LABELS[relationship] ?? String(relationship);
-  return `${escHtml(TRIP_RELATIONSHIP_NAMES[relationship] ?? spec)} <span class="font-mono">${escHtml(spec)}</span>`;
-}
 
 /** The trip_id, linked to its trip page. */
 function tripLink(ctx: Ctx, rt: RtIndex, vehicle: VehiclePosition): string {
@@ -184,14 +163,7 @@ function tripSection(
   const mark = current ? ` ${stopSequenceMark(vehicle, current)}` : '';
 
   const routeProp = trip
-    ? fieldRow(
-        gtfsField('trips.txt', 'route_id'),
-        entityLink(
-          ctx,
-          { type: 'route', route_id: trip.route_id },
-          feed?.routes.get(trip.route_id)?.short_name || trip.route_id
-        )
-      )
+    ? routeRow(ctx, gtfsField('trips.txt', 'route_id'), feed, trip.route_id)
     : renderAddedTripRoute(ctx, feed, vehicle);
 
   return {
@@ -201,9 +173,9 @@ function tripSection(
       routeProp,
       vehicle.scheduled
         ? ''
-        : fieldRow(
+        : relationshipRow(
             descriptorField('schedule_relationship'),
-            relationshipValue(vehicle.scheduleRelationship)
+            vehicle.scheduleRelationship
           ),
       trip?.headsign
         ? fieldRow(
