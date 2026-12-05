@@ -1,3 +1,9 @@
+## v7.31.1 (2026-12-05)
+
+### Refactor
+
+- share route, schedule_relationship and timestamp rows between trip and vehicle pages
+
 ## v7.31.0 (2026-12-03)
 
 ### Feat
