@@ -1,3 +1,10 @@
+## v7.32.0 (2026-12-06)
+
+### Feat
+
+- **nav-icons**: check icon
+- shared Check issue list and instance list
+
 ## v7.31.1 (2026-12-05)
 
 ### Refactor
