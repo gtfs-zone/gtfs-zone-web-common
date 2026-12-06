@@ -1,0 +1,444 @@
+/**
+ * Instance list: the second level of a Check view.
+ *
+ * Every instance of one issue, with what a fix would change on each (old ->
+ * new value, or a short text such as "delete"), a search box, and, when the
+ * host passes actions, a checkbox per fixable instance and one button per
+ * action that runs on the selection only. An instance of a grouped problem
+ * (a duplicate cluster) lists its members under it.
+ *
+ * The host supplies the instances and runs the actions; it confirms, writes
+ * and then calls `setInstances` with the re-checked list. Selection survives a
+ * filter change (the status line says how many selected rows the filter
+ * hides) and `setInstances` drops ids that are gone.
+ *
+ * Generic: no GTFS or app types, escaping only.
+ */
+
+import { escapeHtml } from '../util/escape-html';
+import { formatNumber } from '../i18n/fmt';
+import { t } from '../i18n/messages';
+import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
+import { severityBadge, specLink, type IssueSeverity } from './issue-list';
+
+/** Instances drawn per page. */
+const INSTANCE_PAGE_SIZE = 100;
+
+/** What a fix would do to one instance. */
+export type InstanceChange = { from: string; to: string } | { text: string };
+
+export interface IssueInstanceMember {
+  label: string;
+  detail?: string;
+  /** Whether the host can open this member's page. */
+  link?: boolean;
+}
+
+export interface IssueInstance {
+  /** Stable across re-checks, so a selection can follow it. */
+  id: string;
+  label: string;
+  detail?: string;
+  /** Omitted: no automatic fix, the instance only links to its page. */
+  change?: InstanceChange;
+  members?: IssueInstanceMember[];
+  /** Whether the host can open this instance's page. */
+  link?: boolean;
+}
+
+export interface InstanceAction {
+  id: string;
+  label: string;
+  /** Deletes rows: the button is red. */
+  destructive?: boolean;
+}
+
+export interface InstanceListState {
+  needle: string;
+  selected: string[];
+}
+
+export interface InstanceListOptions {
+  title: string;
+  severity: IssueSeverity;
+  why?: string;
+  specUrl?: string;
+  instances: IssueInstance[];
+  /** No actions: a read-only list without checkboxes. */
+  actions?: InstanceAction[];
+  /** State to start from, e.g. restored from the URL. */
+  initial?: Partial<InstanceListState>;
+  /** Draw at least this many rows at once, to restore a scroll position. */
+  initialRows?: number;
+  onBack?(): void;
+  onOpen?(instance: IssueInstance, member?: IssueInstanceMember): void;
+  /** Runs one action on the selected ids. Buttons are disabled meanwhile. */
+  onAction?(actionId: string, ids: string[]): void | Promise<void>;
+  onStateChange?(state: InstanceListState): void;
+}
+
+export interface InstanceListHandle {
+  /** Replaces the instances, keeping the selected ids still present. */
+  setInstances(instances: IssueInstance[]): void;
+  state(): InstanceListState;
+  destroy(): void;
+}
+
+/** Whether the instance has an automatic fix, so it can be selected. */
+function isFixable(instance: IssueInstance): boolean {
+  return instance.change !== undefined;
+}
+
+function changeText(change: InstanceChange): string {
+  return 'text' in change ? change.text : `${change.from} -> ${change.to}`;
+}
+
+/** Whether an instance matches a needle, already trimmed and lowercased. */
+export function matchInstance(
+  instance: IssueInstance,
+  needle: string
+): boolean {
+  const parts = [
+    instance.label,
+    instance.detail ?? '',
+    instance.change ? changeText(instance.change) : '',
+    ...(instance.members ?? []).map((m) => `${m.label} ${m.detail ?? ''}`),
+  ];
+  return parts.join(' ').toLowerCase().includes(needle);
+}
+
+function renderChange(change: InstanceChange): string {
+  if ('text' in change) {
+    return `<span class="text-xs">${escapeHtml(change.text)}</span>`;
+  }
+  return `<span class="text-xs"><span class="line-through opacity-60">${escapeHtml(change.from)}</span> -&gt; <span>${escapeHtml(change.to)}</span></span>`;
+}
+
+function renderLabel(
+  text: string,
+  link: boolean | undefined,
+  attrs: string
+): string {
+  return link
+    ? `<button type="button" class="link link-hover text-left"${attrs}>${escapeHtml(text)}</button>`
+    : `<span>${escapeHtml(text)}</span>`;
+}
+
+function renderMembers(instance: IssueInstance, index: number): string {
+  if (!instance.members || instance.members.length === 0) {
+    return '';
+  }
+  const items = instance.members
+    .map((member, m) => {
+      const detail = member.detail
+        ? ` <span class="opacity-50">${escapeHtml(member.detail)}</span>`
+        : '';
+      return `<li>${renderLabel(member.label, member.link, ` data-instance-open="${index}" data-instance-member="${m}"`)}${detail}</li>`;
+    })
+    .join('');
+  return `<ul class="ml-4 list-disc list-inside text-xs opacity-80">${items}</ul>`;
+}
+
+function renderCheckbox(
+  instance: IssueInstance,
+  index: number,
+  checked: boolean
+): string {
+  if (!isFixable(instance)) {
+    return `<input type="checkbox" class="checkbox checkbox-sm mt-0.5" disabled title="${escapeHtml(t('instance.noFix'))}" aria-label="${escapeHtml(t('instance.noFix'))}" />`;
+  }
+  return `<input type="checkbox" class="checkbox checkbox-sm mt-0.5" data-instance-check="${index}" aria-label="${escapeHtml(instance.label)}"${checked ? ' checked' : ''} />`;
+}
+
+/** One instance row. `selectable` adds the checkbox column. */
+export function renderInstanceRow(
+  instance: IssueInstance,
+  index: number,
+  selectable: boolean,
+  checked: boolean
+): string {
+  const detail = instance.detail
+    ? ` <span class="text-xs opacity-50">${escapeHtml(instance.detail)}</span>`
+    : '';
+  const change = instance.change
+    ? renderChange(instance.change)
+    : `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`;
+  return `
+    <li class="flex items-start gap-2 py-1" data-instance-row="${index}">
+      ${selectable ? renderCheckbox(instance, index, checked) : ''}
+      <div class="min-w-0 flex-1">
+        <div class="text-sm">${renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
+        ${change}
+        ${renderMembers(instance, index)}
+      </div>
+    </li>
+  `;
+}
+
+function renderShell(options: InstanceListOptions): string {
+  const back = options.onBack
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-instance-back>${escapeHtml(t('instance.back'))}</button>`
+    : '';
+  const why = options.why
+    ? `<p class="text-xs opacity-60">${escapeHtml(options.why)}</p>`
+    : '';
+  const selectable = (options.actions ?? []).length > 0;
+  const selectTools = selectable
+    ? `
+      <button type="button" class="btn btn-ghost btn-xs" data-instance-select-matching></button>
+      <button type="button" class="btn btn-ghost btn-xs" data-instance-clear>${escapeHtml(t('instance.clear'))}</button>
+    `
+    : '';
+  const actions = (options.actions ?? [])
+    .map(
+      (action) =>
+        `<button type="button" class="btn btn-sm ${action.destructive ? 'btn-error' : 'btn-primary'}" data-instance-action="${escapeHtml(action.id)}" data-label="${escapeHtml(action.label)}"></button>`
+    )
+    .join('');
+  return `
+    <div class="flex flex-col gap-2 min-h-0 h-full">
+      <div class="flex items-center gap-2">
+        ${back}
+        <h3 class="font-semibold text-sm flex-1 min-w-0">${escapeHtml(options.title)}</h3>
+        <span data-instance-count></span>
+        ${specLink(options.specUrl)}
+      </div>
+      ${why}
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="search" class="input input-sm w-full max-w-xs" data-instance-search placeholder="${escapeHtml(t('list.search'))}" />
+        ${selectTools}
+      </div>
+      <p class="text-xs opacity-60" data-instance-selection></p>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <ul class="divide-y divide-base-200" data-instance-list></ul>
+      </div>
+      ${actions ? `<div class="flex flex-wrap justify-end gap-2">${actions}</div>` : ''}
+    </div>
+  `;
+}
+
+/** Mounts the list on `root`, replacing its contents. */
+export function mountInstanceList(
+  root: HTMLElement,
+  options: InstanceListOptions
+): InstanceListHandle {
+  const tag = `[InstanceList ${options.title}]`;
+  const selectable = (options.actions ?? []).length > 0;
+  let instances = options.instances;
+  let needle = options.initial?.needle ?? '';
+  const selected = new Set<string>(options.initial?.selected ?? []);
+  let busy = false;
+
+  root.innerHTML = renderShell(options);
+  const q = <E extends Element>(selector: string): E | null =>
+    root.querySelector<E>(selector);
+  const listEl = q<HTMLElement>('[data-instance-list]');
+  const search = q<HTMLInputElement>('[data-instance-search]');
+  if (!listEl || !search) {
+    throw new Error(`${tag} shell is missing its list or search box`);
+  }
+  search.value = needle;
+
+  const indexes = (): number[] => instances.map((_, i) => i);
+  const matching = (): IssueInstance[] => {
+    const n = needle.trim().toLowerCase();
+    return n ? instances.filter((i) => matchInstance(i, n)) : instances;
+  };
+
+  const lazy: LazyList<number> = mountLazyList<number>(listEl, {
+    name: `instances ${options.title}`,
+    items: indexes(),
+    pageSize: INSTANCE_PAGE_SIZE,
+    initialNeedle: needle,
+    initialRows: options.initialRows,
+    empty: t('instance.none'),
+    renderPage: (slice) =>
+      slice
+        .map((i) =>
+          renderInstanceRow(
+            instances[i],
+            i,
+            selectable,
+            selected.has(instances[i].id)
+          )
+        )
+        .join(''),
+    match: (i, n) => matchInstance(instances[i], n),
+  });
+
+  const emitState = (): void => {
+    options.onStateChange?.({ needle, selected: [...selected] });
+  };
+
+  /** Counts, the selection line and the button states. */
+  const refreshControls = (): void => {
+    const count = q<HTMLElement>('[data-instance-count]');
+    if (count) {
+      count.innerHTML = severityBadge(options.severity, instances.length);
+    }
+    if (!selectable) {
+      return;
+    }
+    const fixableMatching = matching().filter(isFixable);
+    const visible = new Set(matching().map((i) => i.id));
+    const hidden = [...selected].filter((id) => !visible.has(id)).length;
+    const line = q<HTMLElement>('[data-instance-selection]');
+    if (line) {
+      line.textContent =
+        hidden > 0
+          ? t('instance.selectedHidden', {
+              count: selected.size,
+              hidden: formatNumber(hidden),
+            })
+          : t('instance.selected', { count: selected.size });
+    }
+    const selectMatching = q<HTMLButtonElement>(
+      '[data-instance-select-matching]'
+    );
+    if (selectMatching) {
+      selectMatching.textContent = t('instance.selectMatching', {
+        count: fixableMatching.length,
+      });
+      selectMatching.disabled = busy || fixableMatching.length === 0;
+    }
+    const clear = q<HTMLButtonElement>('[data-instance-clear]');
+    if (clear) {
+      clear.disabled = busy || selected.size === 0;
+    }
+    root
+      .querySelectorAll<HTMLButtonElement>('[data-instance-action]')
+      .forEach((button) => {
+        button.textContent = `${button.dataset.label ?? ''} (${formatNumber(selected.size)})`;
+        button.disabled = busy || selected.size === 0;
+        button.title = busy
+          ? t('instance.running')
+          : selected.size === 0
+            ? t('instance.selectFirst')
+            : '';
+      });
+  };
+
+  /** Ticks the drawn checkboxes to match `selected`. */
+  const syncChecks = (): void => {
+    root
+      .querySelectorAll<HTMLInputElement>('[data-instance-check]')
+      .forEach((box) => {
+        const instance = instances[Number(box.dataset.instanceCheck)];
+        box.checked = instance !== undefined && selected.has(instance.id);
+      });
+  };
+
+  const unbindSearch = bindListSearch(search, (value) => {
+    needle = value;
+    lazy.setNeedle(value);
+    refreshControls();
+    emitState();
+  });
+
+  const runAction = async (actionId: string): Promise<void> => {
+    if (busy || selected.size === 0 || !options.onAction) {
+      return;
+    }
+    const ids = [...selected];
+    console.log(`${tag} ${actionId} on ${ids.length} selected`);
+    busy = true;
+    refreshControls();
+    try {
+      await options.onAction(actionId, ids);
+    } catch (error) {
+      console.error(`${tag} ${actionId} failed:`, error);
+    } finally {
+      busy = false;
+      refreshControls();
+    }
+  };
+
+  const onChange = (event: Event): void => {
+    const box = (event.target as Element).closest<HTMLInputElement>(
+      '[data-instance-check]'
+    );
+    const instance = box && instances[Number(box.dataset.instanceCheck)];
+    if (!box || !instance) {
+      return;
+    }
+    if (box.checked) {
+      selected.add(instance.id);
+    } else {
+      selected.delete(instance.id);
+    }
+    refreshControls();
+    emitState();
+  };
+
+  const onClick = (event: Event): void => {
+    const target = event.target as Element;
+    if (target.closest('[data-instance-back]')) {
+      options.onBack?.();
+      return;
+    }
+    if (target.closest('[data-instance-select-matching]')) {
+      matching()
+        .filter(isFixable)
+        .forEach((i) => selected.add(i.id));
+      syncChecks();
+      refreshControls();
+      emitState();
+      return;
+    }
+    if (target.closest('[data-instance-clear]')) {
+      selected.clear();
+      syncChecks();
+      refreshControls();
+      emitState();
+      return;
+    }
+    const action = target.closest<HTMLElement>('[data-instance-action]');
+    if (action?.dataset.instanceAction) {
+      void runAction(action.dataset.instanceAction);
+      return;
+    }
+    const open = target.closest<HTMLElement>('[data-instance-open]');
+    if (open) {
+      const instance = instances[Number(open.dataset.instanceOpen)];
+      if (!instance) {
+        return;
+      }
+      const memberIndex = open.dataset.instanceMember;
+      options.onOpen?.(
+        instance,
+        memberIndex === undefined
+          ? undefined
+          : instance.members?.[Number(memberIndex)]
+      );
+    }
+  };
+
+  root.addEventListener('change', onChange);
+  root.addEventListener('click', onClick);
+  refreshControls();
+
+  return {
+    setInstances(next: IssueInstance[]): void {
+      instances = next;
+      const present = new Set(next.filter(isFixable).map((i) => i.id));
+      for (const id of [...selected]) {
+        if (!present.has(id)) {
+          selected.delete(id);
+        }
+      }
+      console.log(
+        `${tag} ${next.length} instances, ${selected.size} still selected`
+      );
+      lazy.setItems(indexes(), { keep: true });
+      refreshControls();
+      emitState();
+    },
+    state: () => ({ needle, selected: [...selected] }),
+    destroy(): void {
+      unbindSearch();
+      lazy.destroy();
+      root.removeEventListener('change', onChange);
+      root.removeEventListener('click', onClick);
+    },
+  };
+}

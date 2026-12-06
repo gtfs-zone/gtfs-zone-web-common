@@ -46,6 +46,8 @@ These apply here and in every consumer:
   inputs behind `swap` icon buttons are the only checkboxes.
 - Rows picked from a list are highlighted with `SELECTED_ROW_CLASS` from
   `gtfs-zone-web-common/ui/selectable-row`, not a per-row checkbox.
+  The exception is picking many rows for one action (a Check instance
+  list, `ui/instance-list`): those get a checkbox each.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
 - Disable, don't hide, conditional action buttons: render the control
