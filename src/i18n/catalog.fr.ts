@@ -65,6 +65,27 @@ export const fr: Translation<typeof en> = {
   'list.noMatch': 'Aucun résultat pour « {needle} »',
   'list.search': 'Rechercher',
 
+  'issue.none': 'Aucun problème trouvé',
+  'issue.spec': 'Spécification',
+  'issue.severity.error': 'Erreurs',
+  'issue.severity.warning': 'Avertissements',
+  'issue.severity.cleanup': 'Nettoyage',
+  'issue.severity.storage': 'Stockage',
+  'instance.back': 'Tous les problèmes',
+  'instance.none': 'Plus aucune occurrence',
+  'instance.noFix':
+    'Pas de correction automatique : ouvrez-la pour la modifier à la main',
+  'instance.clear': 'Vider la sélection',
+  'instance.selectMatching': 'Tout sélectionner parmi les résultats ({count})',
+  'instance.selected_one': '{count} sélectionnée',
+  'instance.selected_other': '{count} sélectionnées',
+  'instance.selectedHidden_one':
+    '{count} sélectionnée, dont {hidden} masquée(s) par la recherche',
+  'instance.selectedHidden_other':
+    '{count} sélectionnées, dont {hidden} masquée(s) par la recherche',
+  'instance.selectFirst': "Sélectionnez d'abord des occurrences",
+  'instance.running': 'En cours...',
+
   'progress.processing': 'Traitement...',
   'progress.cancelling': 'Annulation...',
   'load.chooseScheduled': 'Choisissez un flux théorique',

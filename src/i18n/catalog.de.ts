@@ -65,6 +65,26 @@ export const de: Translation<typeof en> = {
   'list.noMatch': 'Keine Treffer für „{needle}“',
   'list.search': 'Suchen',
 
+  'issue.none': 'Keine Probleme gefunden',
+  'issue.spec': 'Spezifikation',
+  'issue.severity.error': 'Fehler',
+  'issue.severity.warning': 'Warnungen',
+  'issue.severity.cleanup': 'Bereinigung',
+  'issue.severity.storage': 'Speicher',
+  'instance.back': 'Alle Probleme',
+  'instance.none': 'Keine Vorkommen mehr',
+  'instance.noFix': 'Keine automatische Korrektur: zum Bearbeiten öffnen',
+  'instance.clear': 'Auswahl aufheben',
+  'instance.selectMatching': 'Alle Treffer auswählen ({count})',
+  'instance.selected_one': '{count} ausgewählt',
+  'instance.selected_other': '{count} ausgewählt',
+  'instance.selectedHidden_one':
+    '{count} ausgewählt, {hidden} durch die Suche ausgeblendet',
+  'instance.selectedHidden_other':
+    '{count} ausgewählt, {hidden} durch die Suche ausgeblendet',
+  'instance.selectFirst': 'Zuerst Vorkommen auswählen',
+  'instance.running': 'Läuft...',
+
   'progress.processing': 'Wird verarbeitet...',
   'progress.cancelling': 'Wird abgebrochen...',
   'load.chooseScheduled': 'Wählen Sie einen Fahrplan-Feed',

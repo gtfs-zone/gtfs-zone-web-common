@@ -62,6 +62,26 @@ export const en = {
   'list.noMatch': 'Nothing matches "{needle}"',
   'list.search': 'Search',
 
+  'issue.none': 'No issues found',
+  'issue.spec': 'Spec',
+  'issue.severity.error': 'Errors',
+  'issue.severity.warning': 'Warnings',
+  'issue.severity.cleanup': 'Cleanup',
+  'issue.severity.storage': 'Storage',
+  'instance.back': 'All issues',
+  'instance.none': 'No instances left',
+  'instance.noFix': 'No automatic fix: open it to edit by hand',
+  'instance.clear': 'Clear selection',
+  'instance.selectMatching': 'Select all matching ({count})',
+  'instance.selected_one': '{count} selected',
+  'instance.selected_other': '{count} selected',
+  'instance.selectedHidden_one':
+    '{count} selected, {hidden} hidden by the search',
+  'instance.selectedHidden_other':
+    '{count} selected, {hidden} hidden by the search',
+  'instance.selectFirst': 'Select instances first',
+  'instance.running': 'Running...',
+
   'progress.processing': 'Processing...',
   'progress.cancelling': 'Cancelling...',
   'load.chooseScheduled': 'Choose a scheduled feed',
