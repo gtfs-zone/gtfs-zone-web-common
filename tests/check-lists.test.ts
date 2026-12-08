@@ -39,15 +39,6 @@ describe('renderIssueList', () => {
   it('renders the empty copy when nothing is open', () => {
     assert.match(renderIssueList([], { empty: 'All good' }), /All good/);
   });
-
-  it('adds a spec link only when given', () => {
-    const html = renderIssueList([
-      { ...rows[0], specUrl: 'https://gtfs.org/x?a=1&b=2' },
-    ]);
-    assert.match(html, /href="https:\/\/gtfs.org\/x\?a=1&amp;b=2"/);
-    assert.match(html, /rel="noopener noreferrer"/);
-    assert.doesNotMatch(renderIssueList([rows[1]]), /<a /);
-  });
 });
 
 describe('issueBadgeCount', () => {

@@ -66,7 +66,6 @@ export const fr: Translation<typeof en> = {
   'list.search': 'Rechercher',
 
   'issue.none': 'Aucun problème trouvé',
-  'issue.spec': 'Spécification',
   'issue.severity.error': 'Erreurs',
   'issue.severity.warning': 'Avertissements',
   'issue.severity.cleanup': 'Nettoyage',

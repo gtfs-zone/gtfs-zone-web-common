@@ -40,8 +40,6 @@ export interface IssueListRow {
   count: number;
   /** One line on why it matters. */
   why?: string;
-  /** Link to the spec section the issue is about. */
-  specUrl?: string;
 }
 
 export function severityLabel(severity: IssueSeverity): string {
@@ -60,13 +58,6 @@ export function issueBadgeCount(rows: IssueListRow[]): number {
     .reduce((sum, row) => sum + row.count, 0);
 }
 
-/** A spec link opening in a new tab, or nothing. */
-export function specLink(url: string | undefined): string {
-  return url
-    ? `<a class="link link-hover text-xs shrink-0" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('issue.spec'))}</a>`
-    : '';
-}
-
 function renderRow(row: IssueListRow): string {
   const why = row.why
     ? `<span class="block text-xs opacity-60">${escapeHtml(row.why)}</span>`
@@ -77,7 +68,6 @@ function renderRow(row: IssueListRow): string {
         <span class="min-w-0"><span class="block text-sm">${escapeHtml(row.label)}</span>${why}</span>
         ${severityBadge(row.severity, row.count)}
       </button>
-      <span class="pt-1.5">${specLink(row.specUrl)}</span>
     </li>
   `;
 }

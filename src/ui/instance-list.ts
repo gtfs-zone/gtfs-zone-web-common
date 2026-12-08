@@ -19,7 +19,7 @@ import { escapeHtml } from '../util/escape-html';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
-import { severityBadge, specLink, type IssueSeverity } from './issue-list';
+import { severityBadge, type IssueSeverity } from './issue-list';
 
 /** Instances drawn per page. */
 const INSTANCE_PAGE_SIZE = 100;
@@ -62,7 +62,6 @@ export interface InstanceListOptions {
   title: string;
   severity: IssueSeverity;
   why?: string;
-  specUrl?: string;
   instances: IssueInstance[];
   /** No actions: a read-only list without checkboxes. */
   actions?: InstanceAction[];
@@ -204,7 +203,6 @@ function renderShell(options: InstanceListOptions): string {
         ${back}
         <h3 class="font-semibold text-sm flex-1 min-w-0">${escapeHtml(options.title)}</h3>
         <span data-instance-count></span>
-        ${specLink(options.specUrl)}
       </div>
       ${why}
       <div class="flex flex-wrap items-center gap-2">
