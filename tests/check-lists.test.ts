@@ -149,6 +149,19 @@ describe('renderInstanceRow', () => {
     );
     assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
   });
+
+  it('draws an escaped swatch before the label', () => {
+    const html = renderInstanceRow(
+      { id: 's', label: 'stops.txt', swatch: 'red" onclick="x' },
+      0,
+      false,
+      false
+    );
+    assert.match(
+      html,
+      /style="background: red&quot; onclick=&quot;x" aria-hidden="true"><\/span><span>stops\.txt</
+    );
+  });
 });
 
 const crowd: IssueInstance = {

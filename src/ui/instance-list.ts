@@ -87,6 +87,11 @@ export interface IssueInstance {
   href?: string;
   /** The label is a GTFS file name: it links to the file's reference section. */
   file?: boolean;
+  /**
+   * A CSS color shown as a square before the label, e.g. to tie the row to
+   * its mark in a host chart.
+   */
+  swatch?: string;
 }
 
 export interface InstanceAction {
@@ -317,6 +322,9 @@ export function renderInstanceRow(
   const detail = instance.detail
     ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index, expanded)}</span>`
     : '';
+  const swatch = instance.swatch
+    ? `<span class="inline-block size-2.5 rounded-sm mr-1.5" style="background: ${escapeHtml(instance.swatch)}" aria-hidden="true"></span>`
+    : '';
   // A read-only list has no fixes, so it does not say an instance lacks one.
   const change = instance.change
     ? renderChange(instance.change, index, expanded)
@@ -327,7 +335,7 @@ export function renderInstanceRow(
     <li class="${rowClass}" data-instance-row="${index}"${toggle}>
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
       <div class="min-w-0 flex-1">
-        <div class="text-sm">${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
+        <div class="text-sm">${swatch}${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
         ${change}
         ${renderMembers(instance, index, expanded)}
       </div>
