@@ -110,6 +110,8 @@ export interface InstanceListOptions {
   title: string;
   severity: IssueSeverity;
   why?: string;
+  /** A link to the rule the issue breaks, shown in the header; opens a new tab. */
+  rule?: { href: string; text: string };
   /**
    * Host-owned controls shown above the search box, e.g. a setting the
    * instances depend on. The host keeps its listeners; the list only places it.
@@ -350,6 +352,9 @@ function renderShell(options: InstanceListOptions): string {
   const why = options.why
     ? `<p class="text-xs opacity-60">${escapeHtml(options.why)}</p>`
     : '';
+  const rule = options.rule
+    ? `<a class="link link-hover text-xs shrink-0" href="${escapeHtml(options.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(options.rule.text)}</a>`
+    : '';
   const selectable = (options.actions ?? []).length > 0;
   const selectTools = selectable
     ? `
@@ -369,6 +374,7 @@ function renderShell(options: InstanceListOptions): string {
         ${back}
         <h3 class="font-semibold text-sm flex-1 min-w-0">${escapeHtml(options.title)}</h3>
         <span data-instance-count></span>
+        ${rule}
       </div>
       ${why}
       ${options.controls ? '<div data-instance-controls></div>' : ''}
