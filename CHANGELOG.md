@@ -1,3 +1,11 @@
+## v8.0.0 (2026-12-08)
+
+### Feat
+
+- **ui**: instance labels marked as files link to their reference section
+- **gtfs**: fileNameLink links a GTFS file name to its reference section
+- **ui**: drop the Spec links from the issue and instance lists
+
 ## v7.33.0 (2026-12-08)
 
 ### Feat
