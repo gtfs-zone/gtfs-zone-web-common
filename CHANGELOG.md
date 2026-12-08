@@ -1,3 +1,9 @@
+## v7.33.0 (2026-12-08)
+
+### Feat
+
+- **map**: export the route click area width as ROUTE_HIT_WIDTH
+
 ## v7.32.1 (2026-12-08)
 
 ### Fix
