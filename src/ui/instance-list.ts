@@ -16,6 +16,7 @@
  */
 
 import { escapeHtml } from '../util/escape-html';
+import { fileNameLink } from '../gtfs/field';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
@@ -44,6 +45,8 @@ export interface IssueInstance {
   members?: IssueInstanceMember[];
   /** Whether the host can open this instance's page. */
   link?: boolean;
+  /** The label is a GTFS file name: it links to the file's reference section. */
+  file?: boolean;
 }
 
 export interface InstanceAction {
@@ -169,7 +172,7 @@ export function renderInstanceRow(
     <li class="flex items-start gap-2 py-1" data-instance-row="${index}">
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
       <div class="min-w-0 flex-1">
-        <div class="text-sm">${renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
+        <div class="text-sm">${instance.file && !instance.link ? fileNameLink(instance.label) : renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
         ${change}
         ${renderMembers(instance, index)}
       </div>
