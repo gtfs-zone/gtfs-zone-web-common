@@ -191,6 +191,11 @@ export function routeTextColor(fill: string, gtfsTextColor?: string): string {
   if (isGtfsColor(gtfsTextColor) && !feedColors.suppressed) {
     return `#${gtfsTextColor}`;
   }
+  return contrastTextColor(fill);
+}
+
+/** Black or white, whichever reads better on `fill` (`#rrggbb`, else white). */
+export function contrastTextColor(fill: string): string {
   if (!/^#[0-9A-Fa-f]{6}$/.test(fill)) {
     return '#ffffff';
   }
