@@ -4,7 +4,8 @@
  * is selectable only when it has an automatic fix, and only then toggles on a
  * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
- * file label links to its reference section.
+ * file label links to its reference section; every id the host gives an
+ * href is a selectable anchor, in the label, members and text parts.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -54,14 +55,14 @@ const fixable: IssueInstance = {
   label: 'Main St',
   detail: 'stops.txt',
   change: { from: ' Main St ', to: 'Main St' },
-  link: true,
+  href: '#stop=s1',
 };
-const manual: IssueInstance = { id: 's2', label: 'Elm', link: false };
+const manual: IssueInstance = { id: 's2', label: 'Elm' };
 const cluster: IssueInstance = {
   id: 'g1',
   label: '3 stops named Depot',
-  change: { text: 'merge into D1' },
-  members: [{ label: 'D2', detail: '12 m away', link: true }],
+  change: { text: ['merge into ', { text: 'D1', href: '#stop=D1' }] },
+  members: [{ label: 'D2', detail: '12 m away', href: '#stop=D2' }],
 };
 
 describe('renderInstanceRow', () => {
@@ -110,10 +111,30 @@ describe('renderInstanceRow', () => {
     );
   });
 
-  it('lists members with their own open target', () => {
+  it('links the label as a selectable anchor', () => {
+    assert.match(
+      renderInstanceRow(fixable, 0, true, false),
+      /<a href="#stop=s1"[^>]* draggable="false" data-instance-open="0">Main St<\/a>/
+    );
+  });
+
+  it('links members and ids inside the change text', () => {
     const html = renderInstanceRow(cluster, 2, true, false);
-    assert.match(html, /data-instance-open="2" data-instance-member="0"/);
-    assert.match(html, /merge into D1/);
+    assert.match(html, /<a href="#stop=D2"[^>]*data-instance-open="2">D2<\/a>/);
+    assert.match(
+      html,
+      /merge into <a href="#stop=D1"[^>]*data-instance-open="2">D1<\/a>/
+    );
+  });
+
+  it('escapes link hrefs and text', () => {
+    const html = renderInstanceRow(
+      { id: 'x', label: 'a', detail: [{ text: '<b>', href: '#"x' }] },
+      0,
+      false,
+      false
+    );
+    assert.match(html, /href="#&quot;x"[^>]*>&lt;b&gt;<\/a>/);
   });
 
   it('links a file label to its reference section', () => {

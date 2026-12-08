@@ -8,6 +8,11 @@
  * (outside its links) or Space on the focused row toggles it. An instance of a grouped problem
  * (a duplicate cluster) lists its members under it.
  *
+ * Ids are links to their page in the host app: the host gives each one an
+ * `href`, in the label, the members and inside `InstanceText` parts. Links are
+ * plain anchors, so their text can be selected and copied; a plain click goes
+ * through `onOpen`, a modified click opens a new tab.
+ *
  * The host supplies the instances and runs the actions; it confirms, writes
  * and then calls `setInstances` with the re-checked list. Selection survives a
  * filter change (the status line says how many selected rows the filter
@@ -26,26 +31,36 @@ import { severityBadge, type IssueSeverity } from './issue-list';
 /** Instances drawn per page. */
 const INSTANCE_PAGE_SIZE = 100;
 
+/** An id in running text, linked to its page in the host app. */
+export interface InstanceLink {
+  text: string;
+  href: string;
+}
+
+/** Text whose ids link: plain strings and links, in order. */
+export type InstanceText = string | readonly (string | InstanceLink)[];
+
 /** What a fix would do to one instance. */
-export type InstanceChange = { from: string; to: string } | { text: string };
+export type InstanceChange =
+  { from: string; to: string } | { text: InstanceText };
 
 export interface IssueInstanceMember {
   label: string;
-  detail?: string;
-  /** Whether the host can open this member's page. */
-  link?: boolean;
+  detail?: InstanceText;
+  /** The member's page in the host app; omitted: plain text. */
+  href?: string;
 }
 
 export interface IssueInstance {
   /** Stable across re-checks, so a selection can follow it. */
   id: string;
   label: string;
-  detail?: string;
+  detail?: InstanceText;
   /** Omitted: no automatic fix, the instance only links to its page. */
   change?: InstanceChange;
   members?: IssueInstanceMember[];
-  /** Whether the host can open this instance's page. */
-  link?: boolean;
+  /** The instance's page in the host app; omitted: plain text. */
+  href?: string;
   /** The label is a GTFS file name: it links to the file's reference section. */
   file?: boolean;
 }
@@ -74,7 +89,11 @@ export interface InstanceListOptions {
   /** Draw at least this many rows at once, to restore a scroll position. */
   initialRows?: number;
   onBack?(): void;
-  onOpen?(instance: IssueInstance, member?: IssueInstanceMember): void;
+  /**
+   * A plain click on any link of an instance (label, member or text part).
+   * Omitted: the link navigates on its own.
+   */
+  onOpen?(instance: IssueInstance, href: string): void;
   /** Runs one action on the selected ids. Buttons are disabled meanwhile. */
   onAction?(actionId: string, ids: string[]): void | Promise<void>;
   onStateChange?(state: InstanceListState): void;
@@ -106,8 +125,19 @@ function isFixable(instance: IssueInstance): boolean {
   return instance.change !== undefined;
 }
 
+/** The text of `InstanceText`, links included. */
+export function instanceText(text: InstanceText): string {
+  return typeof text === 'string'
+    ? text
+    : text
+        .map((part) => (typeof part === 'string' ? part : part.text))
+        .join('');
+}
+
 function changeText(change: InstanceChange): string {
-  return 'text' in change ? change.text : `${change.from} -> ${change.to}`;
+  return 'text' in change
+    ? instanceText(change.text)
+    : `${change.from} -> ${change.to}`;
 }
 
 /** Whether an instance matches a needle, already trimmed and lowercased. */
@@ -117,28 +147,46 @@ export function matchInstance(
 ): boolean {
   const parts = [
     instance.label,
-    instance.detail ?? '',
+    instance.detail ? instanceText(instance.detail) : '',
     instance.change ? changeText(instance.change) : '',
-    ...(instance.members ?? []).map((m) => `${m.label} ${m.detail ?? ''}`),
+    ...(instance.members ?? []).map(
+      (m) => `${m.label} ${m.detail ? instanceText(m.detail) : ''}`
+    ),
   ];
   return parts.join(' ').toLowerCase().includes(needle);
 }
 
-function renderChange(change: InstanceChange): string {
-  if ('text' in change) {
-    return `<span class="text-xs">${escapeHtml(change.text)}</span>`;
-  }
-  return `<span class="text-xs"><span class="line-through opacity-60">${escapeHtml(change.from)}</span> -&gt; <span>${escapeHtml(change.to)}</span></span>`;
+/**
+ * One id, linked when it has an `href`. Not draggable, so a drag over it
+ * selects its text instead of dragging the link.
+ */
+function renderLink(
+  text: string,
+  href: string | undefined,
+  index: number
+): string {
+  return href
+    ? `<a href="${escapeHtml(href)}" class="link link-hover" draggable="false" data-instance-open="${index}">${escapeHtml(text)}</a>`
+    : `<span>${escapeHtml(text)}</span>`;
 }
 
-function renderLabel(
-  text: string,
-  link: boolean | undefined,
-  attrs: string
-): string {
-  return link
-    ? `<button type="button" class="link link-hover text-left"${attrs}>${escapeHtml(text)}</button>`
-    : `<span>${escapeHtml(text)}</span>`;
+function renderText(text: InstanceText, index: number): string {
+  return typeof text === 'string'
+    ? escapeHtml(text)
+    : text
+        .map((part) =>
+          typeof part === 'string'
+            ? escapeHtml(part)
+            : renderLink(part.text, part.href, index)
+        )
+        .join('');
+}
+
+function renderChange(change: InstanceChange, index: number): string {
+  if ('text' in change) {
+    return `<span class="text-xs">${renderText(change.text, index)}</span>`;
+  }
+  return `<span class="text-xs"><span class="line-through opacity-60">${escapeHtml(change.from)}</span> -&gt; <span>${escapeHtml(change.to)}</span></span>`;
 }
 
 function renderMembers(instance: IssueInstance, index: number): string {
@@ -146,11 +194,11 @@ function renderMembers(instance: IssueInstance, index: number): string {
     return '';
   }
   const items = instance.members
-    .map((member, m) => {
+    .map((member) => {
       const detail = member.detail
-        ? ` <span class="opacity-50">${escapeHtml(member.detail)}</span>`
+        ? ` <span class="opacity-50">${renderText(member.detail, index)}</span>`
         : '';
-      return `<li>${renderLabel(member.label, member.link, ` data-instance-open="${index}" data-instance-member="${m}"`)}${detail}</li>`;
+      return `<li>${renderLink(member.label, member.href, index)}${detail}</li>`;
     })
     .join('');
   return `<ul class="ml-4 list-disc list-inside text-xs opacity-80">${items}</ul>`;
@@ -183,11 +231,11 @@ export function renderInstanceRow(
     ? 'flex items-start gap-2 py-1 px-1 rounded cursor-pointer hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary'
     : 'flex items-start gap-2 py-1 px-1';
   const detail = instance.detail
-    ? ` <span class="text-xs opacity-50">${escapeHtml(instance.detail)}</span>`
+    ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index)}</span>`
     : '';
   // A read-only list has no fixes, so it does not say an instance lacks one.
   const change = instance.change
-    ? renderChange(instance.change)
+    ? renderChange(instance.change, index)
     : selectable
       ? `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`
       : '';
@@ -195,7 +243,7 @@ export function renderInstanceRow(
     <li class="${rowClass}" data-instance-row="${index}"${toggle}>
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
       <div class="min-w-0 flex-1">
-        <div class="text-sm">${instance.file && !instance.link ? fileNameLink(instance.label) : renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
+        <div class="text-sm">${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
         ${change}
         ${renderMembers(instance, index)}
       </div>
@@ -446,19 +494,23 @@ export function mountInstanceList(
       void runAction(action.dataset.instanceAction);
       return;
     }
-    const open = target.closest<HTMLElement>('[data-instance-open]');
+    const open = target.closest<HTMLAnchorElement>('[data-instance-open]');
     if (open) {
       const instance = instances[Number(open.dataset.instanceOpen)];
-      if (!instance) {
+      const href = open.getAttribute('href');
+      // A modified click keeps the browser's own handling (a new tab).
+      const plain =
+        event instanceof MouseEvent &&
+        event.button === 0 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey;
+      if (!instance || href === null || !plain || !options.onOpen) {
         return;
       }
-      const memberIndex = open.dataset.instanceMember;
-      options.onOpen?.(
-        instance,
-        memberIndex === undefined
-          ? undefined
-          : instance.members?.[Number(memberIndex)]
-      );
+      event.preventDefault();
+      options.onOpen(instance, href);
       return;
     }
     const row = target.closest<HTMLElement>('[data-instance-toggle]');
