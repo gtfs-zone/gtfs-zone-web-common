@@ -20,7 +20,8 @@
  * The host supplies the instances and runs the actions; it confirms, writes
  * and then calls `setInstances` with the re-checked list. Selection survives a
  * filter change (the status line says how many selected rows the filter
- * hides) and `setInstances` drops ids that are gone.
+ * hides) and `setInstances` drops ids that are gone. `reveal` scrolls one
+ * instance into view on mount, with the whole list around it.
  *
  * Generic: no GTFS or app types, escaping only.
  */
@@ -111,6 +112,11 @@ export interface InstanceListOptions {
   initial?: Partial<InstanceListState>;
   /** Draw at least this many rows at once, to restore a scroll position. */
   initialRows?: number;
+  /**
+   * An instance id to bring into view once drawn: rows are drawn through it,
+   * it is scrolled to the middle of the list and, if it toggles, focused.
+   */
+  reveal?: string;
   onBack?(): void;
   /**
    * A plain click on any link of an instance (label, member or text part).
@@ -395,12 +401,42 @@ export function mountInstanceList(
     return n ? instances.filter((i) => matchInstance(i, n)) : instances;
   };
 
+  // Only without a needle: a filtered list may not hold the revealed row.
+  let revealIndex = needle.trim()
+    ? -1
+    : instances.findIndex((i) => i.id === options.reveal);
+  if (options.reveal !== undefined && revealIndex === -1) {
+    console.warn(`${tag} cannot reveal ${options.reveal}`);
+  }
+
+  /** Scrolls the row to reveal into view once its page is drawn. */
+  const afterAppend = (nodes: Element[]): void => {
+    if (revealIndex === -1) {
+      return;
+    }
+    const row = nodes.find(
+      (node) =>
+        node instanceof HTMLElement &&
+        node.dataset.instanceRow === String(revealIndex)
+    );
+    if (!(row instanceof HTMLElement)) {
+      return;
+    }
+    revealIndex = -1;
+    row.scrollIntoView({ block: 'center' });
+    if (row.tabIndex >= 0) {
+      row.focus({ preventScroll: true });
+    }
+    console.log(`${tag} revealed ${options.reveal}`);
+  };
+
   const lazy: LazyList<number> = mountLazyList<number>(listEl, {
     name: `instances ${options.title}`,
     items: indexes(),
     pageSize: INSTANCE_PAGE_SIZE,
     initialNeedle: needle,
-    initialRows: options.initialRows,
+    initialRows: Math.max(options.initialRows ?? 0, revealIndex + 1),
+    afterAppend,
     empty: t('instance.none'),
     renderPage: (slice) =>
       slice
