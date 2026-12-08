@@ -92,6 +92,13 @@ describe('renderInstanceRow', () => {
     );
   });
 
+  it('does not say an instance has no fix in a read-only list', () => {
+    assert.doesNotMatch(
+      renderInstanceRow(manual, 1, false, false),
+      /No automatic fix/
+    );
+  });
+
   it('lists members with their own open target', () => {
     const html = renderInstanceRow(cluster, 2, true, false);
     assert.match(html, /data-instance-open="2" data-instance-member="0"/);

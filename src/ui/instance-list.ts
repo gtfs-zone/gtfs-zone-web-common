@@ -160,9 +160,12 @@ export function renderInstanceRow(
   const detail = instance.detail
     ? ` <span class="text-xs opacity-50">${escapeHtml(instance.detail)}</span>`
     : '';
+  // A read-only list has no fixes, so it does not say an instance lacks one.
   const change = instance.change
     ? renderChange(instance.change)
-    : `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`;
+    : selectable
+      ? `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`
+      : '';
   return `
     <li class="flex items-start gap-2 py-1" data-instance-row="${index}">
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
