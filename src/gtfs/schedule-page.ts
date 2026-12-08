@@ -8,7 +8,7 @@ import type { GTFSScheduled, Stop } from './scheduled';
 import type { RenderContext } from './entity-render';
 import { escHtml, formatRelative } from './entity-render';
 import { entityRow } from './entity-row';
-import { renderRawFields } from './field';
+import { fileNameLink, renderRawFields } from './field';
 import { renderEndpointUrl } from './endpoint-status';
 import { treeNodeCrumb } from './breadcrumbs';
 import type { TreeLocation } from './tree-location';
@@ -80,7 +80,7 @@ function feedInfoSection(ctx: Ctx, feed: GTFSScheduled): TreeSection {
           label: info.publisher_name || t('crumb.feedInfo'),
           sublabel: [info.version, info.lang].filter(Boolean).join(' - '),
         })}</ul>`
-      : `<p class="text-xs opacity-60">${t('schedule.noFeedInfo', { file: '<span class="font-mono">feed_info.txt</span>' })}</p>`,
+      : `<p class="text-xs opacity-60">${t('schedule.noFeedInfo', { file: fileNameLink('feed_info.txt') })}</p>`,
   };
 }
 
@@ -207,7 +207,7 @@ function paddedColumnsSection(feed: GTFSScheduled): TreeSection | null {
             ({ file, column, rows }) => `
           <div>
             <div class="flex justify-between gap-2 text-xs">
-              <span><span class="font-mono">${escHtml(file)}</span> <span class="font-mono">${escHtml(column)}</span></span>
+              <span>${fileNameLink(file)} <span class="font-mono">${escHtml(column)}</span></span>
               <span class="tabular-nums font-semibold">${rows}</span>
             </div>
             <p class="text-xs opacity-50">${t('schedule.paddedNote', {

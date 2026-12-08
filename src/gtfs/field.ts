@@ -136,7 +136,35 @@ export function fieldSpecUrl(ref: FieldRef): string {
   if (origin) {
     return originUrl(origin);
   }
-  return `${SCHEDULE_REFERENCE_URL}#${ref.file.replace(/\./g, '')}`;
+  return fileSpecUrl(ref.file);
+}
+
+/**
+ * The reference section for a schedule file (`stops.txt`,
+ * `locations.geojson`), or the extension's page for an extension file. Empty
+ * for a file the spec does not define.
+ */
+export function fileSpecUrl(file: string): string {
+  const spec = scheduleFile(file);
+  if (!spec) {
+    return '';
+  }
+  if (spec.origin) {
+    return originUrl(spec.origin);
+  }
+  return `${SCHEDULE_REFERENCE_URL}#${file.replace(/\./g, '')}`;
+}
+
+/**
+ * A file name in monospace, linked to its reference section when the spec
+ * defines the file. Unknown files render as plain text.
+ */
+export function fileNameLink(file: string): string {
+  const url = fileSpecUrl(file);
+  const name = escapeHtml(file);
+  return url
+    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="font-mono link link-hover">${name}</a>`
+    : `<span class="font-mono">${name}</span>`;
 }
 
 function code(text: string): string {
