@@ -70,6 +70,7 @@ import {
   ROUTES_DIRECTION_LAYER,
   ROUTES_SOURCE,
   ROUTE_CASING_WIDTH_STOPS,
+  ROUTE_HIT_WIDTH,
   ROUTE_WIDTH_STOPS,
   STOPS_BACKGROUND_LAYER,
   STOPS_CLICKAREA_LAYER,
@@ -1391,7 +1392,7 @@ export class LayerManager<
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
         'line-color': 'transparent',
-        'line-width': 15,
+        'line-width': ROUTE_HIT_WIDTH,
         'line-opacity': 0,
       },
       // Sorted identically to the drawn layers so a click on overlapping routes
