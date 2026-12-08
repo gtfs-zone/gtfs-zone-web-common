@@ -217,10 +217,12 @@ The layout every app shares, in four parts that go together:
   `dropdown-hover` (hover on desktop, tap or focus on touch and keyboard). It
   lists every tool in `src/tools.json`, read through `ui/tools.ts`, with the
   current one marked and a "Beta" badge on tools whose `status` is `"beta"`
-  (default `"stable"`), then a version section: the `version` passed to
-  `mountAppShell` and the kept versions in the deploy's `/versions.json`
-  (`{ "versions": [{ "version", "url" }] }`). The section stays hidden when
-  that file is missing, as on the dev server.
+  (default `"stable"`), then a version section: the release tracks and kept
+  versions in the deploy's `/versions.json`
+  (`{ "versions": [{ "version", "url", "track"? }] }`, `track` being
+  `"stable"` or `"beta"`), with the entry whose URL path is the build's
+  `BASE_URL` marked as the running one. The section stays hidden when that
+  file is missing, as on the dev server.
 - `ui/app-shell.css` styles it: the map/panel grid, the <=767px bottom-sheet
   drawer and the map controls. Imported from the app's stylesheet.
 - `ui/page-state-manager.ts` owns the current page state, its history and the
