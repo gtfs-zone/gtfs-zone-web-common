@@ -61,6 +61,7 @@ export const en = {
 
   'list.status': '{shown} of {total}',
   'list.noMatch': 'Nothing matches "{needle}"',
+  'list.andMore': '… and {count} more',
   'list.search': 'Search',
 
   'issue.none': 'No issues found',

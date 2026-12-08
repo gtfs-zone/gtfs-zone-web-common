@@ -64,6 +64,7 @@ export const de: Translation<typeof en> = {
 
   'list.status': '{shown} von {total}',
   'list.noMatch': 'Keine Treffer für „{needle}“',
+  'list.andMore': '… und {count} weitere',
   'list.search': 'Suchen',
 
   'issue.none': 'Keine Probleme gefunden',

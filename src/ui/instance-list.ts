@@ -8,6 +8,10 @@
  * (outside its links) or Space on the focused row toggles it. An instance of a grouped problem
  * (a duplicate cluster) lists its members under it.
  *
+ * Long lists collapse behind a "... and N more" button that expands them in
+ * place: members past `MEMBERS_SHOWN`, and the `InstanceMore` parts of a
+ * text. An expanded instance stays expanded when the list redraws.
+ *
  * Ids are links to their page in the host app: the host gives each one an
  * `href`, in the label, the members and inside `InstanceText` parts. Links are
  * plain anchors, so their text can be selected and copied; a plain click goes
@@ -26,10 +30,19 @@ import { fileNameLink } from '../gtfs/field';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
+import {
+  expandMore,
+  moreButtonOf,
+  renderMoreItems,
+  renderMoreText,
+} from './more-list';
 import { severityBadge, type IssueSeverity } from './issue-list';
 
 /** Instances drawn per page. */
 const INSTANCE_PAGE_SIZE = 100;
+
+/** Members listed before the rest collapse behind "... and N more". */
+const MEMBERS_SHOWN = 5;
 
 /** An id in running text, linked to its page in the host app. */
 export interface InstanceLink {
@@ -37,8 +50,18 @@ export interface InstanceLink {
   href: string;
 }
 
-/** Text whose ids link: plain strings and links, in order. */
-export type InstanceText = string | readonly (string | InstanceLink)[];
+/**
+ * The tail of a list in running text, collapsed behind "... and {count}
+ * more". `more` carries its own leading separator (", d, e").
+ */
+export interface InstanceMore {
+  more: readonly (string | InstanceLink)[];
+  count: number;
+}
+
+/** Text whose ids link: plain strings, links and collapsed tails, in order. */
+export type InstanceText =
+  string | readonly (string | InstanceLink | InstanceMore)[];
 
 /** What a fix would do to one instance. */
 export type InstanceChange =
@@ -125,12 +148,36 @@ function isFixable(instance: IssueInstance): boolean {
   return instance.change !== undefined;
 }
 
-/** The text of `InstanceText`, links included. */
+function partText(part: string | InstanceLink): string {
+  return typeof part === 'string' ? part : part.text;
+}
+
+/** The text of `InstanceText`, links and collapsed tails included. */
 export function instanceText(text: InstanceText): string {
   return typeof text === 'string'
     ? text
     : text
-        .map((part) => (typeof part === 'string' ? part : part.text))
+        .map((part) =>
+          typeof part === 'object' && 'more' in part
+            ? part.more.map(partText).join('')
+            : partText(part)
+        )
+        .join('');
+}
+
+/**
+ * The text of `InstanceText` with each collapsed tail as "... and N more",
+ * for places that cannot expand it (a tooltip).
+ */
+export function instanceSummary(text: InstanceText): string {
+  return typeof text === 'string'
+    ? text
+    : text
+        .map((part) =>
+          typeof part === 'object' && 'more' in part
+            ? ` ${t('list.andMore', { count: part.count })}`
+            : partText(part)
+        )
         .join('');
 }
 
@@ -170,37 +217,59 @@ function renderLink(
     : `<span>${escapeHtml(text)}</span>`;
 }
 
-function renderText(text: InstanceText, index: number): string {
-  return typeof text === 'string'
-    ? escapeHtml(text)
-    : text
-        .map((part) =>
-          typeof part === 'string'
-            ? escapeHtml(part)
-            : renderLink(part.text, part.href, index)
-        )
-        .join('');
+function renderPart(part: string | InstanceLink, index: number): string {
+  return typeof part === 'string'
+    ? escapeHtml(part)
+    : renderLink(part.text, part.href, index);
 }
 
-function renderChange(change: InstanceChange, index: number): string {
+function renderText(
+  text: InstanceText,
+  index: number,
+  expanded: boolean
+): string {
+  if (typeof text === 'string') {
+    return escapeHtml(text);
+  }
+  return text
+    .map((part) => {
+      if (typeof part === 'object' && 'more' in part) {
+        const rest = part.more.map((p) => renderPart(p, index)).join('');
+        return expanded ? rest : renderMoreText('', rest, part.count);
+      }
+      return renderPart(part, index);
+    })
+    .join('');
+}
+
+function renderChange(
+  change: InstanceChange,
+  index: number,
+  expanded: boolean
+): string {
   if ('text' in change) {
-    return `<span class="text-xs">${renderText(change.text, index)}</span>`;
+    return `<span class="text-xs">${renderText(change.text, index, expanded)}</span>`;
   }
   return `<span class="text-xs"><span class="line-through opacity-60">${escapeHtml(change.from)}</span> -&gt; <span>${escapeHtml(change.to)}</span></span>`;
 }
 
-function renderMembers(instance: IssueInstance, index: number): string {
+function renderMembers(
+  instance: IssueInstance,
+  index: number,
+  expanded: boolean
+): string {
   if (!instance.members || instance.members.length === 0) {
     return '';
   }
-  const items = instance.members
-    .map((member) => {
-      const detail = member.detail
-        ? ` <span class="opacity-50">${renderText(member.detail, index)}</span>`
-        : '';
-      return `<li>${renderLink(member.label, member.href, index)}${detail}</li>`;
-    })
-    .join('');
+  const lines = instance.members.map((member) => {
+    const detail = member.detail
+      ? ` <span class="opacity-50">${renderText(member.detail, index, expanded)}</span>`
+      : '';
+    return `<li>${renderLink(member.label, member.href, index)}${detail}</li>`;
+  });
+  const items = expanded
+    ? lines.join('')
+    : renderMoreItems(lines, MEMBERS_SHOWN);
   return `<ul class="ml-4 list-disc list-inside text-xs opacity-80">${items}</ul>`;
 }
 
@@ -215,12 +284,16 @@ function renderCheckbox(
   return `<input type="checkbox" class="checkbox checkbox-sm mt-0.5" data-instance-check="${index}" aria-label="${escapeHtml(instance.label)}"${checked ? ' checked' : ''} />`;
 }
 
-/** One instance row. `selectable` adds the checkbox column. */
+/**
+ * One instance row. `selectable` adds the checkbox column; `expanded` draws
+ * every list in full instead of collapsing it behind "... and N more".
+ */
 export function renderInstanceRow(
   instance: IssueInstance,
   index: number,
   selectable: boolean,
-  checked: boolean
+  checked: boolean,
+  expanded = false
 ): string {
   // A fixable row toggles on click and on Space, so it takes focus.
   const toggle =
@@ -231,11 +304,11 @@ export function renderInstanceRow(
     ? 'flex items-start gap-2 py-1 px-1 rounded cursor-pointer hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary'
     : 'flex items-start gap-2 py-1 px-1';
   const detail = instance.detail
-    ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index)}</span>`
+    ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index, expanded)}</span>`
     : '';
   // A read-only list has no fixes, so it does not say an instance lacks one.
   const change = instance.change
-    ? renderChange(instance.change, index)
+    ? renderChange(instance.change, index, expanded)
     : selectable
       ? `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`
       : '';
@@ -245,7 +318,7 @@ export function renderInstanceRow(
       <div class="min-w-0 flex-1">
         <div class="text-sm">${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
         ${change}
-        ${renderMembers(instance, index)}
+        ${renderMembers(instance, index, expanded)}
       </div>
     </li>
   `;
@@ -302,6 +375,8 @@ export function mountInstanceList(
   let instances = options.instances;
   let needle = options.initial?.needle ?? '';
   const selected = new Set<string>(options.initial?.selected ?? []);
+  // Instances whose "... and N more" was clicked, by id.
+  const expanded = new Set<string>();
   let busy = false;
 
   root.innerHTML = renderShell(options);
@@ -334,7 +409,8 @@ export function mountInstanceList(
             instances[i],
             i,
             selectable,
-            selected.has(instances[i].id)
+            selected.has(instances[i].id),
+            expanded.has(instances[i].id)
           )
         )
         .join(''),
@@ -487,6 +563,16 @@ export function mountInstanceList(
       syncChecks();
       refreshControls();
       emitState();
+      return;
+    }
+    const more = moreButtonOf(event);
+    const moreRow = more?.closest<HTMLElement>('[data-instance-row]');
+    if (more && moreRow) {
+      const instance = instances[Number(moreRow.dataset.instanceRow)];
+      if (instance) {
+        expanded.add(instance.id);
+      }
+      expandMore(more);
       return;
     }
     const action = target.closest<HTMLElement>('[data-instance-action]');

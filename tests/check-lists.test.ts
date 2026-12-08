@@ -5,7 +5,9 @@
  * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
  * file label links to its reference section; every id the host gives an
- * href is a selectable anchor, in the label, members and text parts.
+ * href is a selectable anchor, in the label, members and text parts; long
+ * member lists and collapsed text tails sit behind one "... and N more"
+ * button with the rest hidden, searchable, and drawn in full once expanded.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -16,6 +18,7 @@ import {
   type IssueListRow,
 } from '../src/ui/issue-list';
 import {
+  instanceSummary,
   matchInstance,
   renderInstanceRow,
   type IssueInstance,
@@ -145,6 +148,49 @@ describe('renderInstanceRow', () => {
       false
     );
     assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
+  });
+});
+
+const crowd: IssueInstance = {
+  id: 'g2',
+  label: 'Depot',
+  detail: [
+    'a, b',
+    { more: [', c, ', { text: 'D9', href: '#stop=D9' }], count: 2 },
+  ],
+  members: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'].map((label) => ({
+    label,
+  })),
+};
+
+describe('collapsed lists', () => {
+  it('hides members past five behind one button', () => {
+    const html = renderInstanceRow(crowd, 4, false, false);
+    assert.match(
+      html,
+      /<li data-more-host><button[^>]*data-more>… and 2 more</
+    );
+    assert.match(html, /<li hidden data-more-rest><span>M6<\/span><\/li>/);
+    assert.doesNotMatch(html, /<li hidden data-more-rest><span>M5/);
+  });
+
+  it('hides a text tail behind one button, its links intact', () => {
+    const html = renderInstanceRow(crowd, 4, false, false);
+    assert.match(
+      html,
+      /a, b <button[^>]*data-more>… and 2 more<\/button><span hidden data-more-rest>, c, <a href="#stop=D9"/
+    );
+  });
+
+  it('draws everything once expanded', () => {
+    const html = renderInstanceRow(crowd, 4, false, false, true);
+    assert.doesNotMatch(html, /data-more/);
+    assert.match(html, /a, b, c, <a href="#stop=D9"/);
+  });
+
+  it('searches the hidden tail and summarises it for tooltips', () => {
+    assert.ok(matchInstance(crowd, 'd9'));
+    assert.equal(instanceSummary(crowd.detail!), 'a, b … and 2 more');
   });
 });
 
