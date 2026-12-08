@@ -247,6 +247,8 @@ export const ROUTE_WIDTH_STOPS: Array<[number, number]> = [
   [13, 3.5],
   [16, 7.5],
 ];
+/** Width in px of a route's invisible click area, at any zoom. */
+export const ROUTE_HIT_WIDTH = 15;
 export const ROUTE_CASING_WIDTH_STOPS: Array<[number, number]> = [
   [10, 3],
   [13, 5.5],
