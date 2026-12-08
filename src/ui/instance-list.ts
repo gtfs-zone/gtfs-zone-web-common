@@ -16,10 +16,11 @@
  */
 
 import { escapeHtml } from '../util/escape-html';
+import { fileNameLink } from '../gtfs/field';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
-import { severityBadge, specLink, type IssueSeverity } from './issue-list';
+import { severityBadge, type IssueSeverity } from './issue-list';
 
 /** Instances drawn per page. */
 const INSTANCE_PAGE_SIZE = 100;
@@ -44,6 +45,8 @@ export interface IssueInstance {
   members?: IssueInstanceMember[];
   /** Whether the host can open this instance's page. */
   link?: boolean;
+  /** The label is a GTFS file name: it links to the file's reference section. */
+  file?: boolean;
 }
 
 export interface InstanceAction {
@@ -62,7 +65,6 @@ export interface InstanceListOptions {
   title: string;
   severity: IssueSeverity;
   why?: string;
-  specUrl?: string;
   instances: IssueInstance[];
   /** No actions: a read-only list without checkboxes. */
   actions?: InstanceAction[];
@@ -170,7 +172,7 @@ export function renderInstanceRow(
     <li class="flex items-start gap-2 py-1" data-instance-row="${index}">
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
       <div class="min-w-0 flex-1">
-        <div class="text-sm">${renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
+        <div class="text-sm">${instance.file && !instance.link ? fileNameLink(instance.label) : renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
         ${change}
         ${renderMembers(instance, index)}
       </div>
@@ -204,7 +206,6 @@ function renderShell(options: InstanceListOptions): string {
         ${back}
         <h3 class="font-semibold text-sm flex-1 min-w-0">${escapeHtml(options.title)}</h3>
         <span data-instance-count></span>
-        ${specLink(options.specUrl)}
       </div>
       ${why}
       <div class="flex flex-wrap items-center gap-2">

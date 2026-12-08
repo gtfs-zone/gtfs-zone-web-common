@@ -2,7 +2,8 @@
  * Holds: the Check issue list groups rows by severity in a fixed order and
  * drops empty ones; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix; the instance search
- * matches label, detail, change and members; everything is escaped.
+ * matches label, detail, change and members; everything is escaped; a
+ * file label links to its reference section.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -38,15 +39,6 @@ describe('renderIssueList', () => {
 
   it('renders the empty copy when nothing is open', () => {
     assert.match(renderIssueList([], { empty: 'All good' }), /All good/);
-  });
-
-  it('adds a spec link only when given', () => {
-    const html = renderIssueList([
-      { ...rows[0], specUrl: 'https://gtfs.org/x?a=1&b=2' },
-    ]);
-    assert.match(html, /href="https:\/\/gtfs.org\/x\?a=1&amp;b=2"/);
-    assert.match(html, /rel="noopener noreferrer"/);
-    assert.doesNotMatch(renderIssueList([rows[1]]), /<a /);
   });
 });
 
@@ -103,6 +95,16 @@ describe('renderInstanceRow', () => {
     const html = renderInstanceRow(cluster, 2, true, false);
     assert.match(html, /data-instance-open="2" data-instance-member="0"/);
     assert.match(html, /merge into D1/);
+  });
+
+  it('links a file label to its reference section', () => {
+    const html = renderInstanceRow(
+      { id: 'f', label: 'stops.txt', file: true },
+      3,
+      false,
+      false
+    );
+    assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
   });
 });
 

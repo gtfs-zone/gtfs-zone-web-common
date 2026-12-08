@@ -63,7 +63,6 @@ export const en = {
   'list.search': 'Search',
 
   'issue.none': 'No issues found',
-  'issue.spec': 'Spec',
   'issue.severity.error': 'Errors',
   'issue.severity.warning': 'Warnings',
   'issue.severity.cleanup': 'Cleanup',

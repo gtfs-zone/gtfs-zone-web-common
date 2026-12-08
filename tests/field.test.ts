@@ -14,6 +14,8 @@ import {
   fieldRow,
   fieldSpecUrl,
   fieldTooltip,
+  fileNameLink,
+  fileSpecUrl,
   gtfsField,
   gtfsRtField,
   optionalFieldRow,
@@ -82,6 +84,46 @@ describe('field labels', () => {
     assert.equal(
       fieldLabelText(gtfsField('stops.txt', 'x_custom'), 'fr'),
       'x_custom'
+    );
+  });
+});
+
+describe('fileSpecUrl', () => {
+  it('links a schedule file to its section', () => {
+    assert.equal(
+      fileSpecUrl('stop_times.txt'),
+      'https://gtfs.org/documentation/schedule/reference/#stop_timestxt'
+    );
+    assert.equal(
+      fileSpecUrl('locations.geojson'),
+      'https://gtfs.org/documentation/schedule/reference/#locationsgeojson'
+    );
+  });
+
+  it('links an extension file to the extension reference', () => {
+    assert.equal(
+      fileSpecUrl('vehicle_amenities.txt'),
+      'https://developers.google.com/transit/gtfs/reference'
+    );
+  });
+
+  it('is empty for a file the spec does not define', () => {
+    assert.equal(fileSpecUrl('calendar_attributes.txt'), '');
+  });
+});
+
+describe('fileNameLink', () => {
+  it('links a known file', () => {
+    assert.equal(
+      fileNameLink('routes.txt'),
+      '<a href="https://gtfs.org/documentation/schedule/reference/#routestxt" target="_blank" rel="noopener" class="font-mono link link-hover">routes.txt</a>'
+    );
+  });
+
+  it('leaves an unknown file as escaped text', () => {
+    assert.equal(
+      fileNameLink('<x>.txt'),
+      '<span class="font-mono">&lt;x&gt;.txt</span>'
     );
   });
 });
