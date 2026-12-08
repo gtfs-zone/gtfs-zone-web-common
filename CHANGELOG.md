@@ -1,3 +1,10 @@
+## v8.1.0 (2026-12-08)
+
+### Feat
+
+- **map**: label every route, not only those with a vehicle or spotlit
+- **map**: combined line labels naming several routes, each in its color
+
 ## v8.0.0 (2026-12-08)
 
 ### Feat
