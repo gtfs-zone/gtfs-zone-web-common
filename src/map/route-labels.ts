@@ -1,6 +1,7 @@
 /**
  * Route name labels along route lines: a symbol layer on a route source whose
- * features carry `route_id`, drawing one image per route. Images are rendered
+ * features carry `route_id`, drawing one image per id (a route, or a key the
+ * lookup resolves to several routes' names). Images are rendered
  * on demand by the map's missing image resolver, so the basemap needs no
  * glyphs.
  */
@@ -27,7 +28,16 @@ export interface RouteLabel {
   text: string;
   color: string;
   textColor: string;
+  /**
+   * Names of several routes on one line, each in its own color, drawn in the
+   * line label in place of `text` and joined by LABEL_JOIN.
+   */
+  parts?: { text: string; color: string }[];
 }
+
+/** Separator between the parts of a combined line label, and its color. */
+const LABEL_JOIN = ' / ';
+const LABEL_JOIN_COLOR = '#555555';
 
 /** Prefix of the vehicle badge image ids; the rest is the route id. */
 const BADGE_IMAGE = 'route-badge|';
@@ -43,11 +53,18 @@ export function routeLabelText(route: {
   return route.short_name || route.long_name || route.id;
 }
 
-/** `text` in `color` with a light halo, as image data at 2x. */
-function labelImage(text: string, color: string): ImageData {
+/**
+ * The parts in their colors, joined by LABEL_JOIN, with a light halo, as
+ * image data at 2x.
+ */
+function labelImage(parts: { text: string; color: string }[]): ImageData {
+  const runs = parts.flatMap((part, i) =>
+    i ? [{ text: LABEL_JOIN, color: LABEL_JOIN_COLOR }, part] : [part]
+  );
   const probe = document.createElement('canvas').getContext('2d')!;
   probe.font = LABEL_FONT;
-  const w = Math.ceil(probe.measureText(text).width) + 8;
+  const widths = runs.map((run) => probe.measureText(run.text).width);
+  const w = Math.ceil(widths.reduce((a, b) => a + b, 0)) + 8;
   const h = LABEL_HEIGHT;
   const canvas = document.createElement('canvas');
   canvas.width = w * 2;
@@ -55,14 +72,23 @@ function labelImage(text: string, color: string): ImageData {
   const ctx = canvas.getContext('2d')!;
   ctx.scale(2, 2);
   ctx.font = LABEL_FONT;
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.strokeText(text, w / 2, h / 2);
-  ctx.fillStyle = color;
-  ctx.fillText(text, w / 2, h / 2);
+  // Halo under every run first, so no run's halo covers its neighbor's text
+  let x = 4;
+  runs.forEach((run, i) => {
+    ctx.strokeText(run.text, x, h / 2);
+    x += widths[i];
+  });
+  x = 4;
+  runs.forEach((run, i) => {
+    ctx.fillStyle = run.color;
+    ctx.fillText(run.text, x, h / 2);
+    x += widths[i];
+  });
   return ctx.getImageData(0, 0, w * 2, h * 2);
 }
 
@@ -93,8 +119,8 @@ function badgeImage(text: string, color: string, textColor: string): ImageData {
 }
 
 /**
- * The label layer on `source` (`sourceLayer` for a vector source), showing
- * nothing until a filter is set.
+ * The label layer on `source` (`sourceLayer` for a vector source), labeling
+ * every route.
  */
 export function routeLabelLayerSpec(
   source: string,
@@ -106,7 +132,6 @@ export function routeLabelLayerSpec(
     source,
     ...(sourceLayer ? { 'source-layer': sourceLayer } : {}),
     minzoom: LABEL_ZOOM_MIN,
-    filter: routeLabelFilter([]),
     layout: {
       'symbol-placement': 'line',
       'symbol-spacing': 400,
@@ -160,9 +185,13 @@ export function installRouteLabelImages(
     if (id.startsWith(LABEL_IMAGE)) {
       const label = lookup(id.slice(LABEL_IMAGE.length));
       if (label) {
-        map.addImage(id, labelImage(label.text, label.color), {
-          pixelRatio: 2,
-        });
+        map.addImage(
+          id,
+          labelImage(label.parts ?? [{ text: label.text, color: label.color }]),
+          {
+            pixelRatio: 2,
+          }
+        );
       }
     } else if (id.startsWith(BADGE_IMAGE)) {
       const label = lookup(id.slice(BADGE_IMAGE.length));

@@ -58,7 +58,6 @@ import {
   ROUTE_LABELS_LAYER,
   clearRouteLabelImages,
   installRouteLabelImages,
-  routeLabelFilter,
   routeBadgeImage,
   routeLabelLayerSpec,
   routeLabelText,
@@ -666,8 +665,6 @@ export class LayerManager<
     // The focused vehicle may have just appeared or changed trips.
     if (this.focus?.kind === 'vehicle') {
       this.applySpotlight(this.spotlightRouteIds());
-    } else {
-      this.applyRouteLabels(this.spotlightRouteIds());
     }
     this.syncFeatureState();
   }
@@ -1066,23 +1063,7 @@ export class LayerManager<
     }
   }
 
-  /** Label the routes that have a vehicle on the map, plus `spotlit`. */
-  private applyRouteLabels(spotlit: string[] | null): void {
-    if (!this.map.getLayer(ROUTE_LABELS_LAYER)) {
-      return;
-    }
-    const ids = this.vehiclesData.features.flatMap((f) => {
-      const id = f.properties?.route_id;
-      return id ? [String(id)] : [];
-    });
-    this.map.setFilter(
-      ROUTE_LABELS_LAYER,
-      routeLabelFilter([...ids, ...(spotlit ?? [])])
-    );
-  }
-
   private applySpotlight(routeIds: string[] | null): void {
-    this.applyRouteLabels(routeIds);
     if (!this.map.getLayer(ROUTES_LINE_LAYER)) {
       return;
     }
