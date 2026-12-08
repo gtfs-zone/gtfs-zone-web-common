@@ -4,7 +4,8 @@
  * Every instance of one issue, with what a fix would change on each (old ->
  * new value, or a short text such as "delete"), a search box, and, when the
  * host passes actions, a checkbox per fixable instance and one button per
- * action that runs on the selection only. An instance of a grouped problem
+ * action that runs on the selection only. A click anywhere on a fixable row
+ * (outside its links) or Space on the focused row toggles it. An instance of a grouped problem
  * (a duplicate cluster) lists its members under it.
  *
  * The host supplies the instances and runs the actions; it confirms, writes
@@ -86,6 +87,20 @@ export interface InstanceListHandle {
   destroy(): void;
 }
 
+/** Elements inside a row that handle their own clicks. */
+const INTERACTIVE = 'a, button, input, label, select, textarea';
+
+/** Whether the document holds a text selection that starts inside `el`. */
+function selectsTextIn(el: HTMLElement): boolean {
+  const selection = el.ownerDocument.getSelection();
+  return (
+    selection !== null &&
+    !selection.isCollapsed &&
+    selection.anchorNode !== null &&
+    el.contains(selection.anchorNode)
+  );
+}
+
 /** Whether the instance has an automatic fix, so it can be selected. */
 function isFixable(instance: IssueInstance): boolean {
   return instance.change !== undefined;
@@ -159,6 +174,14 @@ export function renderInstanceRow(
   selectable: boolean,
   checked: boolean
 ): string {
+  // A fixable row toggles on click and on Space, so it takes focus.
+  const toggle =
+    selectable && isFixable(instance)
+      ? ` data-instance-toggle="${index}" tabindex="0"`
+      : '';
+  const rowClass = toggle
+    ? 'flex items-start gap-2 py-1 px-1 rounded cursor-pointer hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary'
+    : 'flex items-start gap-2 py-1 px-1';
   const detail = instance.detail
     ? ` <span class="text-xs opacity-50">${escapeHtml(instance.detail)}</span>`
     : '';
@@ -169,7 +192,7 @@ export function renderInstanceRow(
       ? `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`
       : '';
   return `
-    <li class="flex items-start gap-2 py-1" data-instance-row="${index}">
+    <li class="${rowClass}" data-instance-row="${index}"${toggle}>
       ${selectable ? renderCheckbox(instance, index, checked) : ''}
       <div class="min-w-0 flex-1">
         <div class="text-sm">${instance.file && !instance.link ? fileNameLink(instance.label) : renderLabel(instance.label, instance.link, ` data-instance-open="${index}"`)}${detail}</div>
@@ -357,6 +380,28 @@ export function mountInstanceList(
     }
   };
 
+  /** Flips one row's selection and its drawn checkbox. */
+  const toggleRow = (row: HTMLElement): void => {
+    const index = Number(row.dataset.instanceToggle);
+    const instance = instances[index];
+    if (!instance || busy) {
+      return;
+    }
+    if (selected.has(instance.id)) {
+      selected.delete(instance.id);
+    } else {
+      selected.add(instance.id);
+    }
+    const box = row.querySelector<HTMLInputElement>(
+      `[data-instance-check="${index}"]`
+    );
+    if (box) {
+      box.checked = selected.has(instance.id);
+    }
+    refreshControls();
+    emitState();
+  };
+
   const onChange = (event: Event): void => {
     const box = (event.target as Element).closest<HTMLInputElement>(
       '[data-instance-check]'
@@ -414,11 +459,29 @@ export function mountInstanceList(
           ? undefined
           : instance.members?.[Number(memberIndex)]
       );
+      return;
     }
+    const row = target.closest<HTMLElement>('[data-instance-toggle]');
+    // Links and the checkbox keep their own behaviour; a drag that selects
+    // text in the row is not a click on it.
+    if (!row || target.closest(INTERACTIVE) || selectsTextIn(row)) {
+      return;
+    }
+    toggleRow(row);
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const row = event.target as HTMLElement;
+    if (event.key !== ' ' || !row.matches('[data-instance-toggle]')) {
+      return;
+    }
+    event.preventDefault();
+    toggleRow(row);
   };
 
   root.addEventListener('change', onChange);
   root.addEventListener('click', onClick);
+  root.addEventListener('keydown', onKeyDown);
   refreshControls();
 
   return {
@@ -443,6 +506,7 @@ export function mountInstanceList(
       lazy.destroy();
       root.removeEventListener('change', onChange);
       root.removeEventListener('click', onClick);
+      root.removeEventListener('keydown', onKeyDown);
     },
   };
 }

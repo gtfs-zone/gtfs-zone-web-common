@@ -1,7 +1,8 @@
 /**
  * Holds: the Check issue list groups rows by severity in a fixed order and
  * drops empty ones; the navbar count is errors plus warnings; an instance row
- * is selectable only when it has an automatic fix; the instance search
+ * is selectable only when it has an automatic fix, and only then toggles on a
+ * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
  * file label links to its reference section.
  */
@@ -68,6 +69,24 @@ describe('renderInstanceRow', () => {
     const html = renderInstanceRow(fixable, 0, true, true);
     assert.match(html, /data-instance-check="0"[^>]* checked/);
     assert.match(html, /line-through[^>]*> Main St <\/span> -&gt;/);
+  });
+
+  it('makes a fixable row a focusable toggle', () => {
+    assert.match(
+      renderInstanceRow(fixable, 0, true, false),
+      /data-instance-toggle="0" tabindex="0"/
+    );
+  });
+
+  it('does not make a row with no fix or a read-only row a toggle', () => {
+    assert.doesNotMatch(
+      renderInstanceRow(manual, 1, true, false),
+      /data-instance-toggle|tabindex/
+    );
+    assert.doesNotMatch(
+      renderInstanceRow(fixable, 0, false, false),
+      /data-instance-toggle|tabindex/
+    );
   });
 
   it('disables the checkbox of an instance with no fix', () => {
