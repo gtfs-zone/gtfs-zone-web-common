@@ -119,8 +119,8 @@ function badgeImage(text: string, color: string, textColor: string): ImageData {
 }
 
 /**
- * The label layer on `source` (`sourceLayer` for a vector source), showing
- * nothing until a filter is set.
+ * The label layer on `source` (`sourceLayer` for a vector source), labeling
+ * every route.
  */
 export function routeLabelLayerSpec(
   source: string,
@@ -132,7 +132,6 @@ export function routeLabelLayerSpec(
     source,
     ...(sourceLayer ? { 'source-layer': sourceLayer } : {}),
     minzoom: LABEL_ZOOM_MIN,
-    filter: routeLabelFilter([]),
     layout: {
       'symbol-placement': 'line',
       'symbol-spacing': 400,
