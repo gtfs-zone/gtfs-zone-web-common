@@ -105,6 +105,11 @@ export interface InstanceListOptions {
   title: string;
   severity: IssueSeverity;
   why?: string;
+  /**
+   * Host-owned controls shown above the search box, e.g. a setting the
+   * instances depend on. The host keeps its listeners; the list only places it.
+   */
+  controls?: HTMLElement;
   instances: IssueInstance[];
   /** No actions: a read-only list without checkboxes. */
   actions?: InstanceAction[];
@@ -358,6 +363,7 @@ function renderShell(options: InstanceListOptions): string {
         <span data-instance-count></span>
       </div>
       ${why}
+      ${options.controls ? '<div data-instance-controls></div>' : ''}
       <div class="flex flex-wrap items-center gap-2">
         <input type="search" class="input input-sm w-full max-w-xs" data-instance-search placeholder="${escapeHtml(t('list.search'))}" />
         ${selectTools}
@@ -394,6 +400,9 @@ export function mountInstanceList(
     throw new Error(`${tag} shell is missing its list or search box`);
   }
   search.value = needle;
+  if (options.controls) {
+    q<HTMLElement>('[data-instance-controls]')!.append(options.controls);
+  }
 
   const indexes = (): number[] => instances.map((_, i) => i);
   const matching = (): IssueInstance[] => {
