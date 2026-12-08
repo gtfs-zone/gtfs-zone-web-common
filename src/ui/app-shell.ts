@@ -9,9 +9,10 @@
  * `navbar-actions` (`#navbar-actions`, the dock button ids).
  *
  * The brand (logo and host) opens the tool switcher: every tool in
- * `tools.json`, then the version this deploy runs and the kept versions listed
- * in `/versions.json`. The version section stays hidden while that file is
- * missing, as it is on the dev server.
+ * `tools.json`, then the release tracks and kept versions listed in
+ * `/versions.json`, the build that is running marked by its URL. The version
+ * section stays hidden while that file is missing, as it is on the dev server
+ * and on previews.
  *
  * Mount it before anything looks those ids up: in practice, from a module the
  * app's entry point imports first, since imported modules are evaluated before
@@ -45,8 +46,8 @@ export interface AppShellOptions {
   /** The rest of the host name, e.g. `.rt.gtfs.zone`. */
   brandSuffix: string;
   /**
-   * The version this build runs, e.g. `v0.47.0`. Shown after the host and at
-   * the top of the version section. Omit to fill `#app-version` yourself.
+   * The version this build runs, e.g. `v0.47.0`, shown after the host. Omit
+   * to fill `#app-version` yourself.
    */
   version?: string;
   /** Markup placed before `#navbar-actions`, e.g. an extra dropdown. */
@@ -72,10 +73,16 @@ function renderDockButton(button: ShellDockButton): string {
 const VERSIONS_URL = '/versions.json';
 
 const versionsSchema = z.object({
-  versions: z.array(z.object({ version: z.string().min(1), url: z.url() })),
+  versions: z.array(
+    z.object({
+      version: z.string().min(1),
+      url: z.url(),
+      track: z.enum(['stable', 'beta']).optional(),
+    })
+  ),
 });
 
-type KeptVersion = z.infer<typeof versionsSchema>['versions'][number];
+export type KeptVersion = z.infer<typeof versionsSchema>['versions'][number];
 
 /** The tool list: the current one marked, the others opening in this tab. */
 function renderToolItems(host: string): string {
@@ -190,35 +197,47 @@ async function fetchKeptVersions(): Promise<KeptVersion[] | null> {
   return parsed.data.versions;
 }
 
+/**
+ * The version list items: a track shows its label and version, a kept build
+ * its version. The entry whose URL path is `basePath` is the running build.
+ */
+export function renderVersionItems(
+  versions: KeptVersion[],
+  basePath: string
+): string {
+  return versions
+    .map((kept) => {
+      const here = new URL(kept.url).pathname === basePath;
+      const attrs = here
+        ? ' class="flex justify-between menu-active" aria-current="page"'
+        : ' class="flex justify-between"';
+      const label = kept.track
+        ? `<span class="font-semibold">${escapeHtml(t(kept.track === 'stable' ? 'shell.trackStable' : 'shell.trackBeta'))}</span><span class="text-xs opacity-70">${escapeHtml(kept.version)}</span>`
+        : escapeHtml(kept.version);
+      return `<li><a href="${escapeHtml(kept.url)}"${attrs}>${label}</a></li>`;
+    })
+    .join('');
+}
+
 /** Fill and show the version section once `/versions.json` answers. */
-async function renderVersions(current: string | undefined): Promise<void> {
+async function renderVersions(): Promise<void> {
   const versions = await fetchKeptVersions();
   const section = document.getElementById('app-versions');
   const list = document.getElementById('app-versions-list');
   if (!versions || !section || !list) {
     return;
   }
-  const items: string[] = [];
-  if (current) {
-    items.push(
-      `<li><span class="menu-active" aria-current="true">${escapeHtml(t('shell.currentVersion', { version: current }))}</span></li>`
-    );
+  const basePath = import.meta.env.BASE_URL;
+  if (!versions.some((kept) => new URL(kept.url).pathname === basePath)) {
+    console.warn(`[AppShell] running build ${basePath} not in versions.json`);
   }
-  for (const kept of versions) {
-    if (kept.version === current) {
-      continue;
-    }
-    items.push(
-      `<li><a href="${escapeHtml(kept.url)}">${escapeHtml(kept.version)}</a></li>`
-    );
-  }
-  list.innerHTML = items.join('');
-  section.classList.toggle('hidden', items.length === 0);
+  list.innerHTML = renderVersionItems(versions, basePath);
+  section.classList.toggle('hidden', versions.length === 0);
   console.log(`[AppShell] ${versions.length} kept versions listed`);
 }
 
 /** Insert the shell at the top of `<body>`. */
 export function mountAppShell(opts: AppShellOptions): void {
   document.body.insertAdjacentHTML('afterbegin', renderAppShell(opts));
-  void renderVersions(opts.version);
+  void renderVersions();
 }
