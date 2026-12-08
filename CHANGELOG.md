@@ -1,3 +1,9 @@
+## v7.32.1 (2026-12-08)
+
+### Fix
+
+- **instance-list**: no missing-fix line in a read-only list
+
 ## v7.32.0 (2026-12-06)
 
 ### Feat
