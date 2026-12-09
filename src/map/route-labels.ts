@@ -20,9 +20,6 @@ export const ROUTE_LABELS_LAYER = 'routes-label';
 /** Prefix of the image ids; the rest is the route id. */
 const LABEL_IMAGE = 'route-label|';
 
-/** Labels fade in over this zoom range. */
-const LABEL_ZOOM_MIN = 11;
-const LABEL_ZOOM_MAX = 12;
 const LABEL_FONT = '700 12px system-ui, sans-serif';
 const LABEL_HEIGHT = 18;
 
@@ -121,7 +118,6 @@ export function routeLabelLayerSpec(
     type: 'symbol',
     source,
     ...(sourceLayer ? { 'source-layer': sourceLayer } : {}),
-    minzoom: LABEL_ZOOM_MIN,
     layout: {
       'symbol-placement': 'line',
       'symbol-spacing': 400,
@@ -129,17 +125,6 @@ export function routeLabelLayerSpec(
       'icon-rotation-alignment': 'viewport',
       'icon-allow-overlap': false,
       'icon-padding': 4,
-    },
-    paint: {
-      'icon-opacity': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        LABEL_ZOOM_MIN,
-        0,
-        LABEL_ZOOM_MAX,
-        1,
-      ],
     },
   };
 }

@@ -187,6 +187,7 @@ const STOP_LAYERS = [
  */
 const HIT_LAYERS = [
   VEHICLES_CLICKAREA_LAYER,
+  ROUTE_LABELS_LAYER,
   STOP_ALERTS_LAYER,
   STOPS_CLICKAREA_LAYER,
   RT_STOPS_CLICKAREA_LAYER,
@@ -1768,7 +1769,10 @@ export class LayerManager<
         ) {
           return { kind: 'stop', id: String(props.stop_id) };
         }
-        if (layer === ROUTES_CLICKAREA_LAYER && props.route_id) {
+        if (
+          (layer === ROUTES_CLICKAREA_LAYER || layer === ROUTE_LABELS_LAYER) &&
+          props.route_id
+        ) {
           return { kind: 'route', id: String(props.route_id) };
         }
       }
