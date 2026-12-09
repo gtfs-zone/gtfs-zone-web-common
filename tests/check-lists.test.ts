@@ -1,6 +1,7 @@
 /**
- * Holds: the Check issue list groups rows by severity in a fixed order and
- * drops empty ones; the navbar count is errors plus warnings; an instance row
+ * Holds: the Check issue list is one flat list sorted by severity, then by
+ * count, and drops empty rows; a row shows its rule link or tag and its
+ * "Quick fix" mark; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix, and only then toggles on a
  * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
@@ -25,21 +26,42 @@ import {
 } from '../src/ui/instance-list';
 
 const rows: IssueListRow[] = [
-  { key: 'c', severity: 'cleanup', label: 'Shapes to simplify', count: 4 },
+  {
+    key: 'c',
+    severity: 'info',
+    label: 'Shapes to simplify',
+    count: 4,
+    tag: 'GTFS.zone',
+    quickFix: true,
+  },
   { key: 'w', severity: 'warning', label: 'Whitespace', count: 2 },
-  { key: 'e', severity: 'error', label: 'Bad <ref>', count: 3 },
+  {
+    key: 'e',
+    severity: 'error',
+    label: 'Bad <ref>',
+    count: 3,
+    rule: { href: 'https://example.com/rule', text: 'Rule' },
+  },
+  { key: 'e2', severity: 'error', label: 'Worse', count: 9 },
   { key: 'z', severity: 'storage', label: 'Nothing', count: 0 },
 ];
 
 describe('renderIssueList', () => {
-  it('groups by severity, errors first, and drops empty rows and groups', () => {
+  it('sorts by severity, then count, and drops empty rows', () => {
     const html = renderIssueList(rows);
-    const order = [...html.matchAll(/data-issue-severity="(\w+)"/g)].map(
+    const order = [...html.matchAll(/data-issue-open="(\w+)"/g)].map(
       (m) => m[1]
     );
-    assert.deepEqual(order, ['error', 'warning', 'cleanup']);
-    assert.doesNotMatch(html, /data-issue-open="z"/);
+    assert.deepEqual(order, ['e2', 'e', 'w', 'c']);
+    assert.doesNotMatch(html, /<h3/);
     assert.match(html, /Bad &lt;ref&gt;/);
+  });
+
+  it('shows the rule link, the tag and the quick fix mark', () => {
+    const html = renderIssueList(rows);
+    assert.match(html, /href="https:\/\/example\.com\/rule"[^>]*>Rule</);
+    assert.match(html, />GTFS\.zone</);
+    assert.equal([...html.matchAll(/data-issue-quick-fix/g)].length, 1);
   });
 
   it('renders the empty copy when nothing is open', () => {
@@ -49,7 +71,7 @@ describe('renderIssueList', () => {
 
 describe('issueBadgeCount', () => {
   it('counts errors and warnings only', () => {
-    assert.equal(issueBadgeCount(rows), 5);
+    assert.equal(issueBadgeCount(rows), 14);
   });
 });
 

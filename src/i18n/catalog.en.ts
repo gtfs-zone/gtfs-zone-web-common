@@ -64,10 +64,11 @@ export const en = {
   'list.andMore': '… and {count} more',
   'list.search': 'Search',
 
+  'issue.quickFix': 'Quick fix',
   'issue.none': 'No issues found',
   'issue.severity.error': 'Errors',
   'issue.severity.warning': 'Warnings',
-  'issue.severity.cleanup': 'Cleanup',
+  'issue.severity.info': 'Info',
   'issue.severity.storage': 'Storage',
   'instance.back': 'All issues',
   'instance.none': 'No instances left',

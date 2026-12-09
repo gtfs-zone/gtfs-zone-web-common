@@ -67,10 +67,11 @@ export const de: Translation<typeof en> = {
   'list.andMore': '… und {count} weitere',
   'list.search': 'Suchen',
 
+  'issue.quickFix': 'Schnellkorrektur',
   'issue.none': 'Keine Probleme gefunden',
   'issue.severity.error': 'Fehler',
   'issue.severity.warning': 'Warnungen',
-  'issue.severity.cleanup': 'Bereinigung',
+  'issue.severity.info': 'Hinweise',
   'issue.severity.storage': 'Speicher',
   'instance.back': 'Alle Probleme',
   'instance.none': 'Keine Vorkommen mehr',
