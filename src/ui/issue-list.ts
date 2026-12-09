@@ -1,11 +1,13 @@
 /**
  * Issue list: the first level of a Check view.
  *
- * One row per issue kind, grouped by severity (errors, warnings, cleanup,
- * storage) in that order. Each row shows its label, count, one line on why it
- * matters and an optional spec link. A row is a button stamped with
- * `data-issue-open`; the host delegates the click and opens that issue's
- * instance list (`ui/instance-list`). No fix buttons live at this level.
+ * One flat list, one row per issue kind, sorted by severity (error, warning,
+ * info, storage) then by count, largest first. Each row shows its label, one
+ * line on why it matters, a "Quick fix" mark when the host can fix it, a
+ * severity count badge, and either a link to the rule it breaks or a tag
+ * naming who raised it. The row's button is stamped with `data-issue-open`;
+ * the host delegates the click and opens that issue's instance list
+ * (`ui/instance-list`). No fix buttons live at this level.
  *
  * Generic: no GTFS or app types, escaping only.
  */
@@ -14,21 +16,21 @@ import { escapeHtml } from '../util/escape-html';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 
-export type IssueSeverity = 'error' | 'warning' | 'cleanup' | 'storage';
+export type IssueSeverity = 'error' | 'warning' | 'info' | 'storage';
 
-/** Display order of the severity groups. */
-const SEVERITY_ORDER: IssueSeverity[] = [
-  'error',
-  'warning',
-  'cleanup',
-  'storage',
-];
+/** Sort rank of each severity, most severe first. */
+const SEVERITY_RANK: Record<IssueSeverity, number> = {
+  error: 0,
+  warning: 1,
+  info: 2,
+  storage: 3,
+};
 
 /** daisyUI badge class per severity. */
 const SEVERITY_BADGE: Record<IssueSeverity, string> = {
   error: 'badge-error',
   warning: 'badge-warning',
-  cleanup: 'badge-info',
+  info: 'badge-info',
   storage: 'badge-ghost',
 };
 
@@ -40,15 +42,21 @@ export interface IssueListRow {
   count: number;
   /** One line on why it matters. */
   why?: string;
+  /** A link to the rule the issue breaks; opens a new tab. */
+  rule?: { href: string; text: string };
+  /** Who raised the issue, shown where a rule link would be. */
+  tag?: string;
+  /** The host can fix this issue's instances from the instance list. */
+  quickFix?: boolean;
 }
 
 export function severityLabel(severity: IssueSeverity): string {
   return t(`issue.severity.${severity}`);
 }
 
-/** A severity badge holding a count. */
+/** A severity badge holding a count, titled with the severity. */
 export function severityBadge(severity: IssueSeverity, count: number): string {
-  return `<span class="badge badge-sm ${SEVERITY_BADGE[severity]} tabular-nums">${formatNumber(count)}</span>`;
+  return `<span class="badge badge-sm ${SEVERITY_BADGE[severity]} tabular-nums" title="${escapeHtml(severityLabel(severity))}">${formatNumber(count)}</span>`;
 }
 
 /** The number a navbar badge shows: open errors plus warnings. */
@@ -62,39 +70,43 @@ function renderRow(row: IssueListRow): string {
   const why = row.why
     ? `<span class="block text-xs opacity-60">${escapeHtml(row.why)}</span>`
     : '';
+  const quickFix = row.quickFix
+    ? `<span class="badge badge-sm badge-outline badge-success shrink-0" data-issue-quick-fix>${escapeHtml(t('issue.quickFix'))}</span>`
+    : '';
+  const source = row.rule
+    ? `<a class="link link-hover text-xs" href="${escapeHtml(row.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.rule.text)}</a>`
+    : row.tag
+      ? `<span class="badge badge-sm badge-ghost">${escapeHtml(row.tag)}</span>`
+      : '';
   return `
-    <li class="flex items-start gap-2">
-      <button type="button" class="flex-1 min-w-0 flex items-start justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
+    <li class="flex items-center gap-2" data-issue-severity="${row.severity}">
+      <button type="button" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
         <span class="min-w-0"><span class="block text-sm">${escapeHtml(row.label)}</span>${why}</span>
-        ${severityBadge(row.severity, row.count)}
+        <span class="flex items-center gap-1 shrink-0">${quickFix}${severityBadge(row.severity, row.count)}</span>
       </button>
+      ${source ? `<span class="shrink-0 min-w-28 text-right whitespace-nowrap">${source}</span>` : ''}
     </li>
   `;
 }
 
 /**
- * The grouped list. Rows with a count of zero are left out, and so is a group
- * with no rows left; with nothing at all it renders `empty` (default: the
- * shared "no issues" copy).
+ * The flat list, sorted by severity then count. Rows with a count of zero are
+ * left out; with nothing at all it renders `empty` (default: the shared "no
+ * issues" copy).
  */
 export function renderIssueList(
   rows: IssueListRow[],
   options: { empty?: string } = {}
 ): string {
-  const present = rows.filter((row) => row.count > 0);
+  const present = rows
+    .filter((row) => row.count > 0)
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+        b.count - a.count
+    );
   if (present.length === 0) {
     return `<p class="text-sm opacity-60">${escapeHtml(options.empty ?? t('issue.none'))}</p>`;
   }
-  return SEVERITY_ORDER.map((severity) => {
-    const group = present.filter((row) => row.severity === severity);
-    if (group.length === 0) {
-      return '';
-    }
-    return `
-      <section class="space-y-1" data-issue-severity="${severity}">
-        <h3 class="font-semibold text-sm">${escapeHtml(severityLabel(severity))}</h3>
-        <ul class="space-y-0.5">${group.map(renderRow).join('')}</ul>
-      </section>
-    `;
-  }).join('');
+  return `<ul class="space-y-0.5">${present.map(renderRow).join('')}</ul>`;
 }
