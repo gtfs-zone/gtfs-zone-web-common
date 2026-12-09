@@ -104,7 +104,7 @@ const TIP_OFF = 'Auto-zoom off (map stays put)';
 export function renderAutoZoomControl(): string {
   return (
     '<div class="card card-bordered bg-base-100 shadow-lg p-1 flex-shrink-0">' +
-    `<div id="auto-zoom-tooltip" class="tooltip tooltip-bottom" data-tip="${TIP_ON}">` +
+    `<div id="auto-zoom-tooltip" class="inline-block" title="${TIP_ON}">` +
     '<label id="auto-zoom-btn" class="swap btn btn-sm btn-square btn-primary">' +
     '<input type="checkbox" id="auto-zoom-toggle" checked />' +
     '<svg class="swap-on h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -135,7 +135,7 @@ export function syncAutoZoomControl(enabled: boolean): void {
     ?.classList.toggle('btn-primary', enabled);
   document
     .getElementById('auto-zoom-tooltip')
-    ?.setAttribute('data-tip', enabled ? TIP_ON : TIP_OFF);
+    ?.setAttribute('title', enabled ? TIP_ON : TIP_OFF);
 }
 
 /** Wire the rendered control to the holder. */

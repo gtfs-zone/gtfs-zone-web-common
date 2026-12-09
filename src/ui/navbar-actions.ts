@@ -10,8 +10,8 @@ import { t } from '../i18n/messages';
  * Every entry renders through one of four shapes below, so an action cannot
  * end up with a different box, a different icon size, a missing tooltip or a
  * missing accessible label than its neighbours: the `label` field feeds both
- * `data-tip` and `aria-label`, and the button classes come from the renderer,
- * not the entry.
+ * the wrapper's `title` and the control's `aria-label`, and the button classes
+ * come from the renderer, not the entry.
  *
  * The list itself belongs to the app, not to this module. Element ids in it
  * are the contract with whatever wires the clicks up.
@@ -34,7 +34,7 @@ interface TooltippedAction extends CommonAction {
   badgeClass?: string;
   /** Hidden below the `md` breakpoint, where the dock takes over. */
   desktopOnly?: boolean;
-  /** Id on the tooltip wrapper, for actions whose tip changes at runtime. */
+  /** Id on the wrapper holding the `title`, for tips that change at runtime. */
   tooltipId?: string;
 }
 
@@ -154,8 +154,9 @@ function renderAction(action: NavbarAction): string {
       `${action.disabled ? ' disabled' : ''}>${action.icon}</button>`;
   }
 
+  // The title sits on a wrapper: a disabled button gets no pointer events.
   const tooltipId = action.tooltipId ? ` id="${action.tooltipId}"` : '';
-  const tooltip = `<div class="tooltip tooltip-bottom"${tooltipId} data-tip="${label}">${control}</div>`;
+  const tooltip = `<div class="inline-block"${tooltipId} title="${label}">${control}</div>`;
 
   // The indicator only exists to anchor a badge; without one the tooltip
   // wrapper carries the responsive class itself.

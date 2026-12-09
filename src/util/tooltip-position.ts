@@ -20,8 +20,11 @@
  * MapLibre control is covered too. While its element is hovered or focused
  * the text moves into `data-tip-text` and `title` is removed; it is put back
  * when the pointer or focus leaves. The text is shown escaped, line breaks
- * kept. An element with no text content and no `aria-label` gets the text as
- * `aria-label` meanwhile, so its accessible name does not go away.
+ * kept. An element with no text content and no `aria-label`, on itself or a
+ * descendant, gets the text as `aria-label` meanwhile, so its accessible name
+ * does not go away. A wrapper around a named control (the `title` sits on a
+ * wrapper where the control can be disabled, as a disabled button gets no
+ * pointer events) is left alone.
  */
 
 import { moduleState } from './module-state';
@@ -62,7 +65,11 @@ function holdTitle(el: HTMLElement): void {
   }
   el.setAttribute(TIP_TEXT_ATTR, title);
   el.removeAttribute('title');
-  if (!el.hasAttribute('aria-label') && !el.textContent?.trim()) {
+  if (
+    !el.hasAttribute('aria-label') &&
+    !el.textContent?.trim() &&
+    !el.querySelector('[aria-label]')
+  ) {
     el.setAttribute('aria-label', title);
     el.setAttribute(TIP_ARIA_ATTR, '');
   } else if (el.hasAttribute(TIP_ARIA_ATTR)) {

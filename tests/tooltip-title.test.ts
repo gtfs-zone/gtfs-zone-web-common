@@ -39,6 +39,7 @@ beforeEach(() => {
     <button id="icon" title="Delete &lt;b&gt;stop&lt;/b&gt;&#10;second line"><svg></svg></button>
     <button id="text" title="Saves the feed">Save</button>
     <button id="named" title="Zoom in" aria-label="Zoom"></button>
+    <div id="wrap" title="Nothing to undo"><button id="undo" aria-label="Undo" disabled><svg></svg></button></div>
     <span id="html" class="field-tooltip-trigger" tabindex="0" data-tooltip-content="&lt;b&gt;bold&lt;/b&gt;">i</span>
   `;
 });
@@ -118,6 +119,15 @@ describe('title tooltips', () => {
     vi.advanceTimersByTime(200);
     assert.equal(named.getAttribute('aria-label'), 'Zoom');
     assert.equal(named.getAttribute('title'), 'Zoom in');
+  });
+
+  it('shows a wrapper title around a disabled control, which keeps its name', () => {
+    const wrap = byId('wrap');
+    over(wrap);
+    vi.advanceTimersByTime(200);
+    assert.equal(portal()?.textContent, 'Nothing to undo');
+    assert.equal(wrap.hasAttribute('aria-label'), false);
+    assert.equal(byId('undo').getAttribute('aria-label'), 'Undo');
   });
 
   it('moves a title set by code while held and updates the tooltip', async () => {

@@ -118,33 +118,9 @@ body {
     transition: transform 0.2s ease;
   }
 
-  #map-controls .tooltip {
-    --tooltip-offset: 0.75rem;
-  }
-
   #map-controls .btn-square {
     min-height: 2.5rem;
     height: 2.5rem;
     width: 2.5rem;
-  }
-}
-
-@layer utilities {
-  /* Long tooltips wrap at 20rem and keep their newlines */
-  .tooltip:before {
-    max-width: 20rem;
-    white-space: pre-line;
-    text-align: left;
-    overflow-wrap: break-word;
-    font-size: 11px;
-  }
-
-  /* Tooltips wait before showing, so sweeping the pointer across a toolbar
-     does not flash them. Only the hover state carries the delay, so hiding
-     stays immediate and keyboard focus shows at once. */
-  .tooltip:hover > .tooltip-content,
-  .tooltip[data-tip]:hover:before,
-  .tooltip:hover:after {
-    transition-delay: 150ms;
   }
 }
