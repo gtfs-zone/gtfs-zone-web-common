@@ -42,6 +42,10 @@ The public surface, the app shell and the four edits a consumer needs are in
 These apply here and in every consumer:
 
 - No `cursor-help` (the question-mark pointer), on tooltip triggers or anywhere.
+- The browser's own tooltip never shows: a `title` is drawn by the shared
+  tooltip (`util/tooltip-position`, started by `initFieldTooltipPortal()`).
+  No daisyUI `tooltip` / `data-tip`. A disabled control gets no pointer
+  events, so its `title` goes on a wrapper.
 - An on/off setting is a daisyUI `toggle`, never a `checkbox`. The hidden
   inputs behind `swap` icon buttons are the only checkboxes.
 - Rows picked from a list are highlighted with `SELECTED_ROW_CLASS` from
