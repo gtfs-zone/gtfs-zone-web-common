@@ -1,9 +1,13 @@
 /**
  * Holds: the Check issue list groups rows by severity in a fixed order and
  * drops empty ones; the navbar count is errors plus warnings; an instance row
- * is selectable only when it has an automatic fix; the instance search
+ * is selectable only when it has an automatic fix, and only then toggles on a
+ * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
- * file label links to its reference section.
+ * file label links to its reference section; every id the host gives an
+ * href is a selectable anchor, in the label, members and text parts; long
+ * member lists and collapsed text tails sit behind one "... and N more"
+ * button with the rest hidden, searchable, and drawn in full once expanded.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -14,6 +18,7 @@ import {
   type IssueListRow,
 } from '../src/ui/issue-list';
 import {
+  instanceSummary,
   matchInstance,
   renderInstanceRow,
   type IssueInstance,
@@ -53,14 +58,14 @@ const fixable: IssueInstance = {
   label: 'Main St',
   detail: 'stops.txt',
   change: { from: ' Main St ', to: 'Main St' },
-  link: true,
+  href: '#stop=s1',
 };
-const manual: IssueInstance = { id: 's2', label: 'Elm', link: false };
+const manual: IssueInstance = { id: 's2', label: 'Elm' };
 const cluster: IssueInstance = {
   id: 'g1',
   label: '3 stops named Depot',
-  change: { text: 'merge into D1' },
-  members: [{ label: 'D2', detail: '12 m away', link: true }],
+  change: { text: ['merge into ', { text: 'D1', href: '#stop=D1' }] },
+  members: [{ label: 'D2', detail: '12 m away', href: '#stop=D2' }],
 };
 
 describe('renderInstanceRow', () => {
@@ -68,6 +73,24 @@ describe('renderInstanceRow', () => {
     const html = renderInstanceRow(fixable, 0, true, true);
     assert.match(html, /data-instance-check="0"[^>]* checked/);
     assert.match(html, /line-through[^>]*> Main St <\/span> -&gt;/);
+  });
+
+  it('makes a fixable row a focusable toggle', () => {
+    assert.match(
+      renderInstanceRow(fixable, 0, true, false),
+      /data-instance-toggle="0" tabindex="0"/
+    );
+  });
+
+  it('does not make a row with no fix or a read-only row a toggle', () => {
+    assert.doesNotMatch(
+      renderInstanceRow(manual, 1, true, false),
+      /data-instance-toggle|tabindex/
+    );
+    assert.doesNotMatch(
+      renderInstanceRow(fixable, 0, false, false),
+      /data-instance-toggle|tabindex/
+    );
   });
 
   it('disables the checkbox of an instance with no fix', () => {
@@ -91,10 +114,30 @@ describe('renderInstanceRow', () => {
     );
   });
 
-  it('lists members with their own open target', () => {
+  it('links the label as a selectable anchor', () => {
+    assert.match(
+      renderInstanceRow(fixable, 0, true, false),
+      /<a href="#stop=s1"[^>]* draggable="false" data-instance-open="0">Main St<\/a>/
+    );
+  });
+
+  it('links members and ids inside the change text', () => {
     const html = renderInstanceRow(cluster, 2, true, false);
-    assert.match(html, /data-instance-open="2" data-instance-member="0"/);
-    assert.match(html, /merge into D1/);
+    assert.match(html, /<a href="#stop=D2"[^>]*data-instance-open="2">D2<\/a>/);
+    assert.match(
+      html,
+      /merge into <a href="#stop=D1"[^>]*data-instance-open="2">D1<\/a>/
+    );
+  });
+
+  it('escapes link hrefs and text', () => {
+    const html = renderInstanceRow(
+      { id: 'x', label: 'a', detail: [{ text: '<b>', href: '#"x' }] },
+      0,
+      false,
+      false
+    );
+    assert.match(html, /href="#&quot;x"[^>]*>&lt;b&gt;<\/a>/);
   });
 
   it('links a file label to its reference section', () => {
@@ -105,6 +148,62 @@ describe('renderInstanceRow', () => {
       false
     );
     assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
+  });
+
+  it('draws an escaped swatch before the label', () => {
+    const html = renderInstanceRow(
+      { id: 's', label: 'stops.txt', swatch: 'red" onclick="x' },
+      0,
+      false,
+      false
+    );
+    assert.match(
+      html,
+      /style="background: red&quot; onclick=&quot;x" aria-hidden="true"><\/span><span>stops\.txt</
+    );
+  });
+});
+
+const crowd: IssueInstance = {
+  id: 'g2',
+  label: 'Depot',
+  detail: [
+    'a, b',
+    { more: [', c, ', { text: 'D9', href: '#stop=D9' }], count: 2 },
+  ],
+  members: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'].map((label) => ({
+    label,
+  })),
+};
+
+describe('collapsed lists', () => {
+  it('hides members past five behind one button', () => {
+    const html = renderInstanceRow(crowd, 4, false, false);
+    assert.match(
+      html,
+      /<li data-more-host><button[^>]*data-more>… and 2 more</
+    );
+    assert.match(html, /<li hidden data-more-rest><span>M6<\/span><\/li>/);
+    assert.doesNotMatch(html, /<li hidden data-more-rest><span>M5/);
+  });
+
+  it('hides a text tail behind one button, its links intact', () => {
+    const html = renderInstanceRow(crowd, 4, false, false);
+    assert.match(
+      html,
+      /a, b <button[^>]*data-more>… and 2 more<\/button><span hidden data-more-rest>, c, <a href="#stop=D9"/
+    );
+  });
+
+  it('draws everything once expanded', () => {
+    const html = renderInstanceRow(crowd, 4, false, false, true);
+    assert.doesNotMatch(html, /data-more/);
+    assert.match(html, /a, b, c, <a href="#stop=D9"/);
+  });
+
+  it('searches the hidden tail and summarises it for tooltips', () => {
+    assert.ok(matchInstance(crowd, 'd9'));
+    assert.equal(instanceSummary(crowd.detail!), 'a, b … and 2 more');
   });
 });
 
