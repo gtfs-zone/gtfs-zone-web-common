@@ -1,3 +1,10 @@
+## v10.1.0 (2026-12-09)
+
+### Feat
+
+- **ui**: draw navbar and auto-zoom tips through the portal tooltip
+- **util**: draw every title through the portal tooltip
+
 ## v10.0.0 (2026-12-09)
 
 ### Feat
