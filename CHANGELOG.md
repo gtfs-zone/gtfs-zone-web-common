@@ -1,3 +1,23 @@
+## v9.0.0 (2026-12-09)
+
+### BREAKING CHANGE
+
+- IssueInstance and IssueInstanceMember take href instead of link; onOpen receives the clicked href instead of a member
+
+### Feat
+
+- **ui**: link an instance list's header to the rule its issue breaks
+- **ui**: draw an instance's swatch color before its label
+- **ui**: place host controls above an instance list's search box
+- **ui**: reveal one instance of an instance list on mount
+- **ui**: expand every "... and N more" in place
+- **ui**: link every id in an instance through host-given hrefs
+- **ui**: toggle an instance's selection by clicking its row or pressing Space
+- **map**: open a route by clicking its line label
+- **map**: show route line labels at any zoom
+- **ui**: label release tracks in the version menu and mark the running build by URL
+- **map**: draw route line labels as pills in the route's colors
+
 ## v8.1.0 (2026-12-08)
 
 ### Feat
