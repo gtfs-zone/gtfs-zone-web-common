@@ -1,3 +1,9 @@
+## v10.0.0 (2026-12-09)
+
+### Feat
+
+- **ui**: render the Check issue list as one flat list sorted by severity
+
 ## v9.0.0 (2026-12-09)
 
 ### BREAKING CHANGE
