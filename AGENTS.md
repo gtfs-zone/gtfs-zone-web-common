@@ -54,6 +54,9 @@ These apply here and in every consumer:
   list, `ui/instance-list`): those get a checkbox each.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
+- A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
+  `setIssueNavbarBadge` (`ui/issue-list`) for a Check count: compact text,
+  full count in the tooltip, never a raw `textContent`.
 - Disable, don't hide, conditional action buttons: render the control
   `disabled`, with a `title` saying why.
 - A row or column naming a GTFS or GTFS-RT field is labelled through

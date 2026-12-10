@@ -15,6 +15,7 @@
 import { escapeHtml } from '../util/escape-html';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
+import { setNavbarBadge } from './navbar-actions';
 
 export type IssueSeverity = 'error' | 'warning' | 'info' | 'storage';
 
@@ -64,6 +65,19 @@ export function issueBadgeCount(rows: IssueListRow[]): number {
   return rows
     .filter((row) => row.severity === 'error' || row.severity === 'warning')
     .reduce((sum, row) => sum + row.count, 0);
+}
+
+/**
+ * Set a navbar Check badge from the issue rows: the `issueBadgeCount`, tinted
+ * red with an error open and amber with warnings only.
+ */
+export function setIssueNavbarBadge(id: string, rows: IssueListRow[]): void {
+  const errors = rows.some((row) => row.severity === 'error');
+  setNavbarBadge(
+    id,
+    issueBadgeCount(rows),
+    errors ? 'badge-soft badge-error' : 'badge-soft badge-warning'
+  );
 }
 
 function renderRow(row: IssueListRow): string {

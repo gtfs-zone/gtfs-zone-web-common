@@ -2,6 +2,7 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 
 import {
+  formatCompactNumber,
   formatDistance,
   formatRelativeTime,
   formatSpeed,
@@ -31,5 +32,14 @@ describe('formatRelativeTime', () => {
   });
   it('says now for the current instant', () => {
     assert.equal(formatRelativeTime(now, now, 'en'), 'now');
+  });
+});
+
+describe('formatCompactNumber', () => {
+  it('keeps small counts whole and shortens large ones', () => {
+    assert.equal(formatCompactNumber(950, 'en'), '950');
+    assert.equal(formatCompactNumber(5000, 'en'), '5K');
+    assert.equal(formatCompactNumber(12345, 'en'), '12K');
+    assert.equal(formatCompactNumber(1_234_567, 'en'), '1.2M');
   });
 });
