@@ -55,6 +55,14 @@ These apply here and in every consumer:
   that cannot be picked, with the reason as their tooltip. Its fix runs
   from one apply button; with several actions, a radio `join` above that
   button picks the one action for the whole selection.
+- A fix runs once per selected row, and its apply button says so (the
+  action's `apply`): verb, count, then what one instance is, usually
+  "rows" ("Delete 3 rows", "Trim 3 rows"; "Simplify 3 shapes" where an
+  instance is a shape). A merge says where each copy goes: "Merge 2
+  copies, each into its original". The confirm repeats that text as its
+  title, and its body says what happens to each row ("Each of the 2 copies
+  merges into the row it duplicates"). The radio choice shows the bare
+  verb (`label`). Every language follows the same pattern.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or

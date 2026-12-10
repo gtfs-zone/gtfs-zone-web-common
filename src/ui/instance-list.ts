@@ -100,7 +100,13 @@ export interface IssueInstance {
 
 export interface InstanceAction {
   id: string;
+  /** The action's name in the fix choice, e.g. "Delete". */
   label: string;
+  /**
+   * The apply button's text for the selection: the verb, the count and what
+   * one instance is, e.g. "Delete 3 rows" (see AGENTS.md UI conventions).
+   */
+  apply(selected: readonly IssueInstance[]): string;
   /** Deletes rows: the button is red. */
   destructive?: boolean;
 }
@@ -596,7 +602,9 @@ export function mountInstanceList(
     const apply = q<HTMLButtonElement>('[data-instance-apply]');
     const action = actions.find((a) => a.id === chosen);
     if (apply && action) {
-      apply.textContent = `${action.label} (${formatNumber(selected.size)})`;
+      apply.textContent = action.apply(
+        instances.filter((instance) => selected.has(instance.id))
+      );
       apply.classList.toggle('btn-error', action.destructive === true);
       apply.classList.toggle('btn-primary', action.destructive !== true);
       apply.disabled = busy || selected.size === 0;

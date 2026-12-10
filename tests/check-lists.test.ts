@@ -266,8 +266,19 @@ describe('matchInstance', () => {
 });
 
 describe('renderActionBar', () => {
-  const del = { id: 'delete', label: 'Delete', destructive: true };
-  const move = { id: 'move', label: 'Move into route_networks' };
+  const del = {
+    id: 'delete',
+    label: 'Delete',
+    destructive: true,
+    apply: (selected: readonly IssueInstance[]) =>
+      `Delete ${selected.length} rows`,
+  };
+  const move = {
+    id: 'move',
+    label: 'Move into route_networks',
+    apply: (selected: readonly IssueInstance[]) =>
+      `Move ${selected.length} rows`,
+  };
 
   it('draws one apply button and no choice for a single action', () => {
     const html = renderActionBar([del], 'delete', 'g1');
