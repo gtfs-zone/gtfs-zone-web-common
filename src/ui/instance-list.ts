@@ -40,7 +40,12 @@ import {
   renderMoreItems,
   renderMoreText,
 } from './more-list';
-import { severityBadge, type IssueSeverity } from './issue-list';
+import {
+  renderIssueRule,
+  severityBadge,
+  type IssueRule,
+  type IssueSeverity,
+} from './issue-list';
 import { SELECTED_ROW_CLASS } from './selectable-row';
 
 /** Instances drawn per page. */
@@ -122,8 +127,8 @@ export interface InstanceListOptions {
   title: string;
   severity: IssueSeverity;
   why?: string;
-  /** A link to the rule the issue breaks, shown in the header; opens a new tab. */
-  rule?: { href: string; text: string };
+  /** The rule the issue breaks, shown in the header like a level 1 row's. */
+  rule?: IssueRule;
   /**
    * Host-owned controls shown above the search box, e.g. a setting the
    * instances depend on. The host keeps its listeners; the list only places it.
@@ -407,7 +412,7 @@ function renderShell(
     ? `<p class="text-xs opacity-60">${escapeHtml(options.why)}</p>`
     : '';
   const rule = options.rule
-    ? `<a class="link link-hover text-xs shrink-0" href="${escapeHtml(options.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(options.rule.text)}</a>`
+    ? `<span class="shrink-0 opacity-60 hover:opacity-100">${renderIssueRule(options.rule)}</span>`
     : '';
   const selectable = (options.actions ?? []).length > 0;
   const selectTools = selectable

@@ -1,7 +1,7 @@
 /**
  * Holds: the Check issue list is one flat list sorted by severity, then by
- * count, and drops empty rows; a row shows its rule link, when it has one,
- * and its "Quick fix" mark, and its count as plain text, not a badge; the navbar count is errors plus warnings; an instance row
+ * count, and drops empty rows; a row shows its rule, when it has one, on a
+ * second line (link, mono id, severity badge) and its "Quick fix" mark, and its count as plain text, not a badge; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix, and only then toggles on a
  * row click or Space; a selected row is highlighted with a check icon, not a
  * checkbox, and a row with no fix is dimmed with the reason as its tooltip;
@@ -43,7 +43,12 @@ const rows: IssueListRow[] = [
     severity: 'error',
     label: 'Bad <ref>',
     count: 3,
-    rule: { href: 'https://example.com/rule', text: 'Rule' },
+    rule: {
+      href: 'https://example.com/rule',
+      text: 'Rule',
+      id: 'bad_ref',
+      severity: 'warning',
+    },
   },
   { key: 'e2', severity: 'error', label: 'Worse', count: 9 },
   { key: 'z', severity: 'storage', label: 'Nothing', count: 0 },
@@ -65,6 +70,15 @@ describe('renderIssueList', () => {
     assert.equal([...html.matchAll(/href=/g)].length, 1);
     assert.match(html, /href="https:\/\/example\.com\/rule"[^>]*>Rule</);
     assert.equal([...html.matchAll(/data-issue-quick-fix/g)].length, 1);
+  });
+
+  it('puts the rule on its own line, outside the row button', () => {
+    const html = renderIssueList(rows);
+    assert.equal([...html.matchAll(/data-issue-rule/g)].length, 1);
+    assert.match(html, /<\/button>\s*<div[^>]*><span[^>]*data-issue-rule>/);
+    assert.match(html, /<code class="font-mono">bad_ref<\/code>/);
+    assert.match(html, /badge-outline text-warning">Warning</);
+    assert.doesNotMatch(html, /min-w-36/);
   });
 
   it('shows counts as tinted text, not badges', () => {

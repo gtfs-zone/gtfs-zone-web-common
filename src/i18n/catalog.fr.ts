@@ -73,6 +73,9 @@ export const fr: Translation<typeof en> = {
   'issue.severity.warning': 'Avertissements',
   'issue.severity.info': 'Infos',
   'issue.severity.storage': 'Stockage',
+  'issue.ruleSeverity.error': 'Erreur',
+  'issue.ruleSeverity.warning': 'Avertissement',
+  'issue.ruleSeverity.info': 'Info',
   'instance.back': 'Tous les problèmes',
   'instance.none': 'Plus aucune occurrence',
   'instance.noFix':

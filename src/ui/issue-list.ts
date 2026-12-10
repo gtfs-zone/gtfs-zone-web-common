@@ -4,8 +4,9 @@
  * One flat list, one row per issue kind, sorted by severity (error, warning,
  * info, storage) then by count, largest first. Each row shows its label, one
  * line on why it matters, a "Quick fix" mark when the host can fix it, its
- * count as small text tinted by severity, and a muted link to the rule it
- * breaks when it has one. The row's button is stamped with `data-issue-open`;
+ * count as small text tinted by severity; a row whose issue breaks a rule gets
+ * a muted second line naming it (link, rule id, the rule's own severity). The
+ * row's button is stamped with `data-issue-open`;
  * the host delegates the click and opens that issue's instance list
  * (`ui/instance-list`). No fix buttons live at this level.
  *
@@ -43,6 +44,20 @@ const SEVERITY_BADGE: Record<IssueSeverity, string> = {
   storage: 'badge-ghost',
 };
 
+/** A rule's own severity, as its source rates it. */
+export type RuleSeverity = 'error' | 'warning' | 'info';
+
+/** The rule an issue breaks. */
+export interface IssueRule {
+  /** The rule's page; opens a new tab. */
+  href: string;
+  /** Link text, e.g. the rule source's name. */
+  text: string;
+  /** The rule's id, shown in mono beside the link. */
+  id?: string;
+  severity?: RuleSeverity;
+}
+
 export interface IssueListRow {
   /** Stamped as `data-issue-open`; the host maps it back to the issue. */
   key: string;
@@ -51,14 +66,32 @@ export interface IssueListRow {
   count: number;
   /** One line on why it matters. */
   why?: string;
-  /** A link to the rule the issue breaks; opens a new tab. */
-  rule?: { href: string; text: string };
+  rule?: IssueRule;
   /** The host can fix this issue's instances from the instance list. */
   quickFix?: boolean;
 }
 
 export function severityLabel(severity: IssueSeverity): string {
   return t(`issue.severity.${severity}`);
+}
+
+/** A rule severity's singular name, e.g. "Warning". */
+export function ruleSeverityLabel(severity: RuleSeverity): string {
+  return t(`issue.ruleSeverity.${severity}`);
+}
+
+/**
+ * A rule's link, its id in mono and its severity as a small outlined badge
+ * tinted like the counts. Inline; the caller places and mutes it.
+ */
+export function renderIssueRule(rule: IssueRule): string {
+  const id = rule.id
+    ? `<code class="font-mono">${escapeHtml(rule.id)}</code>`
+    : '';
+  const severity = rule.severity
+    ? `<span class="badge badge-xs badge-outline ${SEVERITY_TEXT[rule.severity]}">${escapeHtml(ruleSeverityLabel(rule.severity))}</span>`
+    : '';
+  return `<span class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-issue-rule><a class="link link-hover" href="${escapeHtml(rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(rule.text)}</a>${id}${severity}</span>`;
 }
 
 /** A severity badge holding a count, titled with the severity. */
@@ -91,11 +124,8 @@ function severityCount(severity: IssueSeverity, count: number): string {
   return `<span class="text-xs tabular-nums ${SEVERITY_TEXT[severity]}" title="${escapeHtml(severityLabel(severity))}">${formatNumber(count)}</span>`;
 }
 
-/**
- * One row. With `ruleColumn`, every row keeps the rule column, empty when it
- * has no rule, so the counts line up.
- */
-function renderRow(row: IssueListRow, ruleColumn: boolean): string {
+/** One row: label and counts, then the rule on a muted second line. */
+function renderRow(row: IssueListRow): string {
   const why = row.why
     ? `<span class="block text-xs opacity-60">${escapeHtml(row.why)}</span>`
     : '';
@@ -103,15 +133,15 @@ function renderRow(row: IssueListRow, ruleColumn: boolean): string {
     ? `<span class="badge badge-sm badge-outline badge-success shrink-0" data-issue-quick-fix>${escapeHtml(t('issue.quickFix'))}</span>`
     : '';
   const rule = row.rule
-    ? `<a class="link link-hover text-xs opacity-60 hover:opacity-100" href="${escapeHtml(row.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.rule.text)}</a>`
+    ? `<div class="px-2 pb-1 opacity-60 hover:opacity-100">${renderIssueRule(row.rule)}</div>`
     : '';
   return `
-    <li class="flex items-center gap-2" data-issue-severity="${row.severity}">
-      <button type="button" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
+    <li data-issue-severity="${row.severity}">
+      <button type="button" class="w-full min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
         <span class="min-w-0"><span class="block text-sm">${escapeHtml(row.label)}</span>${why}</span>
         <span class="flex items-center gap-2 shrink-0">${quickFix}${severityCount(row.severity, row.count)}</span>
       </button>
-      ${ruleColumn ? `<span class="shrink-0 min-w-36 text-right whitespace-nowrap">${rule}</span>` : ''}
+      ${rule}
     </li>
   `;
 }
@@ -135,6 +165,5 @@ export function renderIssueList(
   if (present.length === 0) {
     return `<p class="text-sm opacity-60">${escapeHtml(options.empty ?? t('issue.none'))}</p>`;
   }
-  const ruleColumn = present.some((row) => row.rule);
-  return `<ul class="space-y-0.5">${present.map((row) => renderRow(row, ruleColumn)).join('')}</ul>`;
+  return `<ul class="space-y-0.5">${present.map(renderRow).join('')}</ul>`;
 }
