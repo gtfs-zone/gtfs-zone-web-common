@@ -87,6 +87,7 @@ export const fr: Translation<typeof en> = {
     '{count} sélectionnées, dont {hidden} masquée(s) par la recherche',
   'instance.selectFirst': "Sélectionnez d'abord des occurrences",
   'instance.running': 'En cours...',
+  'instance.fixChoice': 'Correction à appliquer',
 
   'progress.processing': 'Traitement...',
   'progress.cancelling': 'Annulation...',

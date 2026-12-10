@@ -83,6 +83,7 @@ export const en = {
     '{count} selected, {hidden} hidden by the search',
   'instance.selectFirst': 'Select instances first',
   'instance.running': 'Running...',
+  'instance.fixChoice': 'Fix to apply',
 
   'progress.processing': 'Processing...',
   'progress.cancelling': 'Cancelling...',

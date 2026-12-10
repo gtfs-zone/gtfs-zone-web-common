@@ -52,7 +52,9 @@ These apply here and in every consumer:
   `gtfs-zone-web-common/ui/selectable-row`, not a per-row checkbox. A list
   that picks many rows for one action (a Check instance list,
   `ui/instance-list`) adds a check icon to each selected row and dims rows
-  that cannot be picked, with the reason as their tooltip.
+  that cannot be picked, with the reason as their tooltip. Its fix runs
+  from one apply button; with several actions, a radio `join` above that
+  button picks the one action for the whole selection.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or

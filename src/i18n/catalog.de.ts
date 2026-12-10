@@ -86,6 +86,7 @@ export const de: Translation<typeof en> = {
     '{count} ausgewählt, {hidden} durch die Suche ausgeblendet',
   'instance.selectFirst': 'Zuerst Vorkommen auswählen',
   'instance.running': 'Läuft...',
+  'instance.fixChoice': 'Anzuwendende Korrektur',
 
   'progress.processing': 'Wird verarbeitet...',
   'progress.cancelling': 'Wird abgebrochen...',

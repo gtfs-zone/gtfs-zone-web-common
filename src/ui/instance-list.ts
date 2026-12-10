@@ -3,8 +3,9 @@
  *
  * Every instance of one issue, with what a fix would change on each (old ->
  * new value, or a short text such as "delete"), a search box, and, when the
- * host passes actions, one button per action that runs on the selection
- * only. A click anywhere on a fixable row (outside its links) or Space on the
+ * host passes actions, one apply button that runs on the selection only.
+ * With several actions, a choice control above it picks the one action the
+ * button runs for the whole selection. A click anywhere on a fixable row (outside its links) or Space on the
  * focused row toggles it; a selected row takes `SELECTED_ROW_CLASS` and a
  * check icon, a row with no fix is dimmed and says why in its tooltip. An
  * instance of a grouped problem (a duplicate cluster) lists its members
@@ -107,6 +108,8 @@ export interface InstanceAction {
 export interface InstanceListState {
   needle: string;
   selected: string[];
+  /** The chosen action's id; the first action when the host gives none. */
+  action?: string;
 }
 
 export interface InstanceListOptions {
@@ -138,7 +141,7 @@ export interface InstanceListOptions {
    * Omitted: the link navigates on its own.
    */
   onOpen?(instance: IssueInstance, href: string): void;
-  /** Runs one action on the selected ids. Buttons are disabled meanwhile. */
+  /** Runs the chosen action on the selected ids. Controls are disabled meanwhile. */
   onAction?(actionId: string, ids: string[]): void | Promise<void>;
   onStateChange?(state: InstanceListState): void;
 }
@@ -362,7 +365,44 @@ export function renderInstanceRow(
   `;
 }
 
-function renderShell(options: InstanceListOptions): string {
+/** Gives each mounted list's choice control its own radio group name. */
+let choiceGroups = 0;
+
+/**
+ * The fix controls at the bottom: one action is one apply button; several
+ * are a radio join, `chosen` checked, above that button. The button's label
+ * and count are filled in by the mounted list.
+ */
+export function renderActionBar(
+  actions: readonly InstanceAction[],
+  chosen: string,
+  group: string
+): string {
+  if (actions.length === 0) {
+    return '';
+  }
+  const choice =
+    actions.length > 1
+      ? `<div class="join" role="radiogroup" aria-label="${escapeHtml(t('instance.fixChoice'))}">${actions
+          .map(
+            (action) =>
+              `<input type="radio" class="join-item btn btn-sm" name="${escapeHtml(group)}" value="${escapeHtml(action.id)}" aria-label="${escapeHtml(action.label)}" data-instance-choice${action.id === chosen ? ' checked' : ''} />`
+          )
+          .join('')}</div>`
+      : '';
+  return `
+    <div class="flex flex-col items-end gap-2">
+      ${choice}
+      <button type="button" class="btn btn-sm" data-instance-apply></button>
+    </div>
+  `;
+}
+
+function renderShell(
+  options: InstanceListOptions,
+  chosen: string,
+  group: string
+): string {
   const back = options.onBack
     ? `<button type="button" class="btn btn-ghost btn-sm" data-instance-back>${escapeHtml(t('instance.back'))}</button>`
     : '';
@@ -379,12 +419,7 @@ function renderShell(options: InstanceListOptions): string {
       <button type="button" class="btn btn-ghost btn-xs" data-instance-clear>${escapeHtml(t('instance.clear'))}</button>
     `
     : '';
-  const actions = (options.actions ?? [])
-    .map(
-      (action) =>
-        `<button type="button" class="btn btn-sm ${action.destructive ? 'btn-error' : 'btn-primary'}" data-instance-action="${escapeHtml(action.id)}" data-label="${escapeHtml(action.label)}"></button>`
-    )
-    .join('');
+  const actions = renderActionBar(options.actions ?? [], chosen, group);
   return `
     <div class="flex flex-col gap-2 min-h-0 h-full">
       <div class="flex items-center gap-2">
@@ -403,7 +438,7 @@ function renderShell(options: InstanceListOptions): string {
       <div class="min-h-0 flex-1 overflow-y-auto">
         <ul class="divide-y divide-base-200" data-instance-list></ul>
       </div>
-      ${actions ? `<div class="flex flex-wrap justify-end gap-2">${actions}</div>` : ''}
+      ${actions}
     </div>
   `;
 }
@@ -414,15 +449,30 @@ export function mountInstanceList(
   options: InstanceListOptions
 ): InstanceListHandle {
   const tag = `[InstanceList ${options.title}]`;
-  const selectable = (options.actions ?? []).length > 0;
+  const actions = options.actions ?? [];
+  const selectable = actions.length > 0;
   let instances = options.instances;
   let needle = options.initial?.needle ?? '';
   const selected = new Set<string>(options.initial?.selected ?? []);
   // Instances whose "... and N more" was clicked, by id.
   const expanded = new Set<string>();
   let busy = false;
+  let chosen = actions[0]?.id ?? '';
+  const restored = options.initial?.action;
+  if (restored !== undefined) {
+    if (actions.some((a) => a.id === restored)) {
+      chosen = restored;
+    } else {
+      console.warn(`${tag} no action ${restored} to restore`);
+    }
+  }
+  choiceGroups += 1;
 
-  root.innerHTML = renderShell(options);
+  root.innerHTML = renderShell(
+    options,
+    chosen,
+    `instance-action-${choiceGroups}`
+  );
   const q = <E extends Element>(selector: string): E | null =>
     root.querySelector<E>(selector);
   const listEl = q<HTMLElement>('[data-instance-list]');
@@ -493,8 +543,14 @@ export function mountInstanceList(
     match: (i, n) => matchInstance(instances[i], n),
   });
 
+  const currentState = (): InstanceListState => ({
+    needle,
+    selected: [...selected],
+    ...(selectable && { action: chosen }),
+  });
+
   const emitState = (): void => {
-    options.onStateChange?.({ needle, selected: [...selected] });
+    options.onStateChange?.(currentState());
   };
 
   /** Counts, the selection line and the button states. */
@@ -533,16 +589,23 @@ export function mountInstanceList(
       clear.disabled = busy || selected.size === 0;
     }
     root
-      .querySelectorAll<HTMLButtonElement>('[data-instance-action]')
-      .forEach((button) => {
-        button.textContent = `${button.dataset.label ?? ''} (${formatNumber(selected.size)})`;
-        button.disabled = busy || selected.size === 0;
-        button.title = busy
-          ? t('instance.running')
-          : selected.size === 0
-            ? t('instance.selectFirst')
-            : '';
+      .querySelectorAll<HTMLInputElement>('[data-instance-choice]')
+      .forEach((radio) => {
+        radio.disabled = busy;
       });
+    const apply = q<HTMLButtonElement>('[data-instance-apply]');
+    const action = actions.find((a) => a.id === chosen);
+    if (apply && action) {
+      apply.textContent = `${action.label} (${formatNumber(selected.size)})`;
+      apply.classList.toggle('btn-error', action.destructive === true);
+      apply.classList.toggle('btn-primary', action.destructive !== true);
+      apply.disabled = busy || selected.size === 0;
+      apply.title = busy
+        ? t('instance.running')
+        : selected.size === 0
+          ? t('instance.selectFirst')
+          : '';
+    }
   };
 
   /** Paints the drawn rows to match `selected`. */
@@ -562,10 +625,11 @@ export function mountInstanceList(
     emitState();
   });
 
-  const runAction = async (actionId: string): Promise<void> => {
+  const runAction = async (): Promise<void> => {
     if (busy || selected.size === 0 || !options.onAction) {
       return;
     }
+    const actionId = chosen;
     const ids = [...selected];
     console.log(`${tag} ${actionId} on ${ids.length} selected`);
     busy = true;
@@ -629,9 +693,8 @@ export function mountInstanceList(
       expandMore(more);
       return;
     }
-    const action = target.closest<HTMLElement>('[data-instance-action]');
-    if (action?.dataset.instanceAction) {
-      void runAction(action.dataset.instanceAction);
+    if (target.closest('[data-instance-apply]')) {
+      void runAction();
       return;
     }
     const open = target.closest<HTMLAnchorElement>('[data-instance-open]');
@@ -671,8 +734,20 @@ export function mountInstanceList(
     toggleRow(row);
   };
 
+  const onChange = (event: Event): void => {
+    const radio = event.target as HTMLInputElement;
+    if (!radio.matches('[data-instance-choice]') || !radio.checked) {
+      return;
+    }
+    chosen = radio.value;
+    console.log(`${tag} chose ${chosen}`);
+    refreshControls();
+    emitState();
+  };
+
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKeyDown);
+  root.addEventListener('change', onChange);
   refreshControls();
 
   return {
@@ -691,12 +766,13 @@ export function mountInstanceList(
       refreshControls();
       emitState();
     },
-    state: () => ({ needle, selected: [...selected] }),
+    state: currentState,
     destroy(): void {
       unbindSearch();
       lazy.destroy();
       root.removeEventListener('click', onClick);
       root.removeEventListener('keydown', onKeyDown);
+      root.removeEventListener('change', onChange);
     },
   };
 }

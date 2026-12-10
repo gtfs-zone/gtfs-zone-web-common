@@ -5,7 +5,8 @@
  * is selectable only when it has an automatic fix, and only then toggles on a
  * row click or Space; a selected row is highlighted with a check icon, not a
  * checkbox, and a row with no fix is dimmed with the reason as its tooltip;
- * the instance search
+ * one fix action is one apply button, several are a radio choice above a
+ * single apply button; the instance search
  * matches label, detail, change and members; everything is escaped; a
  * file label links to its reference section; every id the host gives an
  * href is a selectable anchor, in the label, members and text parts; long
@@ -22,6 +23,7 @@ import {
 } from '../src/ui/issue-list';
 import {
   instanceSummary,
+  renderActionBar,
   matchInstance,
   renderInstanceRow,
   type IssueInstance,
@@ -260,5 +262,29 @@ describe('matchInstance', () => {
     assert.ok(matchInstance(cluster, 'merge into'));
     assert.ok(matchInstance(cluster, '12 m'));
     assert.ok(!matchInstance(manual, 'depot'));
+  });
+});
+
+describe('renderActionBar', () => {
+  const del = { id: 'delete', label: 'Delete', destructive: true };
+  const move = { id: 'move', label: 'Move into route_networks' };
+
+  it('draws one apply button and no choice for a single action', () => {
+    const html = renderActionBar([del], 'delete', 'g1');
+    assert.equal(html.match(/data-instance-apply/g)?.length, 1);
+    assert.doesNotMatch(html, /radiogroup|type="radio"/);
+  });
+
+  it('draws a radio choice above one apply button for several actions', () => {
+    const html = renderActionBar([move, del], 'delete', 'g1');
+    assert.equal(html.match(/data-instance-apply/g)?.length, 1);
+    assert.equal(html.match(/type="radio"/g)?.length, 2);
+    assert.match(html, /name="g1" value="delete"[^>]* checked/);
+    assert.doesNotMatch(html, /value="move"[^>]* checked/);
+    assert.ok(html.indexOf('radiogroup') < html.indexOf('data-instance-apply'));
+  });
+
+  it('draws nothing without actions', () => {
+    assert.equal(renderActionBar([], '', 'g1'), '');
   });
 });
