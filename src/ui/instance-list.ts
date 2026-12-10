@@ -3,10 +3,12 @@
  *
  * Every instance of one issue, with what a fix would change on each (old ->
  * new value, or a short text such as "delete"), a search box, and, when the
- * host passes actions, a checkbox per fixable instance and one button per
- * action that runs on the selection only. A click anywhere on a fixable row
- * (outside its links) or Space on the focused row toggles it. An instance of a grouped problem
- * (a duplicate cluster) lists its members under it.
+ * host passes actions, one button per action that runs on the selection
+ * only. A click anywhere on a fixable row (outside its links) or Space on the
+ * focused row toggles it; a selected row takes `SELECTED_ROW_CLASS` and a
+ * check icon, a row with no fix is dimmed and says why in its tooltip. An
+ * instance of a grouped problem (a duplicate cluster) lists its members
+ * under it.
  *
  * Long lists collapse behind a "... and N more" button that expands them in
  * place: members past `MEMBERS_SHOWN`, and the `InstanceMore` parts of a
@@ -38,6 +40,7 @@ import {
   renderMoreText,
 } from './more-list';
 import { severityBadge, type IssueSeverity } from './issue-list';
+import { SELECTED_ROW_CLASS } from './selectable-row';
 
 /** Instances drawn per page. */
 const INSTANCE_PAGE_SIZE = 100;
@@ -118,7 +121,7 @@ export interface InstanceListOptions {
    */
   controls?: HTMLElement;
   instances: IssueInstance[];
-  /** No actions: a read-only list without checkboxes. */
+  /** No actions: a read-only list, nothing selectable. */
   actions?: InstanceAction[];
   /** State to start from, e.g. restored from the URL. */
   initial?: Partial<InstanceListState>;
@@ -291,20 +294,29 @@ function renderMembers(
   return `<ul class="ml-4 list-disc list-inside text-xs opacity-80">${items}</ul>`;
 }
 
-function renderCheckbox(
-  instance: IssueInstance,
-  index: number,
-  checked: boolean
-): string {
-  if (!isFixable(instance)) {
-    return `<input type="checkbox" class="checkbox checkbox-sm mt-0.5" disabled title="${escapeHtml(t('instance.noFix'))}" aria-label="${escapeHtml(t('instance.noFix'))}" />`;
+/** Heroicons v2 `check`, shown on a selected row. */
+const CHECK_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>';
+
+const ROW_CLASS = 'flex items-start gap-2 py-1 px-1';
+const TOGGLE_ROW_CLASS =
+  'rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-primary';
+
+/** Shows or clears a toggle row's selection: highlight, check icon, ARIA. */
+function paintSelected(row: HTMLElement, on: boolean): void {
+  for (const cls of SELECTED_ROW_CLASS.split(' ')) {
+    row.classList.toggle(cls, on);
   }
-  return `<input type="checkbox" class="checkbox checkbox-sm mt-0.5" data-instance-check="${index}" aria-label="${escapeHtml(instance.label)}"${checked ? ' checked' : ''} />`;
+  // The highlight replaces the hover background, as in the option picker.
+  row.classList.toggle('hover:bg-base-200', !on);
+  row.setAttribute('aria-checked', String(on));
+  row.querySelector('[data-instance-mark]')?.classList.toggle('invisible', !on);
 }
 
 /**
- * One instance row. `selectable` adds the checkbox column; `expanded` draws
- * every list in full instead of collapsing it behind "... and N more".
+ * One instance row. `selectable` adds the check icon column, shown when
+ * `checked`; `expanded` draws every list in full instead of collapsing it
+ * behind "... and N more".
  */
 export function renderInstanceRow(
   instance: IssueInstance,
@@ -314,28 +326,33 @@ export function renderInstanceRow(
   expanded = false
 ): string {
   // A fixable row toggles on click and on Space, so it takes focus.
-  const toggle =
-    selectable && isFixable(instance)
-      ? ` data-instance-toggle="${index}" tabindex="0"`
-      : '';
-  const rowClass = toggle
-    ? 'flex items-start gap-2 py-1 px-1 rounded cursor-pointer hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary'
-    : 'flex items-start gap-2 py-1 px-1';
+  const fixable = selectable && isFixable(instance);
+  const toggle = fixable
+    ? ` data-instance-toggle="${index}" tabindex="0" role="checkbox" aria-checked="${checked}"`
+    : '';
+  // A row with no fix is dimmed and gives the reason on hover.
+  const noFix = selectable && !fixable;
+  const rowClass = fixable
+    ? `${ROW_CLASS} ${TOGGLE_ROW_CLASS} ${checked ? SELECTED_ROW_CLASS : 'hover:bg-base-200'}`
+    : noFix
+      ? `${ROW_CLASS} opacity-50`
+      : ROW_CLASS;
+  const tip = noFix ? ` title="${escapeHtml(t('instance.noFix'))}"` : '';
+  const mark = selectable
+    ? `<span class="shrink-0 mt-0.5 text-primary${fixable && checked ? '' : ' invisible'}" data-instance-mark>${fixable ? CHECK_ICON : '<span class="block size-4"></span>'}</span>`
+    : '';
   const detail = instance.detail
     ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index, expanded)}</span>`
     : '';
   const swatch = instance.swatch
     ? `<span class="inline-block size-2.5 rounded-sm mr-1.5" style="background: ${escapeHtml(instance.swatch)}" aria-hidden="true"></span>`
     : '';
-  // A read-only list has no fixes, so it does not say an instance lacks one.
   const change = instance.change
     ? renderChange(instance.change, index, expanded)
-    : selectable
-      ? `<span class="text-xs opacity-50">${escapeHtml(t('instance.noFix'))}</span>`
-      : '';
+    : '';
   return `
-    <li class="${rowClass}" data-instance-row="${index}"${toggle}>
-      ${selectable ? renderCheckbox(instance, index, checked) : ''}
+    <li class="${rowClass}" data-instance-row="${index}"${toggle}${tip}>
+      ${mark}
       <div class="min-w-0 flex-1">
         <div class="text-sm">${swatch}${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
         ${change}
@@ -528,13 +545,13 @@ export function mountInstanceList(
       });
   };
 
-  /** Ticks the drawn checkboxes to match `selected`. */
-  const syncChecks = (): void => {
+  /** Paints the drawn rows to match `selected`. */
+  const syncRows = (): void => {
     root
-      .querySelectorAll<HTMLInputElement>('[data-instance-check]')
-      .forEach((box) => {
-        const instance = instances[Number(box.dataset.instanceCheck)];
-        box.checked = instance !== undefined && selected.has(instance.id);
+      .querySelectorAll<HTMLElement>('[data-instance-toggle]')
+      .forEach((row) => {
+        const instance = instances[Number(row.dataset.instanceToggle)];
+        paintSelected(row, instance !== undefined && selected.has(instance.id));
       });
   };
 
@@ -563,7 +580,7 @@ export function mountInstanceList(
     }
   };
 
-  /** Flips one row's selection and its drawn checkbox. */
+  /** Flips one row's selection and repaints it. */
   const toggleRow = (row: HTMLElement): void => {
     const index = Number(row.dataset.instanceToggle);
     const instance = instances[index];
@@ -575,29 +592,7 @@ export function mountInstanceList(
     } else {
       selected.add(instance.id);
     }
-    const box = row.querySelector<HTMLInputElement>(
-      `[data-instance-check="${index}"]`
-    );
-    if (box) {
-      box.checked = selected.has(instance.id);
-    }
-    refreshControls();
-    emitState();
-  };
-
-  const onChange = (event: Event): void => {
-    const box = (event.target as Element).closest<HTMLInputElement>(
-      '[data-instance-check]'
-    );
-    const instance = box && instances[Number(box.dataset.instanceCheck)];
-    if (!box || !instance) {
-      return;
-    }
-    if (box.checked) {
-      selected.add(instance.id);
-    } else {
-      selected.delete(instance.id);
-    }
+    paintSelected(row, selected.has(instance.id));
     refreshControls();
     emitState();
   };
@@ -612,14 +607,14 @@ export function mountInstanceList(
       matching()
         .filter(isFixable)
         .forEach((i) => selected.add(i.id));
-      syncChecks();
+      syncRows();
       refreshControls();
       emitState();
       return;
     }
     if (target.closest('[data-instance-clear]')) {
       selected.clear();
-      syncChecks();
+      syncRows();
       refreshControls();
       emitState();
       return;
@@ -659,7 +654,7 @@ export function mountInstanceList(
       return;
     }
     const row = target.closest<HTMLElement>('[data-instance-toggle]');
-    // Links and the checkbox keep their own behaviour; a drag that selects
+    // Links keep their own behaviour; a drag that selects
     // text in the row is not a click on it.
     if (!row || target.closest(INTERACTIVE) || selectsTextIn(row)) {
       return;
@@ -676,7 +671,6 @@ export function mountInstanceList(
     toggleRow(row);
   };
 
-  root.addEventListener('change', onChange);
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKeyDown);
   refreshControls();
@@ -701,7 +695,6 @@ export function mountInstanceList(
     destroy(): void {
       unbindSearch();
       lazy.destroy();
-      root.removeEventListener('change', onChange);
       root.removeEventListener('click', onClick);
       root.removeEventListener('keydown', onKeyDown);
     },

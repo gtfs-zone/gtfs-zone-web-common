@@ -3,7 +3,9 @@
  * count, and drops empty rows; a row shows its rule link, when it has one,
  * and its "Quick fix" mark, and its count as plain text, not a badge; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix, and only then toggles on a
- * row click or Space; the instance search
+ * row click or Space; a selected row is highlighted with a check icon, not a
+ * checkbox, and a row with no fix is dimmed with the reason as its tooltip;
+ * the instance search
  * matches label, detail, change and members; everything is escaped; a
  * file label links to its reference section; every id the host gives an
  * href is a selectable anchor, in the label, members and text parts; long
@@ -96,10 +98,26 @@ const cluster: IssueInstance = {
 };
 
 describe('renderInstanceRow', () => {
-  it('gives a fixable instance a live checkbox, ticked when selected', () => {
+  it('highlights a selected row with a check icon, no checkbox', () => {
     const html = renderInstanceRow(fixable, 0, true, true);
-    assert.match(html, /data-instance-check="0"[^>]* checked/);
+    assert.match(
+      html,
+      /<li class="[^"]*bg-primary\/10 ring-1 ring-primary\/40/
+    );
+    assert.match(html, /aria-checked="true"/);
+    assert.match(
+      html,
+      /class="shrink-0 mt-0.5 text-primary" data-instance-mark><svg/
+    );
+    assert.doesNotMatch(html, /<input/);
     assert.match(html, /line-through[^>]*> Main St <\/span> -&gt;/);
+  });
+
+  it('hides the check icon and highlight of an unselected row', () => {
+    const html = renderInstanceRow(fixable, 0, true, false);
+    assert.doesNotMatch(html, /bg-primary\/10/);
+    assert.match(html, /aria-checked="false"/);
+    assert.match(html, /text-primary invisible" data-instance-mark>/);
   });
 
   it('makes a fixable row a focusable toggle', () => {
@@ -120,18 +138,19 @@ describe('renderInstanceRow', () => {
     );
   });
 
-  it('disables the checkbox of an instance with no fix', () => {
+  it('dims an instance with no fix and gives the reason as its tooltip', () => {
     const html = renderInstanceRow(manual, 1, true, false);
-    assert.match(html, /type="checkbox"[^>]* disabled/);
-    assert.doesNotMatch(html, /data-instance-check/);
+    assert.match(
+      html,
+      /<li class="[^"]*opacity-50" data-instance-row="1" title="No automatic fix: open it to edit by hand">/
+    );
+    assert.doesNotMatch(html, /<svg/);
     assert.doesNotMatch(html, /data-instance-open/);
   });
 
-  it('renders no checkbox in a read-only list', () => {
-    assert.doesNotMatch(
-      renderInstanceRow(fixable, 0, false, false),
-      /checkbox/
-    );
+  it('renders no check column in a read-only list', () => {
+    const html = renderInstanceRow(fixable, 0, false, false);
+    assert.doesNotMatch(html, /data-instance-mark|aria-checked/);
   });
 
   it('does not say an instance has no fix in a read-only list', () => {
