@@ -3,9 +3,9 @@
  *
  * One flat list, one row per issue kind, sorted by severity (error, warning,
  * info, storage) then by count, largest first. Each row shows its label, one
- * line on why it matters, a "Quick fix" mark when the host can fix it, a
- * severity count badge, and either a link to the rule it breaks or a tag
- * naming who raised it. The row's button is stamped with `data-issue-open`;
+ * line on why it matters, a "Quick fix" mark when the host can fix it, its
+ * count as small text tinted by severity, and a muted link to the rule it
+ * breaks when it has one. The row's button is stamped with `data-issue-open`;
  * the host delegates the click and opens that issue's instance list
  * (`ui/instance-list`). No fix buttons live at this level.
  *
@@ -27,6 +27,14 @@ const SEVERITY_RANK: Record<IssueSeverity, number> = {
   storage: 3,
 };
 
+/** Text tint of a level 1 count per severity. */
+const SEVERITY_TEXT: Record<IssueSeverity, string> = {
+  error: 'text-error',
+  warning: 'text-warning',
+  info: 'text-info',
+  storage: 'opacity-60',
+};
+
 /** daisyUI badge class per severity. */
 const SEVERITY_BADGE: Record<IssueSeverity, string> = {
   error: 'badge-error',
@@ -45,8 +53,6 @@ export interface IssueListRow {
   why?: string;
   /** A link to the rule the issue breaks; opens a new tab. */
   rule?: { href: string; text: string };
-  /** Who raised the issue, shown where a rule link would be. */
-  tag?: string;
   /** The host can fix this issue's instances from the instance list. */
   quickFix?: boolean;
 }
@@ -80,25 +86,32 @@ export function setIssueNavbarBadge(id: string, rows: IssueListRow[]): void {
   );
 }
 
-function renderRow(row: IssueListRow): string {
+/** A row's count: small tabular text tinted by severity, titled with it. */
+function severityCount(severity: IssueSeverity, count: number): string {
+  return `<span class="text-xs tabular-nums ${SEVERITY_TEXT[severity]}" title="${escapeHtml(severityLabel(severity))}">${formatNumber(count)}</span>`;
+}
+
+/**
+ * One row. With `ruleColumn`, every row keeps the rule column, empty when it
+ * has no rule, so the counts line up.
+ */
+function renderRow(row: IssueListRow, ruleColumn: boolean): string {
   const why = row.why
     ? `<span class="block text-xs opacity-60">${escapeHtml(row.why)}</span>`
     : '';
   const quickFix = row.quickFix
     ? `<span class="badge badge-sm badge-outline badge-success shrink-0" data-issue-quick-fix>${escapeHtml(t('issue.quickFix'))}</span>`
     : '';
-  const source = row.rule
-    ? `<a class="link link-hover text-xs" href="${escapeHtml(row.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.rule.text)}</a>`
-    : row.tag
-      ? `<span class="badge badge-sm badge-ghost">${escapeHtml(row.tag)}</span>`
-      : '';
+  const rule = row.rule
+    ? `<a class="link link-hover text-xs opacity-60 hover:opacity-100" href="${escapeHtml(row.rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.rule.text)}</a>`
+    : '';
   return `
     <li class="flex items-center gap-2" data-issue-severity="${row.severity}">
       <button type="button" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
         <span class="min-w-0"><span class="block text-sm">${escapeHtml(row.label)}</span>${why}</span>
-        <span class="flex items-center gap-1 shrink-0">${quickFix}${severityBadge(row.severity, row.count)}</span>
+        <span class="flex items-center gap-2 shrink-0">${quickFix}${severityCount(row.severity, row.count)}</span>
       </button>
-      ${source ? `<span class="shrink-0 min-w-28 text-right whitespace-nowrap">${source}</span>` : ''}
+      ${ruleColumn ? `<span class="shrink-0 min-w-36 text-right whitespace-nowrap">${rule}</span>` : ''}
     </li>
   `;
 }
@@ -122,5 +135,6 @@ export function renderIssueList(
   if (present.length === 0) {
     return `<p class="text-sm opacity-60">${escapeHtml(options.empty ?? t('issue.none'))}</p>`;
   }
-  return `<ul class="space-y-0.5">${present.map(renderRow).join('')}</ul>`;
+  const ruleColumn = present.some((row) => row.rule);
+  return `<ul class="space-y-0.5">${present.map((row) => renderRow(row, ruleColumn)).join('')}</ul>`;
 }

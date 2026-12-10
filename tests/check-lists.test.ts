@@ -1,7 +1,7 @@
 /**
  * Holds: the Check issue list is one flat list sorted by severity, then by
- * count, and drops empty rows; a row shows its rule link or tag and its
- * "Quick fix" mark; the navbar count is errors plus warnings; an instance row
+ * count, and drops empty rows; a row shows its rule link, when it has one,
+ * and its "Quick fix" mark, and its count as plain text, not a badge; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix, and only then toggles on a
  * row click or Space; the instance search
  * matches label, detail, change and members; everything is escaped; a
@@ -31,7 +31,6 @@ const rows: IssueListRow[] = [
     severity: 'info',
     label: 'Shapes to simplify',
     count: 4,
-    tag: 'GTFS.zone',
     quickFix: true,
   },
   { key: 'w', severity: 'warning', label: 'Whitespace', count: 2 },
@@ -57,11 +56,17 @@ describe('renderIssueList', () => {
     assert.match(html, /Bad &lt;ref&gt;/);
   });
 
-  it('shows the rule link, the tag and the quick fix mark', () => {
+  it('shows the rule link and the quick fix mark', () => {
     const html = renderIssueList(rows);
+    assert.equal([...html.matchAll(/href=/g)].length, 1);
     assert.match(html, /href="https:\/\/example\.com\/rule"[^>]*>Rule</);
-    assert.match(html, />GTFS\.zone</);
     assert.equal([...html.matchAll(/data-issue-quick-fix/g)].length, 1);
+  });
+
+  it('shows counts as tinted text, not badges', () => {
+    const html = renderIssueList(rows);
+    assert.doesNotMatch(html, /class="badge[^"]*text-error|badge-error/);
+    assert.match(html, /class="[^"]*text-error[^"]*"[^>]*>9</);
   });
 
   it('renders the empty copy when nothing is open', () => {
