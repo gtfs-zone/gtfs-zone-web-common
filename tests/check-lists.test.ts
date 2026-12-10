@@ -100,26 +100,21 @@ const cluster: IssueInstance = {
 };
 
 describe('renderInstanceRow', () => {
-  it('highlights a selected row with a check icon, no checkbox', () => {
+  it('highlights a selected row, no checkbox or check icon', () => {
     const html = renderInstanceRow(fixable, 0, true, true);
     assert.match(
       html,
       /<li class="[^"]*bg-primary\/10 ring-1 ring-primary\/40/
     );
     assert.match(html, /aria-checked="true"/);
-    assert.match(
-      html,
-      /class="shrink-0 mt-0.5 text-primary" data-instance-mark><svg/
-    );
-    assert.doesNotMatch(html, /<input/);
+    assert.doesNotMatch(html, /<input|<svg/);
     assert.match(html, /line-through[^>]*> Main St <\/span> -&gt;/);
   });
 
-  it('hides the check icon and highlight of an unselected row', () => {
+  it('does not highlight an unselected row', () => {
     const html = renderInstanceRow(fixable, 0, true, false);
     assert.doesNotMatch(html, /bg-primary\/10/);
     assert.match(html, /aria-checked="false"/);
-    assert.match(html, /text-primary invisible" data-instance-mark>/);
   });
 
   it('makes a fixable row a focusable toggle', () => {
@@ -150,9 +145,9 @@ describe('renderInstanceRow', () => {
     assert.doesNotMatch(html, /data-instance-open/);
   });
 
-  it('renders no check column in a read-only list', () => {
+  it('renders no toggle state in a read-only list', () => {
     const html = renderInstanceRow(fixable, 0, false, false);
-    assert.doesNotMatch(html, /data-instance-mark|aria-checked/);
+    assert.doesNotMatch(html, /aria-checked/);
   });
 
   it('does not say an instance has no fix in a read-only list', () => {

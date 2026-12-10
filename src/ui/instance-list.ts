@@ -6,8 +6,8 @@
  * host passes actions, one apply button that runs on the selection only.
  * With several actions, a choice control above it picks the one action the
  * button runs for the whole selection. A click anywhere on a fixable row (outside its links) or Space on the
- * focused row toggles it; a selected row takes `SELECTED_ROW_CLASS` and a
- * check icon, a row with no fix is dimmed and says why in its tooltip. An
+ * focused row toggles it; a selected row takes `SELECTED_ROW_CLASS`, a row
+ * with no fix is dimmed and says why in its tooltip. An
  * instance of a grouped problem (a duplicate cluster) lists its members
  * under it.
  *
@@ -303,15 +303,11 @@ function renderMembers(
   return `<ul class="ml-4 list-disc list-inside text-xs opacity-80">${items}</ul>`;
 }
 
-/** Heroicons v2 `check`, shown on a selected row. */
-const CHECK_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>';
-
 const ROW_CLASS = 'flex items-start gap-2 py-1 px-1';
 const TOGGLE_ROW_CLASS =
   'rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-primary';
 
-/** Shows or clears a toggle row's selection: highlight, check icon, ARIA. */
+/** Shows or clears a toggle row's selection: highlight and ARIA. */
 function paintSelected(row: HTMLElement, on: boolean): void {
   for (const cls of SELECTED_ROW_CLASS.split(' ')) {
     row.classList.toggle(cls, on);
@@ -319,12 +315,11 @@ function paintSelected(row: HTMLElement, on: boolean): void {
   // The highlight replaces the hover background, as in the option picker.
   row.classList.toggle('hover:bg-base-200', !on);
   row.setAttribute('aria-checked', String(on));
-  row.querySelector('[data-instance-mark]')?.classList.toggle('invisible', !on);
 }
 
 /**
- * One instance row. `selectable` adds the check icon column, shown when
- * `checked`; `expanded` draws every list in full instead of collapsing it
+ * One instance row. `selectable` makes a fixable row a toggle, highlighted
+ * when `checked`; `expanded` draws every list in full instead of collapsing it
  * behind "... and N more".
  */
 export function renderInstanceRow(
@@ -347,9 +342,6 @@ export function renderInstanceRow(
       ? `${ROW_CLASS} opacity-50`
       : ROW_CLASS;
   const tip = noFix ? ` title="${escapeHtml(t('instance.noFix'))}"` : '';
-  const mark = selectable
-    ? `<span class="shrink-0 mt-0.5 text-primary${fixable && checked ? '' : ' invisible'}" data-instance-mark>${fixable ? CHECK_ICON : '<span class="block size-4"></span>'}</span>`
-    : '';
   const detail = instance.detail
     ? ` <span class="text-xs opacity-50">${renderText(instance.detail, index, expanded)}</span>`
     : '';
@@ -361,7 +353,6 @@ export function renderInstanceRow(
     : '';
   return `
     <li class="${rowClass}" data-instance-row="${index}"${toggle}${tip}>
-      ${mark}
       <div class="min-w-0 flex-1">
         <div class="text-sm">${swatch}${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
         ${change}
