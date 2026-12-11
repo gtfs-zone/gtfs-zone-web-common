@@ -98,6 +98,14 @@ body {
     overflow: auto;
   }
 
+  /* A GTFS file or column name (`stops.txt`, `stop_name`), from `gtfsName`,
+     `fileNameLink` or a backticked span. A link keeps it and adds
+     `link-hover`. */
+  .gtfs-name {
+    @apply font-mono text-[0.9em] px-1 rounded bg-base-content/10;
+    overflow-wrap: anywhere;
+  }
+
   #map-controls .btn {
     transition: all 0.2s ease;
   }

@@ -152,7 +152,7 @@ function renderInline(line: string, source: MarkupSource): string {
     } else if (htmlImage !== undefined) {
       out += renderImage(htmlImage, undefined, source);
     } else if (code !== undefined) {
-      out += `<code class="text-xs px-1 rounded bg-base-content/10">${escapeHtml(code)}</code>`;
+      out += `<code class="gtfs-name">${escapeHtml(code)}</code>`;
     } else if (linkText !== undefined) {
       out += renderLink(linkText, linkTarget, source);
     } else if (bold !== undefined) {

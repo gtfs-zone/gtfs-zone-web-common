@@ -155,20 +155,24 @@ export function fileSpecUrl(file: string): string {
   return `${SCHEDULE_REFERENCE_URL}#${file.replace(/\./g, '')}`;
 }
 
+/** A GTFS file or column name as HTML, in the shared `.gtfs-name` style. */
+export function gtfsName(name: string): string {
+  return `<code class="gtfs-name">${escapeHtml(name)}</code>`;
+}
+
 /**
- * A file name in monospace, linked to its reference section when the spec
- * defines the file. Unknown files render as plain text.
+ * A file name in the `.gtfs-name` style, linked to its reference section when
+ * the spec defines the file. Unknown files render unlinked.
  */
 export function fileNameLink(file: string): string {
   const url = fileSpecUrl(file);
-  const name = escapeHtml(file);
   return url
-    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="font-mono link link-hover">${name}</a>`
-    : `<span class="font-mono">${name}</span>`;
+    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="gtfs-name link link-hover">${escapeHtml(file)}</a>`
+    : gtfsName(file);
 }
 
 function code(text: string): string {
-  return `<code class="text-xs">${escapeHtml(text)}</code>`;
+  return gtfsName(text);
 }
 
 function tipLine(html: string): string {

@@ -74,6 +74,8 @@ These apply here and in every consumer:
   `gtfs/field` (`fieldRow`, `fieldControl`, `fieldHeader`, `renderRawFields`),
   never a raw field name or a hand-written string. `prop()` is for derived
   values only. An absent value is `notReported()`.
+- File and column names render through `gtfsName` / `fileNameLink`
+  (`gtfs/field`) or backticks, never as bare text.
 
 ## Conventions
 

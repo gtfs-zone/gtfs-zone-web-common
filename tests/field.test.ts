@@ -116,14 +116,14 @@ describe('fileNameLink', () => {
   it('links a known file', () => {
     assert.equal(
       fileNameLink('routes.txt'),
-      '<a href="https://gtfs.org/documentation/schedule/reference/#routestxt" target="_blank" rel="noopener" class="font-mono link link-hover">routes.txt</a>'
+      '<a href="https://gtfs.org/documentation/schedule/reference/#routestxt" target="_blank" rel="noopener" class="gtfs-name link link-hover">routes.txt</a>'
     );
   });
 
   it('leaves an unknown file as escaped text', () => {
     assert.equal(
       fileNameLink('<x>.txt'),
-      '<span class="font-mono">&lt;x&gt;.txt</span>'
+      '<code class="gtfs-name">&lt;x&gt;.txt</code>'
     );
   });
 });
@@ -165,9 +165,9 @@ describe('fieldTooltip', () => {
     assert.match(tip, /Full name of the transit agency\./);
     assert.match(
       tip,
-      /Field: <code class="text-xs">agency_name<\/code> in <code class="text-xs">agency\.txt<\/code>/
+      /Field: <code class="gtfs-name">agency_name<\/code> in <code class="gtfs-name">agency\.txt<\/code>/
     );
-    assert.match(tip, /Type: <code class="text-xs">Text<\/code>/);
+    assert.match(tip, /Type: <code class="gtfs-name">Text<\/code>/);
     assert.match(tip, /Presence: Required/);
   });
 
