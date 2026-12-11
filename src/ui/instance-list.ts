@@ -444,7 +444,7 @@ function renderShell(
     ? `<p class="text-xs opacity-60">${options.whyHtml}</p>`
     : '';
   const rule = options.rule
-    ? `<span class="shrink-0 opacity-60 hover:opacity-100">${renderIssueRule(options.rule)}</span>`
+    ? `<span class="min-w-0 opacity-60 hover:opacity-100">${renderIssueRule(options.rule)}</span>`
     : '';
   const selectable = (options.actions ?? []).length > 0;
   const selectTools = selectable
@@ -456,9 +456,9 @@ function renderShell(
   const actions = renderActionBar(options.actions ?? [], chosen, group);
   return `
     <div class="flex flex-col gap-2 min-h-0 h-full">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         ${back}
-        <h3 class="font-semibold text-sm flex-1 min-w-0">${options.titleHtml}</h3>
+        <h3 class="font-semibold text-sm flex-1 min-w-0 basis-56">${options.titleHtml}</h3>
         <span data-instance-count></span>
         ${rule}
       </div>
