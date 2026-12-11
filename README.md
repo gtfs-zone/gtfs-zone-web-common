@@ -180,7 +180,9 @@ tsconfig path, with the `.js` extension:
 `gtfs-zone-web-common/testing/helpers.js`. A consumer's e2e tsconfig needs
 `allowJs: true` to pick up the JSDoc types. `@playwright/test`,
 `@argos-ci/playwright`, `pmtiles` and `vitest` are optional peers: an app that
-runs the kit installs them itself.
+runs the kit installs them itself. The kit loads `@playwright/test` and
+`@argos-ci/playwright` from the working directory (`consumer-peers.js`), so a
+`common:local` checkout does not bring a second copy.
 
 | module | what it gives |
 | --- | --- |

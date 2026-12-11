@@ -13,9 +13,12 @@ import { open, readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argosScreenshot } from '@argos-ci/playwright';
 import { PMTiles } from 'pmtiles';
 import { BASEMAP_HOST, BASEMAP_OVERRIDE_GLOBAL } from './basemap-fixture.js';
+import { requireFromConsumer } from './consumer-peers.js';
+
+/** @type {typeof import('@argos-ci/playwright')} */
+const { argosScreenshot } = requireFromConsumer('@argos-ci/playwright');
 
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {import('@playwright/test').TestInfo} TestInfo */
