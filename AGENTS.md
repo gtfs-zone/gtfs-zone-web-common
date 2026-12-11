@@ -75,7 +75,10 @@ These apply here and in every consumer:
   never a raw field name or a hand-written string. `prop()` is for derived
   values only. An absent value is `notReported()`.
 - File and column names render through `gtfsName` / `fileNameLink`
-  (`gtfs/field`) or backticks, never as bare text.
+  (`gtfs/field`) or backticks, never as bare text. In a catalog string,
+  backticks mark the name (`` `stops.txt` ``, `` `{file}` ``); render it
+  with `t.html()` (`tHtml`) where it lands in HTML, `t()` where it must be
+  plain text. `catalogNameProblems` checks every locale names the same.
 
 ## Conventions
 
