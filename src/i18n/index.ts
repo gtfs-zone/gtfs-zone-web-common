@@ -34,8 +34,13 @@ export type MessageKey<C extends Catalog> =
   | Exclude<keyof C & string, `${string}_${PluralSuffix}`>
   | PluralBase<keyof C & string>;
 
-/** Another locale's strings for the English catalog `C`. */
-export type Translation<C extends Catalog> = Partial<Record<keyof C, string>>;
+/**
+ * Another locale's strings for the English catalog `C`. A plural may have any
+ * CLDR category the locale needs (`name_few`), not only English's.
+ */
+export type Translation<C extends Catalog> = Partial<
+  Record<keyof C | `${PluralBase<keyof C & string>}_${PluralSuffix}`, string>
+>;
 
 export type Translator<C extends Catalog> = (
   key: MessageKey<C>,
@@ -157,7 +162,7 @@ export function setLocale(locale: Locale): void {
 export function interpolate(
   template: string,
   vars: Vars | undefined,
-  locale: Locale
+  locale: string
 ): string {
   if (!vars) {
     return template;
@@ -174,25 +179,27 @@ export function interpolate(
 }
 
 /**
- * A translator over the English catalog `en` and its translations. Pass
- * `locale` to pin one (tests, server-side rendering); otherwise each call reads
- * the active locale.
+ * A translator over the English catalog `en` and its translations, one per
+ * locale the catalog has: the apps' `{ fr, de }`, or any other list (a
+ * catalog's locales need not be `LOCALES`). Pass `locale` to pin one (tests,
+ * server-side rendering); otherwise each call reads the active locale. A
+ * locale with no translation, or a key missing from one, falls back to English.
  */
-export function defineCatalog<const C extends Catalog>(
+export function defineCatalog<
+  const C extends Catalog,
+  L extends string = Exclude<Locale, 'en'>,
+>(
   en: C,
-  translations: { [L in Exclude<Locale, 'en'>]?: Translation<C> } = {},
-  locale?: () => Locale
+  translations: { [K in L]?: Translation<C> } = {},
+  locale?: () => L | 'en'
 ): Translator<C> {
-  const catalogs: Record<Locale, Partial<Record<string, string>>> = {
-    en,
-    fr: translations.fr ?? {},
-    de: translations.de ?? {},
-  };
-  const lookup = (active: Locale, key: string): string | undefined =>
-    catalogs[active][key] ?? en[key];
+  const catalogs: Record<string, Partial<Record<string, string>> | undefined> =
+    { ...translations, en };
+  const lookup = (active: string, key: string): string | undefined =>
+    catalogs[active]?.[key] ?? en[key];
 
   return (key, vars) => {
-    const active = locale ? locale() : getLocale();
+    const active: string = locale ? locale() : getLocale();
     let message = lookup(active, key);
     if (message === undefined && vars && typeof vars.count === 'number') {
       const category = new Intl.PluralRules(active).select(vars.count);

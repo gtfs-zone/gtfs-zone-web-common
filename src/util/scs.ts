@@ -4,8 +4,8 @@
  * The exact SCS of k sequences is NP-hard in k, and a naive k-way DP memoises
  * on a position tuple, so its state space is the product of all k input
  * lengths, unusable for real inputs. We instead fold pairwise: each fold is
- * the exact two-sequence SCS, computed with an iterative O(n*m) table and
- * backpointers (no recursion, no memo-size guard, bounded memory). Folding is
+ * the exact two-sequence SCS, computed with an iterative O(n*m) table (no
+ * recursion, no memo-size guard, bounded memory). Folding is
  * not guaranteed to yield the globally shortest supersequence, but the result
  * always contains every input, and it runs in predictable time and space for
  * any input. Enhanced entry point additionally returns alignment information.
@@ -76,11 +76,11 @@ function elementKey<T>(element: T): string {
 /**
  * Exact shortest common supersequence of two sequences.
  *
- * Iterative bottom-up DP: `dp[i][j]` is the SCS length of the first `i`
- * elements of `a` and the first `j` of `b`. The supersequence is recovered by
- * walking the table back from `(n, m)`. O(n*m) time and memory, with no
- * recursion and no fallback path, the failure mode of the old k-way memo is
- * gone.
+ * `suffix[i][j]` is the longest common subsequence of `a` from `i` and `b`
+ * from `j`. Walking it forward matches each common element as early in `a` as
+ * it can; between two matches, `a`'s unmatched elements come first, then
+ * `b`'s. Folding with the dominant sequence as `a` so keeps its order at the
+ * front. O(n*m) time and memory, with no recursion.
  */
 function shortestCommonSupersequencePair<T>(
   a: Sequence<T>,
@@ -99,49 +99,34 @@ function shortestCommonSupersequencePair<T>(
   const keyB = b.map(elementKey);
 
   const width = m + 1;
-  const dp = new Int32Array((n + 1) * width);
-  for (let i = 0; i <= n; i++) {
-    dp[i * width] = i;
-  }
-  for (let j = 0; j <= m; j++) {
-    dp[j] = j;
-  }
-
-  for (let i = 1; i <= n; i++) {
-    for (let j = 1; j <= m; j++) {
-      if (keyA[i - 1] === keyB[j - 1]) {
-        dp[i * width + j] = dp[(i - 1) * width + (j - 1)] + 1;
-      } else {
-        const fromA = dp[(i - 1) * width + j];
-        const fromB = dp[i * width + (j - 1)];
-        dp[i * width + j] = 1 + (fromA <= fromB ? fromA : fromB);
-      }
+  const suffix = new Int32Array((n + 1) * width);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      suffix[i * width + j] =
+        keyA[i] === keyB[j]
+          ? suffix[(i + 1) * width + j + 1] + 1
+          : Math.max(suffix[(i + 1) * width + j], suffix[i * width + j + 1]);
     }
   }
 
-  // Reconstruct in reverse; ties resolve toward `a` to match the length DP.
   const result: T[] = [];
-  let i = n;
-  let j = m;
-  while (i > 0 && j > 0) {
-    if (keyA[i - 1] === keyB[j - 1]) {
-      result.push(a[i - 1]);
-      i--;
-      j--;
-    } else if (dp[(i - 1) * width + j] <= dp[i * width + (j - 1)]) {
-      result.push(a[i - 1]);
-      i--;
+  let i = 0;
+  let j = 0;
+  let fromA = 0;
+  let fromB = 0;
+  while (i < n && j < m) {
+    if (keyA[i] === keyB[j]) {
+      result.push(...a.slice(fromA, i), ...b.slice(fromB, j), a[i]);
+      i++;
+      j++;
+      fromA = i;
+      fromB = j;
+    } else if (suffix[(i + 1) * width + j] >= suffix[i * width + j + 1]) {
+      i++;
     } else {
-      result.push(b[j - 1]);
-      j--;
+      j++;
     }
   }
-  while (i > 0) {
-    result.push(a[--i]);
-  }
-  while (j > 0) {
-    result.push(b[--j]);
-  }
-  result.reverse();
+  result.push(...a.slice(fromA), ...b.slice(fromB));
   return result;
 }

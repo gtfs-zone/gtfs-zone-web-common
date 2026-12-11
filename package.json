@@ -29,7 +29,8 @@
     "check-spec": "tsx scripts/check-spec.ts",
     "check-rt-spec": "tsx scripts/check-rt-spec.ts",
     "fixtures:feeds": "tsx scripts/fixtures/build-demo-feed.ts && tsx scripts/fixtures/build-synthetic-feed.ts && tsx scripts/fixtures/write-checksums.ts",
-    "fixtures:basemap": "tsx scripts/fixtures/build-basemap.ts && tsx scripts/fixtures/write-checksums.ts"
+    "fixtures:basemap": "tsx scripts/fixtures/build-basemap.ts && tsx scripts/fixtures/write-checksums.ts",
+    "fixtures:parity": "uv run --project ../gtfs-zone-timetable-sites python -I scripts/parity/site_parity.py --out fixtures/parity ../gtfs-zone-timetable-sites/tests/fixtures/* fixtures/feeds/synthetic-demo.zip && tsx scripts/fixtures/write-checksums.ts"
   },
   "peerDependencies": {
     "@argos-ci/playwright": "*",

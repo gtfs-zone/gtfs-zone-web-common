@@ -596,8 +596,10 @@ function build(
     realignOccurrences([...byKey.values()]);
   }
 
+  // Busiest first, then longest, so the fold is seeded by the dominant pattern.
   const ranked = [...byKey.values()].sort(
-    (a, b) => b.trip_ids.length - a.trip_ids.length
+    (a, b) =>
+      b.trip_ids.length - a.trip_ids.length || b.stops.length - a.stops.length
   );
   const totalTrips = ranked.reduce((sum, p) => sum + p.trip_ids.length, 0);
 
