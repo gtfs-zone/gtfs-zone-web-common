@@ -6,7 +6,7 @@
  * line on why it matters, a "Quick fix" mark when the host can fix it, its
  * count as small text tinted by severity; a row whose issue breaks a rule gets
  * a muted second line naming it (link, rule id, the rule's own severity). The
- * row's button is stamped with `data-issue-open`;
+ * row's button, which covers the whole row, is stamped with `data-issue-open`;
  * the host delegates the click and opens that issue's instance list
  * (`ui/instance-list`). No fix buttons live at this level.
  *
@@ -126,7 +126,11 @@ function severityCount(severity: IssueSeverity, count: number): string {
   return `<span class="text-xs tabular-nums ${SEVERITY_TEXT[severity]}" title="${escapeHtml(severityLabel(severity))}">${formatNumber(count)}</span>`;
 }
 
-/** One row: label and counts, then the rule on a muted second line. */
+/**
+ * One row: label and counts, then the rule on a muted second line. The
+ * button's `::after` covers the whole row, so the rule line opens the issue
+ * too; only the rule's link sits above it.
+ */
 function renderRow(row: IssueListRow): string {
   const why = row.whyHtml
     ? `<span class="block text-xs opacity-60">${row.whyHtml}</span>`
@@ -135,11 +139,11 @@ function renderRow(row: IssueListRow): string {
     ? `<span class="badge badge-sm badge-outline badge-success shrink-0" data-issue-quick-fix>${escapeHtml(t('issue.quickFix'))}</span>`
     : '';
   const rule = row.rule
-    ? `<div class="px-2 pb-1 opacity-60 hover:opacity-100">${renderIssueRule(row.rule)}</div>`
+    ? `<div class="px-2 pb-1 opacity-60 group-hover:opacity-100 [&_a]:relative [&_a]:z-10">${renderIssueRule(row.rule)}</div>`
     : '';
   return `
-    <li data-issue-severity="${row.severity}">
-      <button type="button" class="w-full min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
+    <li class="group relative rounded hover:bg-base-200 has-[[data-issue-open]:focus-visible]:bg-base-200" data-issue-severity="${row.severity}">
+      <button type="button" class="w-full min-w-0 flex items-center justify-between gap-2 text-left px-2 py-1 outline-none after:absolute after:inset-0 after:rounded" data-issue-open="${escapeHtml(row.key)}">
         <span class="min-w-0"><span class="block text-sm">${row.labelHtml}</span>${why}</span>
         <span class="flex items-center gap-2 shrink-0">${quickFix}${severityCount(row.severity, row.count)}</span>
       </button>

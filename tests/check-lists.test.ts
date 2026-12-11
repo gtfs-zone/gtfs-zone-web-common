@@ -73,13 +73,18 @@ describe('renderIssueList', () => {
     assert.equal([...html.matchAll(/data-issue-quick-fix/g)].length, 1);
   });
 
-  it('puts the rule on its own line, outside the row button', () => {
+  it('puts the rule on its own line, under the stretched row button', () => {
     const html = renderIssueList(rows);
     assert.equal([...html.matchAll(/data-issue-rule/g)].length, 1);
     assert.match(html, /<\/button>\s*<div[^>]*><span[^>]*data-issue-rule>/);
     assert.match(html, /<code class="font-mono">bad_ref<\/code>/);
     assert.match(html, /badge-outline text-warning">Warning</);
     assert.doesNotMatch(html, /min-w-36/);
+    assert.match(
+      html,
+      /<li class="group relative[^"]*"[^>]*>\s*<button[^>]*after:inset-0[^>]*data-issue-open/
+    );
+    assert.match(html, /\[&_a\]:z-10/);
   });
 
   it('shows counts as tinted text, not badges', () => {
