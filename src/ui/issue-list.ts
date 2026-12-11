@@ -10,7 +10,8 @@
  * the host delegates the click and opens that issue's instance list
  * (`ui/instance-list`). No fix buttons live at this level.
  *
- * Generic: no GTFS or app types, escaping only.
+ * Generic: no GTFS or app types. Labels and why lines come from the host as
+ * HTML (`tHtml` styles their GTFS names); everything else is escaped.
  */
 
 import { escapeHtml } from '../util/escape-html';
@@ -62,10 +63,11 @@ export interface IssueListRow {
   /** Stamped as `data-issue-open`; the host maps it back to the issue. */
   key: string;
   severity: IssueSeverity;
-  label: string;
+  /** The issue's label as HTML, e.g. from `tHtml`. */
+  labelHtml: string;
   count: number;
-  /** One line on why it matters. */
-  why?: string;
+  /** One line on why it matters, as HTML. */
+  whyHtml?: string;
   rule?: IssueRule;
   /** The host can fix this issue's instances from the instance list. */
   quickFix?: boolean;
@@ -126,8 +128,8 @@ function severityCount(severity: IssueSeverity, count: number): string {
 
 /** One row: label and counts, then the rule on a muted second line. */
 function renderRow(row: IssueListRow): string {
-  const why = row.why
-    ? `<span class="block text-xs opacity-60">${escapeHtml(row.why)}</span>`
+  const why = row.whyHtml
+    ? `<span class="block text-xs opacity-60">${row.whyHtml}</span>`
     : '';
   const quickFix = row.quickFix
     ? `<span class="badge badge-sm badge-outline badge-success shrink-0" data-issue-quick-fix>${escapeHtml(t('issue.quickFix'))}</span>`
@@ -138,7 +140,7 @@ function renderRow(row: IssueListRow): string {
   return `
     <li data-issue-severity="${row.severity}">
       <button type="button" class="w-full min-w-0 flex items-center justify-between gap-2 text-left rounded px-2 py-1 hover:bg-base-200 focus-visible:bg-base-200" data-issue-open="${escapeHtml(row.key)}">
-        <span class="min-w-0"><span class="block text-sm">${escapeHtml(row.label)}</span>${why}</span>
+        <span class="min-w-0"><span class="block text-sm">${row.labelHtml}</span>${why}</span>
         <span class="flex items-center gap-2 shrink-0">${quickFix}${severityCount(row.severity, row.count)}</span>
       </button>
       ${rule}

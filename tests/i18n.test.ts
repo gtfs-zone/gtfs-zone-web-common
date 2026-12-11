@@ -184,6 +184,16 @@ describe('name backticks', () => {
       []
     );
   });
+
+  // Names are marked with backticks, never `<code>` or left bare.
+  it('marks every file and snake_case name in the web-common catalog', () => {
+    const bare = Object.entries(webCommonEn).flatMap(([key, message]) => {
+      const prose = message.replace(/`[^`]*`/g, '').replace(/\{[^}]*\}/g, '');
+      const hits = prose.match(/<code>|\b\w+\.txt\b|\b[a-z]+_[a-z_]+\b/g);
+      return hits ? [`${key}: ${hits.join(', ')}`] : [];
+    });
+    assert.deepEqual(bare, []);
+  });
 });
 
 describe('resolveLocale', () => {

@@ -7,8 +7,9 @@
  * checkbox, and a row with no fix is dimmed with the reason as its tooltip;
  * one fix action is one apply button, several are a radio choice above a
  * single apply button; the instance search
- * matches label, detail, change and members; everything is escaped; a
- * file label links to its reference section; every id the host gives an
+ * matches label, detail, change and members; issue labels are host HTML,
+ * instance text is escaped and `{ name }` parts are styled names; a file
+ * label is a styled name, linked to its reference section without an href; every id the host gives an
  * href is a selectable anchor, in the label, members and text parts; long
  * member lists and collapsed text tails sit behind one "... and N more"
  * button with the rest hidden, searchable, and drawn in full once expanded.
@@ -33,15 +34,15 @@ const rows: IssueListRow[] = [
   {
     key: 'c',
     severity: 'info',
-    label: 'Shapes to simplify',
+    labelHtml: 'Shapes to simplify',
     count: 4,
     quickFix: true,
   },
-  { key: 'w', severity: 'warning', label: 'Whitespace', count: 2 },
+  { key: 'w', severity: 'warning', labelHtml: 'Whitespace', count: 2 },
   {
     key: 'e',
     severity: 'error',
-    label: 'Bad <ref>',
+    labelHtml: 'Bad <code class="gtfs-name">stops.txt</code>',
     count: 3,
     rule: {
       href: 'https://example.com/rule',
@@ -50,8 +51,8 @@ const rows: IssueListRow[] = [
       severity: 'warning',
     },
   },
-  { key: 'e2', severity: 'error', label: 'Worse', count: 9 },
-  { key: 'z', severity: 'storage', label: 'Nothing', count: 0 },
+  { key: 'e2', severity: 'error', labelHtml: 'Worse', count: 9 },
+  { key: 'z', severity: 'storage', labelHtml: 'Nothing', count: 0 },
 ];
 
 describe('renderIssueList', () => {
@@ -62,7 +63,7 @@ describe('renderIssueList', () => {
     );
     assert.deepEqual(order, ['e2', 'e', 'w', 'c']);
     assert.doesNotMatch(html, /<h3/);
-    assert.match(html, /Bad &lt;ref&gt;/);
+    assert.match(html, /Bad <code class="gtfs-name">stops\.txt<\/code>/);
   });
 
   it('shows the rule link and the quick fix mark', () => {
@@ -205,6 +206,29 @@ describe('renderInstanceRow', () => {
       false
     );
     assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
+  });
+
+  it('styles a linked file label and name parts as GTFS names', () => {
+    const html = renderInstanceRow(
+      {
+        id: 'f',
+        label: 'stops.txt',
+        file: true,
+        href: '#table=stops.txt',
+        detail: ['missing ', { name: '<stop_name>' }],
+      },
+      4,
+      false,
+      false
+    );
+    assert.match(
+      html,
+      /<a href="#table=stops\.txt" class="gtfs-name link link-hover"[^>]*>stops\.txt<\/a>/
+    );
+    assert.match(
+      html,
+      /missing <code class="gtfs-name">&lt;stop_name&gt;<\/code>/
+    );
   });
 
   it('draws an escaped swatch before the label', () => {

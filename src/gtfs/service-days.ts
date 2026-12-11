@@ -9,7 +9,7 @@ import { fieldRow, gtfsField } from './field';
 import { formatServiceDate } from './feed-time';
 import type { TreeSection } from './tree-page';
 import { weekdayName } from '../i18n/fmt';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 /**
  * "Mon, Wed, Fri", or what a service with no weekly pattern runs on. `days` is
@@ -51,9 +51,7 @@ export function serviceSection(
   if (!known) {
     return {
       title,
-      body: `<p class="text-xs opacity-60">${escHtml(
-        t('trip.unknownService', { id: serviceId })
-      )}</p>`,
+      body: `<p class="text-xs opacity-60">${tHtml('trip.unknownService', { id: serviceId })}</p>`,
     };
   }
 

@@ -33,7 +33,7 @@ import {
   type SpecPresence,
 } from '../ui/field-label';
 import { getLocale, type Locale } from '../i18n/index';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 import { escapeHtml } from '../util/escape-html';
 
 /** A schedule column or a realtime message field. */
@@ -109,15 +109,17 @@ function originUrl(origin: string): string {
   return origin === googleExtension.id ? googleExtension.sourceUrl : '';
 }
 
+function plainLabel(ref: FieldRef, locale: Locale): string | undefined {
+  const key = container(ref);
+  return LABELS[locale][key]?.[ref.field] ?? LABELS.en[key]?.[ref.field];
+}
+
 /** The plain-language label, or the raw field name when there is none. */
 export function fieldLabelText(
   ref: FieldRef,
   locale: Locale = getLocale()
 ): string {
-  const key = container(ref);
-  return (
-    LABELS[locale][key]?.[ref.field] ?? LABELS.en[key]?.[ref.field] ?? ref.field
-  );
+  return plainLabel(ref, locale) ?? ref.field;
 }
 
 /**
@@ -210,9 +212,9 @@ export function fieldTooltip(
   options: FieldTooltipOptions = {}
 ): string {
   const spec = fieldSpec(ref);
-  const where = { field: code(ref.field), container: code(container(ref)) };
+  const where = { field: ref.field, container: container(ref) };
   if (!spec) {
-    return tipLine(t('field.nonSpecTip', where));
+    return tipLine(tHtml('field.nonSpecTip', where));
   }
   const source = MARKUP_SOURCE[ref.kind];
   const parts: string[] = [];
@@ -222,7 +224,7 @@ export function fieldTooltip(
   if ('notes' in spec && spec.notes?.length) {
     parts.push(renderNotes(spec.notes));
   }
-  parts.push(tipLine(t('field.tipField', where)));
+  parts.push(tipLine(tHtml('field.tipField', where)));
   const repeated =
     'cardinality' in spec && spec.cardinality === 'Many'
       ? t('field.tipRepeated')
@@ -279,7 +281,7 @@ function warnUnknown(ref: FieldRef): void {
 /**
  * A field's label: one link to the reference that is also the tooltip trigger,
  * then the optional raw name and presence badge. A field the spec lacks shows
- * its raw name in italics with a "non-spec" badge and no link.
+ * its raw name styled as a GTFS name with a "non-spec" badge and no link.
  */
 export function fieldLabel(
   ref: FieldRef,
@@ -288,9 +290,11 @@ export function fieldLabel(
   const tooltip = tooltipContentAttr(fieldTooltip(ref, options));
   if (!fieldSpec(ref)) {
     warnUnknown(ref);
-    return `<span class="field-label font-normal"><span class="${TOOLTIP_TRIGGER_CLASS} italic" tabindex="0" ${tooltip}>${escapeHtml(ref.field)}</span> <span class="badge badge-ghost badge-xs align-middle">${escapeHtml(t('field.nonSpec'))}</span></span>`;
+    return `<span class="field-label font-normal"><code class="${TOOLTIP_TRIGGER_CLASS} gtfs-name" tabindex="0" ${tooltip}>${escapeHtml(ref.field)}</code> <span class="badge badge-ghost badge-xs align-middle">${escapeHtml(t('field.nonSpec'))}</span></span>`;
   }
-  const text = escapeHtml(options.label ?? fieldLabelText(ref));
+  // No plain-language label: the raw name stands in, styled as a name.
+  const label = options.label ?? plainLabel(ref, getLocale());
+  const text = label === undefined ? gtfsName(ref.field) : escapeHtml(label);
   const url = fieldSpecUrl(ref);
   const trigger = url
     ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="${TOOLTIP_TRIGGER_CLASS} link link-hover" ${tooltip}>${text}</a>`
@@ -300,7 +304,7 @@ export function fieldLabel(
     ? ` <span class="badge badge-ghost badge-xs align-middle">${escapeHtml(originLabel(origin))}</span>`
     : '';
   const name = options.showName
-    ? ` <code class="text-xs opacity-60">${escapeHtml(ref.field)}</code>`
+    ? ` <span class="opacity-60">${gtfsName(ref.field)}</span>`
     : '';
   const badge = renderPresenceBadge(options.presence, options);
   return `<span class="field-label font-normal">${trigger}${originBadge}${name}${badge ? ` ${badge}` : ''}</span>`;
@@ -352,6 +356,8 @@ export function fieldHeader(
 export interface RawFieldsOptions {
   /** The disclosure's summary; the file name by default. */
   summary?: string;
+  /** The summary as HTML, in place of `summary` (the styled file name). */
+  summaryHtml?: string;
   /** Key that keeps the disclosure's open state across renders. */
   detail?: string;
   open?: boolean;
@@ -380,7 +386,7 @@ export function renderFieldTable(
     <details class="text-xs rounded-lg border border-base-300 p-2" data-detail="raw:${detail}"${
       options.open ? ' open' : ''
     }>
-      <summary class="cursor-pointer font-medium">${escapeHtml(options.summary)}</summary>
+      <summary class="cursor-pointer font-medium">${options.summaryHtml ?? escapeHtml(options.summary)}</summary>
       <table class="table table-xs mt-1"><tbody>${rows}</tbody></table>
     </details>`;
 }
@@ -393,6 +399,10 @@ export function renderRawFields(
 ): string {
   return renderFieldTable(
     Object.entries(raw).map(([k, v]) => [gtfsField(file, k), v] as const),
-    { ...options, summary: options.summary ?? file }
+    {
+      ...options,
+      summary: options.summary ?? file,
+      summaryHtml: options.summary ? options.summaryHtml : gtfsName(file),
+    }
   );
 }

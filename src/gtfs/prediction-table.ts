@@ -18,7 +18,7 @@ import {
 } from './entity-render';
 import { TOOLTIP_TRIGGER_CLASS, tooltipContentAttr } from '../ui/field-label';
 import { renderNavIcon } from '../ui/nav-icons';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 export interface PredictionRow {
   sequence?: number;
@@ -55,17 +55,17 @@ function headerCell(label: string, tip: string): string {
 function headerCells(live: boolean): string {
   const scheduled = headerCell(
     t('prediction.scheduled'),
-    t('prediction.tipScheduled')
+    tHtml('prediction.tipScheduled')
   );
   if (!live) {
     return scheduled;
   }
   return [
     scheduled,
-    headerCell(t('prediction.expected'), t('prediction.tipExpected')),
+    headerCell(t('prediction.expected'), tHtml('prediction.tipExpected')),
     headerCell(
       t('prediction.delay'),
-      `${t('prediction.tipDelay')}<br>${t('prediction.delayColours')}`
+      `${tHtml('prediction.tipDelay')}<br>${t('prediction.delayColours')}`
     ),
   ].join('');
 }

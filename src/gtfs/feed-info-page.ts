@@ -2,7 +2,12 @@
 
 import type { RenderContext } from './entity-render';
 import { escHtml, externalLink, propList } from './entity-render';
-import { gtfsField, optionalFieldRow, renderRawFields } from './field';
+import {
+  fileNameLink,
+  gtfsField,
+  optionalFieldRow,
+  renderRawFields,
+} from './field';
 import { formatServiceDate } from './feed-time';
 import type { TreeLocation } from './tree-location';
 import type { TreePage } from './tree-page';
@@ -19,7 +24,7 @@ export function feedInfoPage(ctx: RenderContext<TreeLocation>): TreePage {
       title: label,
       sections: [
         {
-          body: `<p class="text-sm opacity-60">${t('schedule.noFeedInfo', { file: '<span class="font-mono">feed_info.txt</span>' })}</p>`,
+          body: `<p class="text-sm opacity-60">${t('schedule.noFeedInfo', { file: fileNameLink('feed_info.txt') })}</p>`,
         },
       ],
     };

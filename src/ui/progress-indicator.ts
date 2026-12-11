@@ -12,9 +12,15 @@ export interface LoadingOptions {
   onCancel?: () => void;
 }
 
+/**
+ * A status line: plain text, or `{ html }` from `tHtml` when it names a GTFS
+ * file or column.
+ */
+export type ProgressStatus = string | { html: string };
+
 /** What the bar would show for one live operation. */
 interface OperationState {
-  status: string;
+  status: ProgressStatus;
   progress: number;
 }
 
@@ -70,7 +76,7 @@ export class FeedProgressIndicator {
 
   startLoading(
     operation: string,
-    status: string = t('progress.processing'),
+    status: ProgressStatus = t('progress.processing'),
     options: LoadingOptions = {}
   ): void {
     this.loadingStates.set(operation, { status, progress: 0 });
@@ -86,7 +92,11 @@ export class FeedProgressIndicator {
     this.showLoadingIndicator();
   }
 
-  updateProgress(operation: string, progress: number, status?: string): void {
+  updateProgress(
+    operation: string,
+    progress: number,
+    status?: ProgressStatus
+  ): void {
     const state = this.loadingStates.get(operation);
     if (!state) {
       return;
@@ -167,7 +177,11 @@ export class FeedProgressIndicator {
         : this.loadingStates.get(this.currentOperation);
     if (state) {
       if (this.statusElement) {
-        this.statusElement.textContent = state.status;
+        if (typeof state.status === 'string') {
+          this.statusElement.textContent = state.status;
+        } else {
+          this.statusElement.innerHTML = state.status.html;
+        }
       }
       if (this.progressElement) {
         (this.progressElement as HTMLProgressElement).value = state.progress;

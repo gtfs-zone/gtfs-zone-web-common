@@ -79,6 +79,9 @@ These apply here and in every consumer:
   backticks mark the name (`` `stops.txt` ``, `` `{file}` ``); render it
   with `t.html()` (`tHtml`) where it lands in HTML, `t()` where it must be
   plain text. `catalogNameProblems` checks every locale names the same.
+  Components that show host copy take it as HTML for this (`labelHtml`,
+  `whyHtml`, `titleHtml`, a `{ html }` progress status); instance text
+  takes `{ name }` parts.
 
 ## Conventions
 

@@ -53,7 +53,7 @@ export const en = {
   'calendar.nextMonth': 'Next month',
   'calendar.feedStart': 'Go to the start of the feed',
   'calendar.feedEnd': 'Go to the end of the feed',
-  'calendar.noFeedRange': 'No feed_info date range',
+  'calendar.noFeedRange': 'No `feed_info` date range',
   'calendar.notByMonth': '{tab} is not by month',
 
   'color.custom': 'Custom…',
@@ -230,11 +230,11 @@ export const en = {
   'prediction.uncertainty': 'Uncertainty',
   'prediction.zone': 'Times are in {zone}.',
   'prediction.tipScheduled':
-    'Scheduled time from <code>stop_times.txt</code>, matched by <code>stop_sequence</code>. Struck through when the feed marks the stop SKIPPED.',
+    'Scheduled time from `stop_times.txt`, matched by `stop_sequence`. Struck through when the feed marks the stop SKIPPED.',
   'prediction.tipExpected':
-    'Expected time. Plain when the feed sent <code>time</code>. <i>Italic</i> when the feed sent only <code>delay</code> and the time was calculated as scheduled + delay.',
+    'Expected time. Plain when the feed sent `time`. Italic when the feed sent only `delay` and the time was calculated as scheduled + delay.',
   'prediction.tipDelay':
-    'Delay, + late and - early, never rounded. Plain when the feed sent <code>delay</code>. <i>Italic</i> when the feed sent only <code>time</code> and the delay was calculated as expected - scheduled.',
+    'Delay, + late and - early, never rounded. Plain when the feed sent `delay`. Italic when the feed sent only `time` and the delay was calculated as expected - scheduled.',
   'prediction.delayColours':
     '<span class="text-success">Green</span> under 1 minute either way, <span class="text-warning">yellow</span> 1 to 5 minutes late, <span class="text-error">red</span> 5 minutes or more late, <span class="text-info">blue</span> 1 minute or more early.',
 
@@ -256,26 +256,26 @@ export const en = {
   'alerts.fallback': 'Alert {id}',
   'alerts.active': 'active',
   'alerts.notActive': 'not active',
-  'node.idTrip': 'derived from vehicle.id + trip_id + start_date',
-  'node.idEntity': 'derived from vehicle.id + trip + entity.id',
+  'node.idTrip': 'derived from `vehicle.id` + `trip_id` + `start_date`',
+  'node.idEntity': 'derived from `vehicle.id` + trip + `entity.id`',
   'node.idIndex': 'no usable identity: derived from the entity index',
   'node.empty': '(empty)',
   'node.dupVehicles_one': '{count} vehicle',
   'node.dupVehicles_other': '{count} vehicles',
   'node.idNotUnique': 'vehicle.id is not unique per vehicle',
   'node.idNotUniqueText':
-    'GTFS-RT specifies {field} "should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system." This feed reuses it, so an instance key ({strategy}) was derived to address vehicles.',
+    'GTFS-RT specifies `VehicleDescriptor.id` "should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system." This feed reuses it, so an instance key ({strategy}) was derived to address vehicles.',
   'node.gapsOptional':
     'GTFS-RT makes the field optional, so {missing} of {total} vehicles do not report it.',
   'node.gapsStopId':
-    '{count} named the stop with {field} instead, which the spec equally allows; their positions come from that.',
+    '{count} named the stop with `stop_id` instead, which the spec equally allows; their positions come from that.',
   'node.gapsDerived':
-    '{count} named no stop at all, so the soonest still-future {field} on the same trip was used; those are marked "derived" wherever they appear.',
+    '{count} named no stop at all, so the soonest still-future `stop_time_update` on the same trip was used; those are marked "derived" wherever they appear.',
   'node.gapsUnplaced':
     "{count} could not be placed by any of these and stay in the route strip's unplaced list.",
   'node.gaps': 'Feed data gaps',
   'node.gapsNeutral': 'How this feed reports position',
-  'node.gapsRow': 'Vehicles with no {field}',
+  'node.gapsRow': 'Vehicles with no `current_stop_sequence`',
   'node.relVehicles_one': '{count} vehicle reporting trip {label}',
   'node.relVehicles_other': '{count} vehicles reporting trip {label}',
   'node.relUpdates_one': '{count} trip update reporting trip {label}',
@@ -285,17 +285,17 @@ export const en = {
   'node.collisionsTitle_one': '{count} trip shared by several trip updates',
   'node.collisionsTitle_other': '{count} trips shared by several trip updates',
   'node.collisionsNote':
-    'The specification allows one trip update per trip. These updates name the same trip, so their links are told apart by {field}.',
+    'The specification allows one trip update per trip. These updates name the same trip, so their links are told apart by `FeedEntity.id`.',
   'node.relTitle': 'Trips outside the schedule',
   'node.relNote':
     'These are statements the feed made about specific trips, not gaps in what it reported. CANCELED and SKIPPED mean the times shown are not times anyone can catch.',
   'vehicle.seqFromStopId':
-    'stop_id {stop} is stop_sequence {sequence} on this trip',
+    '`stop_id` {stop} is `stop_sequence` {sequence} on this trip',
   'vehicle.seqDerived': 'derived {sequence} from trip updates',
   'vehicle.notInSchedule': 'trip not in the schedule',
-  'vehicle.noRouteId': 'no route_id reported',
+  'vehicle.noRouteId': 'no `route_id` reported',
   'vehicle.trip': 'Trip',
-  'vehicle.noTripId': 'No trip_id reported.',
+  'vehicle.noTripId': 'No `trip_id` reported.',
   'vehicle.loadingStops': "Loading the trip's stops…",
   'vehicle.at': 'at',
   'vehicle.currently': 'Currently {status}',
@@ -329,7 +329,7 @@ export const en = {
   'vehicle.carriageTrain': 'Carriages, front first',
   'vehicle.carriageDirection': 'Direction of travel',
   'vehicle.carriageSequenceMismatch':
-    'The carriage_sequence values do not follow the feed order. Carriages are drawn in feed order, which the spec defines as front to back.',
+    'The `carriage_sequence` values do not follow the feed order. Carriages are drawn in feed order, which the spec defines as front to back.',
   'node.endpoint': 'Endpoint',
   'node.notConfigured': 'No endpoint is configured for this feed.',
   'node.vehicles': 'Vehicles',
@@ -349,10 +349,11 @@ export const en = {
     'Loaded from uploaded file {name}: not reproducible from a link.',
   'schedule.source': 'Scheduled feed',
   'schedule.mapIssues': 'Map data issues',
-  'schedule.stopsNoId': 'Stops dropped (no stop_id)',
+  'schedule.stopsNoId': 'Stops dropped (no `stop_id`)',
   'schedule.stopsNoIdNote': 'Cannot be drawn or linked.',
   'schedule.stopsNoCoords': 'Stops dropped (no coordinates)',
-  'schedule.stopsNoCoordsNote': 'stop_lat / stop_lon missing or unparseable.',
+  'schedule.stopsNoCoordsNote':
+    '`stop_lat` / `stop_lon` missing or unparseable.',
   'schedule.vehiclesUnmatched': 'Vehicles with no matching route',
   'schedule.vehiclesUnmatchedNote':
     'Drawn in the neutral color instead of a route color.',
@@ -360,27 +361,27 @@ export const en = {
   'schedule.vehiclesCollapsedNote':
     'Should be 0; a non-zero count means the vehicle key derivation is broken.',
   'schedule.stationIssues': 'Station hierarchy issues',
-  'schedule.danglingParent': 'parent_station points at a missing stop',
-  'schedule.danglingParentNote': 'The referenced parent is not in stops.txt.',
-  'schedule.wrongParent': 'parent_station points at the wrong type',
+  'schedule.danglingParent': '`parent_station` points at a missing stop',
+  'schedule.danglingParentNote': 'The referenced parent is not in `stops.txt`.',
+  'schedule.wrongParent': '`parent_station` points at the wrong type',
   'schedule.wrongParentNote':
     'A platform/entrance/node should reference a station; a boarding area a platform.',
-  'schedule.cycle': 'Stops caught in a parent_station cycle',
+  'schedule.cycle': 'Stops caught in a `parent_station` cycle',
   'schedule.cycleNote': 'Traversal is cut to avoid hanging.',
   'schedule.padded': 'Whitespace-padded columns',
   'schedule.paddedNote':
-    '{rows} rows had leading or trailing whitespace. The GTFS reference forbids this; they were trimmed. Untrimmed, no realtime {column} would match this feed.',
+    '{rows} rows had leading or trailing whitespace. The GTFS reference forbids this; they were trimmed. Untrimmed, no realtime `{column}` would match this feed.',
   'schedule.metadata': 'Feed metadata',
   'schedule.restored':
     'Restored from the copy stored in this browser, not downloaded again. The server reported the same version, or it was opened from Your feeds.',
   'schedule.none':
     'No schedule loaded. Routes, stops and timetables come from a scheduled GTFS feed.',
   'schedule.add': 'Add a schedule',
-  'schedule.noFeedInfo': 'No {file} in this feed.',
+  'schedule.noFeedInfo': 'No `{file}` in this feed.',
   'schedule.agencies': 'Agencies',
-  'schedule.noAgencies': 'No agencies in agency.txt.',
+  'schedule.noAgencies': 'No agencies in `agency.txt`.',
   'schedule.stops': 'Stops and stations',
-  'schedule.noStops': 'No stops in stops.txt.',
+  'schedule.noStops': 'No stops in `stops.txt`.',
   'schedule.station': 'Station',
   'agency.missing': 'Agency {id} is not in the loaded schedule.',
   'agency.timezone': 'Time zone',
@@ -402,7 +403,7 @@ export const en = {
   'trip.headsign': 'Headsign',
   'trip.service': 'Service',
   'trip.unknownService':
-    'This trip names service_id {id}, which is in neither calendar.txt nor calendar_dates.txt.',
+    'This trip names `service_id` {id}, which is in neither `calendar.txt` nor `calendar_dates.txt`.',
   'trip.noRange': 'No date range',
   'trip.runs': 'Runs',
   'trip.window': 'Window',
@@ -427,7 +428,7 @@ export const en = {
   'route.missing': 'Route {id} is not in the loaded schedule.',
   'route.realtimeOnly':
     'Not in the loaded schedule. The realtime feed names this route.',
-  'route.typeCode': 'route_type {code}',
+  'route.typeCode': '`route_type` {code}',
   'route.stops': 'Stops',
   'route.loadingStops': "Loading the route's stops…",
   'route.loadingTrips': "Loading the day's trips…",
@@ -444,14 +445,14 @@ export const en = {
   'route.alertCount_one': '{count} alert',
   'route.alertCount_other': '{count} alerts',
   'route.unplaced': 'On this route but not placed on the strip:',
-  'route.unplacedNoTrip': 'no trip_id reported',
+  'route.unplacedNoTrip': 'no `trip_id` reported',
   'route.unplacedTrip': 'trip {trip} is not in the schedule',
   'route.unplacedTripReported':
     'trip {trip} is not in the schedule; the feed reports it as {relationship}',
   'route.unplacedNoSequence':
-    'no current_stop_sequence, and no future prediction to derive one from',
+    'no `current_stop_sequence`, and no future prediction to derive one from',
   'route.unplacedSequence':
-    "stop_sequence {sequence} is not in this trip's stop_times",
+    "`stop_sequence` {sequence} is not in this trip's `stop_times`",
   'route.unplacedPattern': "this trip's stop pattern is not among those shown",
 
   'stop.missing': 'Stop {id} is not in the loaded schedule.',
@@ -479,9 +480,9 @@ export const en = {
   'stop.scheduledAt': 'scheduled {time}',
   'stop.timesIn': 'Expected times are in {zone}.',
   'stop.aggregated_one':
-    'Combined from {count} platform: these rows come from its stop_times, not from the station id.',
+    'Combined from {count} platform: these rows come from its `stop_times`, not from the station id.',
   'stop.aggregated_other':
-    'Combined from {count} platforms: these rows come from their stop_times, not from the station id.',
+    'Combined from {count} platforms: these rows come from their `stop_times`, not from the station id.',
   'stop.vehicles': 'Vehicles at this stop',
   'stop.noVehicles': 'No vehicle is at this stop.',
   'stop.alerts': 'Alerts',
@@ -572,7 +573,7 @@ export const en = {
   'stopChange.platform': 'Platform changed: {from} to {to}',
   'stopChange.platformMark': 'Platform changed',
   'stopChange.platformTitle':
-    'The feed moves this stop from {from} to {to} (stop_time_properties.assigned_stop_id).',
+    'The feed moves this stop from {from} to {to} (`stop_time_properties.assigned_stop_id`).',
   'stopChange.headsign': 'Headsign: {headsign}',
   'stopChange.headsignChanged': 'Headsign changed: {headsign}',
   'stopChange.pickup': 'Pickup: {type}',
@@ -585,13 +586,13 @@ export const en = {
   'render.fromFeed': 'from feed',
   'render.none': 'none',
   'render.notSent': 'not sent',
-  'render.noStopTimesRow': 'no matching stop_times row',
+  'render.noStopTimesRow': 'no matching `stop_times` row',
   'render.timeFromDelay': 'scheduled + delay, feed sent delay only',
   'render.delayFromTime': 'expected - scheduled, feed sent time only',
   'render.dateInferred':
-    'The trip update has no <code>start_date</code>; the service date nearest the prediction was assumed.',
+    'The trip update has no `start_date`; the service date nearest the prediction was assumed.',
   'render.ambiguousStop':
-    'No <code>stop_sequence</code> sent and the trip calls at {stop} more than once; the first visit was assumed.',
+    'No `stop_sequence` sent and the trip calls at {stop} more than once; the first visit was assumed.',
   'render.stopNotCalculated': 'Stop is {relationship}: nothing calculated.',
   'render.tripNotCalculated': 'Trip is {relationship}: nothing calculated.',
   'render.sentByFeed': 'Sent by the feed',
@@ -600,7 +601,7 @@ export const en = {
   'render.tripAdded':
     'The feed reports this trip as ADDED: it is not in the static schedule by design, not by omission.',
   'render.tripUnscheduled':
-    'The feed reports this trip as UNSCHEDULED: a frequency-based trip with exact_times=0.',
+    'The feed reports this trip as UNSCHEDULED: a frequency-based trip with `exact_times`=0.',
   'render.tripCanceled':
     'The feed reports this trip as CANCELED: it will not run.',
   'render.tripReplacement':
@@ -616,17 +617,17 @@ export const en = {
   'render.stopNoData':
     'The feed reports NO_DATA for this stop: no prediction is given, and any time shown comes from the schedule.',
   'render.stopUnscheduled':
-    'The feed reports this stop as UNSCHEDULED: the trip runs on a frequency (frequencies.txt with exact_times=0), so the schedule gives it no fixed time.',
+    'The feed reports this stop as UNSCHEDULED: the trip runs on a frequency (`frequencies.txt` with `exact_times`=0), so the schedule gives it no fixed time.',
   'render.tripRelationship':
-    "The feed reports this trip's schedule_relationship as {relationship}.",
+    "The feed reports this trip's `schedule_relationship` as {relationship}.",
   'render.stopRelationship':
-    "The feed reports this stop's schedule_relationship as {relationship}.",
+    "The feed reports this stop's `schedule_relationship` as {relationship}.",
   'render.derivedSequence':
-    'The feed reported no current_stop_sequence. This position comes from the soonest still-future stop_time_update on the same trip.',
+    'The feed reported no `current_stop_sequence`. This position comes from the soonest still-future `stop_time_update` on the same trip.',
   'render.derived': 'derived',
   'render.ambiguous': 'ambiguous',
   'render.ambiguousSequence':
-    'The feed reported no current_stop_sequence, only stop_id {stop}. This trip calls there more than once; the first visit was assumed.',
+    'The feed reported no `current_stop_sequence`, only `stop_id` {stop}. This trip calls there more than once; the first visit was assumed.',
   'alertPage.otherTranslations_one': '{count} other translation',
   'alertPage.otherTranslations_other': '{count} other translations',
   'alertPage.noLanguage': '(no language)',
@@ -685,7 +686,7 @@ export const en = {
   'url.noHost': 'URL is missing a host.',
   'url.mixedContent':
     'An http:// URL is blocked as mixed content on this https page - use https.',
-  'field.tipField': 'Field: {field} in {container}',
+  'field.tipField': 'Field: `{field}` in `{container}`',
   'field.tipType': 'Type: {type}',
   'field.tipRepeated': ', repeated',
   'field.tipPresence': 'Presence: {presence}',
@@ -694,7 +695,8 @@ export const en = {
   'field.tipOrigin': 'From the {origin}',
   'field.originGoogle': 'Google Transit extension',
   'field.nonSpec': 'non-spec',
-  'field.nonSpecTip': '{field} is not a field of {container} in the reference.',
+  'field.nonSpecTip':
+    '`{field}` is not a field of `{container}` in the reference.',
   'presence.required': 'Required',
   'presence.optional': 'Optional',
   'presence.conditionallyRequired': 'Conditionally required',

@@ -42,7 +42,7 @@ import { treeNodeCrumb } from './breadcrumbs';
 import type { TripLocation } from './tree-location';
 import { tripRun } from './trip-run';
 import { tripModificationsListOptions } from './trip-modifications';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 /** An endpoint's status and how to show its URL. */
 export interface NodeEndpoint {
@@ -88,9 +88,8 @@ function vehicleIdReport(ep: EndpointStatus): string {
   return `
     <div class="rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs space-y-1">
       <p class="font-medium">${escHtml(t('node.idNotUnique'))}</p>
-      <p class="opacity-70">${t('node.idNotUniqueText', {
-        field: '<span class="font-mono">VehicleDescriptor.id</span>',
-        strategy: escHtml(t(VEHICLE_ID_STRATEGY_KEYS[strategy])),
+      <p class="opacity-70">${tHtml('node.idNotUniqueText', {
+        strategy: t(VEHICLE_ID_STRATEGY_KEYS[strategy]),
       })}</p>
       ${list}
     </div>`;
@@ -132,20 +131,10 @@ function feedGapsSection(gaps: FeedGaps): TreeSection | null {
     }),
   ];
   if (gaps.resolvedFromStopId > 0) {
-    notes.push(
-      t('node.gapsStopId', {
-        count: gaps.resolvedFromStopId,
-        field: '<span class="font-mono">stop_id</span>',
-      })
-    );
+    notes.push(tHtml('node.gapsStopId', { count: gaps.resolvedFromStopId }));
   }
   if (gaps.stopSequenceDerived > 0) {
-    notes.push(
-      t('node.gapsDerived', {
-        count: gaps.stopSequenceDerived,
-        field: '<span class="font-mono">stop_time_update</span>',
-      })
-    );
+    notes.push(tHtml('node.gapsDerived', { count: gaps.stopSequenceDerived }));
   }
   if (unplaced > 0) {
     notes.push(t('node.gapsUnplaced', { count: unplaced }));
@@ -156,7 +145,7 @@ function feedGapsSection(gaps: FeedGaps): TreeSection | null {
     body: `
       <div class="rounded-lg border ${inferred ? 'border-warning/40' : 'border-base-300'} p-3 space-y-2">
         <div class="flex justify-between gap-2 text-xs">
-          <span>${t('node.gapsRow', { field: '<span class="font-mono">current_stop_sequence</span>' })}</span>
+          <span>${tHtml('node.gapsRow')}</span>
           <span class="tabular-nums font-semibold">${gaps.missingStopSequence}</span>
         </div>
         <p class="text-xs opacity-50">${notes.join(' ')}</p>
@@ -250,9 +239,7 @@ function collisionsSection(collisions: TripCollision[]): TreeSection | null {
     body: `
       <div class="rounded-lg border border-warning/40 p-3 space-y-2">
         ${rows.join('')}
-        <p class="text-xs opacity-50">${t('node.collisionsNote', {
-          field: '<span class="font-mono">FeedEntity.id</span>',
-        })}</p>
+        <p class="text-xs opacity-50">${tHtml('node.collisionsNote')}</p>
       </div>`,
   };
 }

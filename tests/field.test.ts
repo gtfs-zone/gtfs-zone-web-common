@@ -233,7 +233,10 @@ describe('fieldLabel', () => {
       presence: 'Conditionally Required',
       short: true,
     });
-    assert.match(html, /<code class="text-xs opacity-60">stop_name<\/code>/);
+    assert.match(
+      html,
+      /<span class="opacity-60"><code class="gtfs-name">stop_name<\/code><\/span>/
+    );
     assert.match(html, /badge-warning[^>]*>Cond\. required</);
   });
 
@@ -247,12 +250,15 @@ describe('fieldLabel', () => {
     assert.match(html, /badge-ghost[^>]*>Google Transit extension</);
   });
 
-  it('renders an unknown field in italics with no link', () => {
+  it('renders an unknown field as a styled name with no link', () => {
     const html = fieldLabel(gtfsField('stops.txt', 'x_custom'), {
       showName: true,
     });
     assert.doesNotMatch(html, /<a /);
-    assert.match(html, /italic" tabindex="0"[^>]*>x_custom</);
+    assert.match(
+      html,
+      /<code class="[^"]*gtfs-name" tabindex="0"[^>]*>x_custom</
+    );
     assert.match(html, />non-spec</);
     assert.match(tooltipOf(html), /is not a field of/);
   });
@@ -296,15 +302,24 @@ describe('raw field tables', () => {
   it('labels each column with its plain name and its raw name', () => {
     const html = renderRawFields('stops.txt', { stop_name: 'Gare' });
     assert.match(html, />Name<\/a>/);
-    assert.match(html, /<code class="text-xs opacity-60">stop_name<\/code>/);
-    assert.match(html, /<summary[^>]*>stops\.txt<\/summary>/);
+    assert.match(
+      html,
+      /<span class="opacity-60"><code class="gtfs-name">stop_name<\/code><\/span>/
+    );
+    assert.match(
+      html,
+      /<summary[^>]*><code class="gtfs-name">stops\.txt<\/code><\/summary>/
+    );
     assert.match(html, /data-detail="raw:stops\.txt"/);
   });
 
   it('keeps the raw name for a column the spec lacks', () => {
     const html = renderRawFields('stops.txt', { x_custom: '1' });
-    assert.match(html, /italic[^>]*>x_custom</);
-    assert.doesNotMatch(html, /<code[^>]*>x_custom/);
+    assert.match(html, /gtfs-name" tabindex="0"[^>]*>x_custom</);
+    assert.match(
+      html,
+      /<summary[^>]*><code class="gtfs-name">stops\.txt<\/code>/
+    );
   });
 
   it('marks an empty value instead of leaving the cell blank', () => {

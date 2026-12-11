@@ -23,7 +23,13 @@ import {
   tripRelationshipMark,
   vehicleDisplayName,
 } from './entity-render';
-import { fieldRow, gtfsField, gtfsRtField, type FieldRef } from './field';
+import {
+  fieldRow,
+  gtfsField,
+  gtfsName,
+  gtfsRtField,
+  type FieldRef,
+} from './field';
 import { formatServiceDate, localClock } from './feed-time';
 import { renderPredictionTable } from './prediction-table';
 import { stopTimeChangeNotes } from './stop-time-changes';
@@ -35,7 +41,7 @@ import { alertListOptions } from './alert-page';
 import type { RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import type { TripLocation } from './tree-location';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 type Ctx = RenderContext<RtPageRef | TripLocation>;
 
@@ -73,9 +79,9 @@ function renderStopSequenceValue(
 
   const note =
     current.source === 'stop_id'
-      ? t('vehicle.seqFromStopId', {
-          stop: escHtml(vehicle.stopId ?? ''),
-          sequence: `<span class="tabular-nums">${current.sequence}</span>`,
+      ? tHtml('vehicle.seqFromStopId', {
+          stop: vehicle.stopId ?? '',
+          sequence: String(current.sequence),
         })
       : t('vehicle.seqDerived', {
           sequence: `<span class="tabular-nums">${current.sequence}</span>`,
@@ -128,7 +134,7 @@ function tripSection(
   if (!vehicle.tripId) {
     return {
       title: t('vehicle.trip'),
-      body: `<p class="text-xs opacity-60">${t('vehicle.noTripId')}</p>`,
+      body: `<p class="text-xs opacity-60">${tHtml('vehicle.noTripId')}</p>`,
     };
   }
 
@@ -310,10 +316,10 @@ export function vehiclePage<V extends VehiclePosition = VehiclePosition>(
     sharing.length > 1
       ? `<div class="rounded-lg border border-warning/50 bg-warning/10 p-3 text-xs space-y-1">
            <p>${t('vehicle.sharedId', {
-             field: '<span class="font-mono">vehicle.id</span>',
+             field: gtfsName('vehicle.id'),
              id: `<span class="font-mono">${escHtml(vehicle.vehicleId)}</span>`,
              count: sharing.length,
-             descriptor: '<span class="font-mono">VehicleDescriptor.id</span>',
+             descriptor: gtfsName('VehicleDescriptor.id'),
            })}</p>
            ${
              vehicle.tripId

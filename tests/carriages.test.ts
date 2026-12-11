@@ -106,6 +106,9 @@ describe('carriageTrain cars', () => {
       { carriageSequence: 2 },
       { carriageSequence: 1 },
     ]);
-    assert.match(html, /carriage_sequence values do not follow/);
+    assert.match(
+      html,
+      /<code class="gtfs-name">carriage_sequence<\/code> values do not follow/
+    );
   });
 });

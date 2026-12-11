@@ -9,7 +9,7 @@ import { escHtml, notReported, propList } from './entity-render';
 import { fieldRow, gtfsRtField, type FieldRef } from './field';
 import { occupancyText } from './vehicle-props';
 import { formatNumber } from '../i18n/fmt';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 const NOT_BOARDABLE = 8;
 
@@ -149,9 +149,7 @@ export function carriageTrain(carriages: readonly VehicleCarriage[]): string {
     return `<p class="text-xs opacity-60">${escHtml(t('vehicle.noCarriages'))}</p>`;
   }
   const mismatch = carriageSequenceMismatch(carriages)
-    ? `<div class="rounded-lg border border-warning/50 bg-warning/10 p-3 text-xs">${escHtml(
-        t('vehicle.carriageSequenceMismatch')
-      )}</div>`
+    ? `<div class="rounded-lg border border-warning/50 bg-warning/10 p-3 text-xs">${tHtml('vehicle.carriageSequenceMismatch')}</div>`
     : '';
   return `${mismatch}
     <div class="space-y-1">

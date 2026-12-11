@@ -26,11 +26,13 @@
  * hides) and `setInstances` drops ids that are gone. `reveal` scrolls one
  * instance into view on mount, with the whole list around it.
  *
- * Generic: no GTFS or app types, escaping only.
+ * Generic: no app types. The title and why line come from the host as HTML;
+ * labels and text are escaped, `{ name }` parts and file labels styled as
+ * GTFS names.
  */
 
 import { escapeHtml } from '../util/escape-html';
-import { fileNameLink } from '../gtfs/field';
+import { fileNameLink, gtfsName } from '../gtfs/field';
 import { formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 import { bindListSearch, mountLazyList, type LazyList } from './lazy-list';
@@ -60,18 +62,28 @@ export interface InstanceLink {
   href: string;
 }
 
+/** A GTFS file or column name in running text, in the `.gtfs-name` style. */
+export interface InstanceName {
+  name: string;
+}
+
+/** One piece of running text: plain, a linked id or a name. */
+export type InstancePart = string | InstanceLink | InstanceName;
+
 /**
  * The tail of a list in running text, collapsed behind "... and {count}
  * more". `more` carries its own leading separator (", d, e").
  */
 export interface InstanceMore {
-  more: readonly (string | InstanceLink)[];
+  more: readonly InstancePart[];
   count: number;
 }
 
-/** Text whose ids link: plain strings, links and collapsed tails, in order. */
-export type InstanceText =
-  string | readonly (string | InstanceLink | InstanceMore)[];
+/**
+ * Text whose ids link and names are styled: plain strings, links, names and
+ * collapsed tails, in order.
+ */
+export type InstanceText = string | readonly (InstancePart | InstanceMore)[];
 
 /** What a fix would do to one instance. */
 export type InstanceChange =
@@ -94,7 +106,10 @@ export interface IssueInstance {
   members?: IssueInstanceMember[];
   /** The instance's page in the host app; omitted: plain text. */
   href?: string;
-  /** The label is a GTFS file name: it links to the file's reference section. */
+  /**
+   * The label is a GTFS file name, in the `.gtfs-name` style: without an
+   * `href` it links to the file's reference section.
+   */
   file?: boolean;
   /**
    * A CSS color shown as a square before the label, e.g. to tie the row to
@@ -124,9 +139,11 @@ export interface InstanceListState {
 }
 
 export interface InstanceListOptions {
-  title: string;
+  /** The issue's label as HTML, e.g. from `tHtml`. */
+  titleHtml: string;
   severity: IssueSeverity;
-  why?: string;
+  /** One line on why it matters, as HTML. */
+  whyHtml?: string;
   /** The rule the issue breaks, shown in the header like a level 1 row's. */
   rule?: IssueRule;
   /**
@@ -183,8 +200,12 @@ function isFixable(instance: IssueInstance): boolean {
   return instance.change !== undefined;
 }
 
-function partText(part: string | InstanceLink): string {
-  return typeof part === 'string' ? part : part.text;
+function partText(part: InstancePart): string {
+  return typeof part === 'string'
+    ? part
+    : 'name' in part
+      ? part.name
+      : part.text;
 }
 
 /** The text of `InstanceText`, links and collapsed tails included. */
@@ -240,22 +261,33 @@ export function matchInstance(
 
 /**
  * One id, linked when it has an `href`. Not draggable, so a drag over it
- * selects its text instead of dragging the link.
+ * selects its text instead of dragging the link. `name` styles it as a GTFS
+ * file name.
  */
 function renderLink(
   text: string,
   href: string | undefined,
-  index: number
+  index: number,
+  name = false
 ): string {
-  return href
-    ? `<a href="${escapeHtml(href)}" class="link link-hover" draggable="false" data-instance-open="${index}">${escapeHtml(text)}</a>`
-    : `<span>${escapeHtml(text)}</span>`;
+  if (!href) {
+    return name ? gtfsName(text) : `<span>${escapeHtml(text)}</span>`;
+  }
+  const classes = name ? 'gtfs-name link link-hover' : 'link link-hover';
+  return `<a href="${escapeHtml(href)}" class="${classes}" draggable="false" data-instance-open="${index}">${escapeHtml(text)}</a>`;
 }
 
-function renderPart(part: string | InstanceLink, index: number): string {
+/** The title's text, for log tags. */
+function titleText(options: InstanceListOptions): string {
+  return options.titleHtml.replace(/<[^>]*>/g, '');
+}
+
+function renderPart(part: InstancePart, index: number): string {
   return typeof part === 'string'
     ? escapeHtml(part)
-    : renderLink(part.text, part.href, index);
+    : 'name' in part
+      ? gtfsName(part.name)
+      : renderLink(part.text, part.href, index);
 }
 
 function renderText(
@@ -359,7 +391,7 @@ export function renderInstanceRow(
   return `
     <li class="${rowClass}" data-instance-row="${index}"${toggle}${tip}>
       <div class="min-w-0 flex-1">
-        <div class="text-sm">${swatch}${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index)}${detail}</div>
+        <div class="text-sm">${swatch}${instance.file && !instance.href ? fileNameLink(instance.label) : renderLink(instance.label, instance.href, index, instance.file)}${detail}</div>
         ${change}
         ${renderMembers(instance, index, expanded)}
       </div>
@@ -408,8 +440,8 @@ function renderShell(
   const back = options.onBack
     ? `<button type="button" class="btn btn-ghost btn-sm" data-instance-back>${escapeHtml(t('instance.back'))}</button>`
     : '';
-  const why = options.why
-    ? `<p class="text-xs opacity-60">${escapeHtml(options.why)}</p>`
+  const why = options.whyHtml
+    ? `<p class="text-xs opacity-60">${options.whyHtml}</p>`
     : '';
   const rule = options.rule
     ? `<span class="shrink-0 opacity-60 hover:opacity-100">${renderIssueRule(options.rule)}</span>`
@@ -426,7 +458,7 @@ function renderShell(
     <div class="flex flex-col gap-2 min-h-0 h-full">
       <div class="flex items-center gap-2">
         ${back}
-        <h3 class="font-semibold text-sm flex-1 min-w-0">${escapeHtml(options.title)}</h3>
+        <h3 class="font-semibold text-sm flex-1 min-w-0">${options.titleHtml}</h3>
         <span data-instance-count></span>
         ${rule}
       </div>
@@ -450,7 +482,7 @@ export function mountInstanceList(
   root: HTMLElement,
   options: InstanceListOptions
 ): InstanceListHandle {
-  const tag = `[InstanceList ${options.title}]`;
+  const tag = `[InstanceList ${titleText(options)}]`;
   const actions = options.actions ?? [];
   const selectable = actions.length > 0;
   let instances = options.instances;
@@ -523,7 +555,7 @@ export function mountInstanceList(
   };
 
   const lazy: LazyList<number> = mountLazyList<number>(listEl, {
-    name: `instances ${options.title}`,
+    name: `instances ${titleText(options)}`,
     items: indexes(),
     pageSize: INSTANCE_PAGE_SIZE,
     initialNeedle: needle,
