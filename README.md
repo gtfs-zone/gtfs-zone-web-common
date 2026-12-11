@@ -96,7 +96,11 @@ Read from the consumer's Vite env at its build time:
 takes an English catalog declared `as const` and returns a translator that only
 accepts its keys; a `Translation<typeof en>` for another locale may leave keys
 out, and those fall back to English. Strings use `{var}` placeholders, and a
-plural is a `name_one` / `name_other` pair called as `t('name', { count })`.
+plural is a `name_one` / `name_other` pair called as `t('name', { count })`; a
+translation adds any other CLDR category its language needs (`name_few`).
+The translations object names the catalog's own locales, which need not be
+`LOCALES`: `defineCatalog(en, { fr, ja, pl }, () => pageLocale)` pins a page's
+locale for server-side rendering.
 
 `getLocale()` reads the `locale` cookie (on `Domain=.gtfs.zone`, so it carries
 across the apps), then localStorage (localhost), then the browser's languages,

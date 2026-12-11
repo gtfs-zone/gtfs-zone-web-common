@@ -93,6 +93,42 @@ describe('defineCatalog', () => {
   });
 });
 
+describe('defineCatalog over its own locales', () => {
+  type SiteLocale = 'en' | 'ja' | 'pl' | 'it';
+  const site = (locale: SiteLocale) =>
+    defineCatalog(
+      en,
+      {
+        ja: { greeting: 'こんにちは、{name}', stops_other: '{count} 停留所' },
+        pl: {
+          stops_one: '{count} przystanek',
+          stops_few: '{count} przystanki',
+          stops_many: '{count} przystanków',
+          stops_other: '{count} przystanku',
+        },
+      },
+      () => locale
+    );
+
+  it('translates locales outside LOCALES', () => {
+    assert.equal(site('ja')('greeting', { name: 'Max' }), 'こんにちは、Max');
+    assert.equal(site('ja')('stops', { count: 1 }), '1 停留所');
+  });
+
+  it('picks every plural category the locale has', () => {
+    const tPl = site('pl');
+    assert.equal(tPl('stops', { count: 1 }), '1 przystanek');
+    assert.equal(tPl('stops', { count: 3 }), '3 przystanki');
+    assert.equal(tPl('stops', { count: 5 }), '5 przystanków');
+    assert.equal(tPl('stops', { count: 1.5 }), '1,5 przystanku');
+  });
+
+  it('falls back to English for a locale with no translation', () => {
+    assert.equal(site('it')('greeting', { name: 'Max' }), 'Hello, Max');
+    assert.equal(site('it')('stops', { count: 2 }), '2 stops');
+  });
+});
+
 describe('resolveLocale', () => {
   it('prefers the cookie, then storage, then the browser', () => {
     assert.equal(
