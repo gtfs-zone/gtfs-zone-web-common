@@ -206,8 +206,35 @@ checks every file and that the list is complete):
   in an app that builds its map from `initialMapStyle` or `BasemapControl`
   becomes the fixture. MapLibre overzooms past z10. `pnpm fixtures:basemap`
   rebuilds it; it needs the `pmtiles` CLI (go-pmtiles) on `PATH`.
+- `parity/`: per feed, the route data of each route group and what
+  timetable-sites' Python makes of it (timetables over a window, day types over
+  the whole service, rail strips, route colors), for `tests/site-parity.test.ts`.
+  `pnpm fixtures:parity` rebuilds it from the timetable-sites checkout next to
+  this one (its test feeds and `synthetic-demo.zip`) with `uv`. Larger feeds:
+  run `scripts/parity/site_parity.py` into a directory outside the repo and
+  set `SITE_PARITY_DIR` to it (`SITE_PARITY_REPORT=1` prints every difference
+  by kind); the differences by design are listed in the test.
 
 Rebuilding a fixture rewrites `SHA256SUMS`; commit both.
+
+## Timetables
+
+For timetable-sites, which writes a feed's whole service as site data and
+builds timetables in the browser. Nothing here reads the clock: `today` is
+always passed in (`todayIn(timezone, new Date())` gives a feed's).
+
+- `gtfs/service-rule.ts`: a service's dates as site data encodes them
+  (`ServiceRule`), the services running on a date, first and last dates.
+- `gtfs/day-types.ts`: `dayTypes` groups a window's dates by the trips running
+  on them (regular weekdays and exceptions); `horizonStart` and
+  `routeWindows` give the window from today; `textSpan` and `typicalDay` are
+  the date-free page text's rule (day types over the whole service, counts from
+  the trip set on most of a day type's dates), kept in one place.
+- `gtfs/timetable.ts`: `routeDataSource` reads a route file, then
+  `windowTimetables` (from today) or `serviceDayTypes` with `routeTimetables`
+  give tables per direction, branch and day type, rows in `route-sequence`'s
+  stop order; `routeGraph(table.sequence)` draws the strip. Text is the
+  caller's.
 
 ## App shell
 
