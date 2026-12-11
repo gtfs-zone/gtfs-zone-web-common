@@ -9,6 +9,7 @@ const config: KnipConfig = {
   ignoreBinaries: [
     'cz', // commitizen CLI
     'pmtiles', // go-pmtiles CLI, for pnpm fixtures:basemap
+    'uv', // timetable-sites' Python, for pnpm fixtures:parity
   ],
 };
 
