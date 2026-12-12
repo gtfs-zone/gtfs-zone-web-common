@@ -7,7 +7,13 @@ import {
   StyleSpecification,
   Subscription,
 } from 'maplibre-gl';
-import { basemapStyles, getBasemapStyle } from './basemap-styles';
+import {
+  basemapStyles,
+  basemapStyleSource,
+  DEFAULT_BASEMAP,
+  getBasemapStyle,
+  type BasemapStyleSource,
+} from './basemap-styles';
 
 /** Fired on the map once a basemap swap's new style has loaded. */
 const BASEMAP_CHANGED = 'basemap:changed';
@@ -47,27 +53,60 @@ const SKY = {
   'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 1, 12, 0],
 };
 
-/** Merge the globe projection and its sky into a style spec. */
+/** Basemap points of interest compete with the apps' stops and labels. */
+function isPoiLayer(layer: Record<string, unknown>): boolean {
+  return layer['source-layer'] === 'poi';
+}
+
+/** A style spec on the globe with its sky, and without points of interest. */
 function globeStyle(style: Record<string, unknown>): StyleSpecification {
+  const layers = (style.layers as Record<string, unknown>[] | undefined) ?? [];
   return {
     ...style,
+    layers: layers.filter((layer) => !isPoiLayer(layer)),
     projection: { type: 'globe' },
     sky: SKY,
   } as unknown as StyleSpecification;
 }
 
+/** True when the page is in a dark theme, or has none and the system is dark. */
+function pageIsDark(): boolean {
+  const theme = document.documentElement.dataset.theme;
+  if (theme) {
+    return theme === 'dark';
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+/** The known basemap id, or the default for a missing or unknown one. */
+function knownBasemap(id: string | undefined): string {
+  if (id && getBasemapStyle(id)) {
+    return id;
+  }
+  if (id) {
+    console.warn(
+      `[BasemapControl] Unknown basemap ${id}, using ${DEFAULT_BASEMAP}`
+    );
+  }
+  return DEFAULT_BASEMAP;
+}
+
+/** The style source `basemapId` shows in the current page theme. */
+function currentStyleSource(basemapId: string): BasemapStyleSource {
+  return basemapStyleSource(getBasemapStyle(basemapId)!, pageIsDark());
+}
+
 /**
  * The style the map should be constructed with, so the very first paint is
- * already the requested basemap on the globe. Without this the control would
- * have to `setStyle` right after load, which destroys any layers added in
- * between.
+ * already the requested basemap. A spec comes on the globe already; a style
+ * URL is fetched by MapLibre and put on the globe by `BasemapControl` once it
+ * loads, without a `setStyle` that would destroy layers added in between.
  */
 export function initialMapStyle(
   appearance: Partial<MapAppearance>
-): StyleSpecification {
-  const basemap =
-    getBasemapStyle(appearance.basemap ?? 'standard') ?? basemapStyles[0];
-  return globeStyle(basemap.style);
+): StyleSpecification | string {
+  const source = currentStyleSource(knownBasemap(appearance.basemap));
+  return typeof source === 'string' ? source : globeStyle(source);
 }
 
 const CONTROL_STYLE_ID = 'basemap-control-styles';
@@ -77,14 +116,34 @@ export class BasemapControl {
   private container: HTMLElement | null = null;
   private currentBasemap: string;
   private onAppearanceChange: ((appearance: MapAppearance) => void) | null;
+  private themeObserver: MutationObserver;
 
   constructor(map: MapLibreMap, options: BasemapControlOptions = {}) {
     this.map = map;
-    this.currentBasemap = options.initial?.basemap ?? 'standard';
+    this.currentBasemap = knownBasemap(options.initial?.basemap);
     this.onAppearanceChange = options.onAppearanceChange ?? null;
 
     this.createControl();
     this.applyGlobeProjection();
+
+    this.themeObserver = new MutationObserver(() => this.onThemeChanged());
+    this.themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  }
+
+  /** A basemap with a dark style switches to the one for the new theme. */
+  private onThemeChanged(): void {
+    if (!getBasemapStyle(this.currentBasemap)?.darkStyle) {
+      return;
+    }
+    console.log(
+      `[BasemapControl] Theme changed, reloading ${this.currentBasemap}`
+    );
+    this.applyStyle(currentStyleSource(this.currentBasemap), {
+      basemapId: this.currentBasemap,
+    });
   }
 
   public getAppearance(): MapAppearance {
@@ -96,9 +155,10 @@ export class BasemapControl {
   }
 
   /**
-   * Put the globe on whatever style the map booted with. Skipped when the map
-   * was constructed from `initialMapStyle()`, which already carries it, since
-   * `setStyle` here would destroy any layers added in the meantime.
+   * Put the globe on whatever style the map booted with and drop its points of
+   * interest. Skipped when the map was constructed from a spec out of
+   * `initialMapStyle()`, which already carries both. Done in place rather
+   * than through `setStyle`, which would destroy layers added meanwhile.
    */
   private applyGlobeProjection(): void {
     const apply = () => {
@@ -111,13 +171,18 @@ export class BasemapControl {
       if (projection?.type === 'globe') {
         return;
       }
-      this.map.setStyle(globeStyle(current));
+      const layers = (current.layers as Record<string, unknown>[]) ?? [];
+      for (const layer of layers.filter(isPoiLayer)) {
+        this.map.removeLayer(layer.id as string);
+      }
+      this.map.setProjection({ type: 'globe' });
+      this.map.setSky(SKY as unknown as Parameters<MapLibreMap['setSky']>[0]);
     };
 
     if (this.map.isStyleLoaded()) {
       apply();
     } else {
-      this.map.once('load', apply);
+      this.map.once('style.load', apply);
     }
   }
 
@@ -142,7 +207,7 @@ export class BasemapControl {
     // Get current basemap
     const currentStyle = basemapStyles.find(
       (s) => s.id === this.currentBasemap
-    );
+    )!;
     const otherStyles = basemapStyles.filter(
       (s) => s.id !== this.currentBasemap
     );
@@ -152,12 +217,12 @@ export class BasemapControl {
       <div class="fab">
         <!-- Main FAB button (shows current basemap) -->
         <div tabindex="0" role="button" class="btn btn-lg btn-circle btn-neutral basemap-fab-main">
-          ${currentStyle?.icon || basemapStyles[0].icon}
+          ${currentStyle.icon}
         </div>
 
         <!-- Main Action button (appears when FAB is open) -->
-        <button class="fab-main-action btn btn-circle btn-lg btn-neutral basemap-current" data-basemap="${this.currentBasemap}" title="${currentStyle?.name || 'Standard'}">
-          ${currentStyle?.icon || basemapStyles[0].icon}
+        <button class="fab-main-action btn btn-circle btn-lg btn-neutral basemap-current" data-basemap="${this.currentBasemap}" title="${currentStyle.name}">
+          ${currentStyle.icon}
         </button>
 
         <!-- Other basemap buttons with labels -->
@@ -243,7 +308,7 @@ export class BasemapControl {
    * re-add their layers, since `setStyle` drops every source and layer we own.
    */
   private applyStyle(
-    style: StyleSpecification,
+    source: BasemapStyleSource,
     detail: Record<string, unknown>
   ): void {
     const center = this.map.getCenter();
@@ -251,7 +316,11 @@ export class BasemapControl {
     const bearing = this.map.getBearing();
     const pitch = this.map.getPitch();
 
-    this.map.setStyle(style);
+    // A style URL is only a spec once MapLibre has fetched it.
+    this.map.setStyle(source as StyleSpecification | string, {
+      transformStyle: (_previous, next) =>
+        globeStyle(next as unknown as Record<string, unknown>),
+    });
 
     this.map.once('styledata', () => {
       this.map.setCenter(center);
@@ -277,7 +346,7 @@ export class BasemapControl {
       return;
     }
 
-    this.applyStyle(globeStyle(basemapStyle.style), { basemapId });
+    this.applyStyle(currentStyleSource(basemapId), { basemapId });
 
     this.currentBasemap = basemapId;
     this.rebuildControl();
@@ -313,6 +382,7 @@ export class BasemapControl {
    * Remove the control from the map
    */
   public destroy(): void {
+    this.themeObserver.disconnect();
     if (this.container && this.container.parentNode) {
       this.container.parentNode.removeChild(this.container);
     }
