@@ -201,8 +201,9 @@ checks every file and that the list is complete):
   one, which changes the output).
 - `feeds/synthetic-demo.zip`: generated, so the same on every run: one
   frequent bus line and an on-demand route over two zones.
-- `basemap/`: a Protomaps vector extract to z10 around the MBTA feed, light and
-  dark styles from `@protomaps/basemaps`, and the glyphs and sprites they use.
+- `basemap/`: OpenFreeMap vector tiles to z10 around the MBTA feed, its
+  positron (light) and dark styles, the ones the Auto basemap shows, and the
+  glyphs and sprites they use.
   `useFixtureBasemap` serves it on `https://basemap.fixture.test` through
   `page.route` and sets the global `getBasemapStyle` honours, so every basemap
   in an app that builds its map from `initialMapStyle` or `BasemapControl`
