@@ -1,3 +1,15 @@
+## v12.0.0 (2026-12-12)
+
+### BREAKING CHANGE
+
+- TOP_LEVEL_STOPS_FILTER is gone; StopFadeBands needs childMin and childMax, and stopFadeOpacity and stopClickAreaRadius take a childSpecial expression.
+
+### Feat
+
+- **map**: place coord-less station children by pathways in stop tiles
+- **map**: fade station children and internals in by zoom in the viewer
+- **map**: shared station internals with rounded ground blob
+
 ## v11.1.1 (2026-12-12)
 
 ### Fix
