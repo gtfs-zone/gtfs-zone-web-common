@@ -16,6 +16,7 @@ import {
 } from '@maplibre/geojson-vt';
 import { fromGeojsonVt } from '@maplibre/vt-pbf';
 import type { FeedStore } from './feed-store';
+import { buildStopCoordResolver, type PathwayEdge } from '../stop-coords';
 import { routeGeometries } from './feed-queries';
 
 export type TileLayer = 'routes' | 'stops';
@@ -345,12 +346,14 @@ export class MapTiles {
       return null;
     };
 
+    const placed = this.placeByPathways(store, ids, parents, own, parentOf);
+
     const drawn: number[] = [];
     const wx: number[] = [];
     const wy: number[] = [];
     let bbox: BBox | null = null;
     for (let i = 0; i < ids.length; i++) {
-      const p = position(ids[i]);
+      const p = placed?.(ids[i]) ?? position(ids[i]);
       if (!p) {
         continue;
       }
@@ -389,6 +392,43 @@ export class MapTiles {
       console.warn(`[MapTiles] ${missingCoords} stops have no position`);
     }
     return { stops: n, missingId, missingCoords, bbox };
+  }
+
+  /**
+   * Positions for coord-less station children wired into pathways, from the
+   * same resolver the station internals draw their pathways with, so each
+   * line ends on its node. Null when there are none to place.
+   */
+  private placeByPathways(
+    store: FeedStore,
+    ids: string[],
+    parents: string[],
+    own: Map<string, [number, number]>,
+    parentOf: Map<string, string>
+  ): ((stop_id: string) => [number, number] | null) | null {
+    if (parentOf.size === 0 || !store.hasTable('pathways')) {
+      return null;
+    }
+    const edges: PathwayEdge[] = [];
+    store.scan('pathways', ['from_stop_id', 'to_stop_id'], ([from, to]) => {
+      if (parentOf.has(from) || parentOf.has(to)) {
+        edges.push({ from_stop_id: from, to_stop_id: to });
+      }
+    });
+    if (edges.length === 0) {
+      return null;
+    }
+    const stops = ids.map((id, i) => {
+      const p = own.get(id);
+      return {
+        stop_id: id,
+        stop_lon: p ? p[0] : '',
+        stop_lat: p ? p[1] : '',
+        parent_station: parents[i],
+      };
+    });
+    const resolve = buildStopCoordResolver(stops, edges);
+    return (stop_id) => (parentOf.has(stop_id) ? resolve(stop_id) : null);
   }
 
   /**
