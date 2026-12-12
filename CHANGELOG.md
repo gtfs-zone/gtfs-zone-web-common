@@ -1,3 +1,9 @@
+## v11.1.0 (2026-12-12)
+
+### Feat
+
+- **map**: OpenFreeMap light and dark basemaps, and an Auto default that follows the page theme
+
 ## v11.0.0 (2026-12-12)
 
 ### BREAKING CHANGE
