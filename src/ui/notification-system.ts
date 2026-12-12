@@ -86,7 +86,7 @@ export class NotificationSystem {
         0,
         shared.notifications.length - this.maxNotifications
       );
-      toRemove.forEach((n) => this.removeNotification(n.id));
+      toRemove.forEach((n) => this.dismiss(n));
     }
 
     // Auto-hide if enabled
@@ -223,27 +223,28 @@ export class NotificationSystem {
   }
 
   removeNotification(id: number): void {
-    const notificationIndex = shared.notifications.findIndex(
-      (n) => n.id === id
-    );
-    if (notificationIndex === -1) {
+    const notification = shared.notifications.find((n) => n.id === id);
+    if (!notification) {
       return;
     }
+    this.dismiss(notification);
+  }
 
-    const notification = shared.notifications[notificationIndex];
-    if (!notification.element) {
-      return;
+  /** Animates the toast out, then removes its element and its entry by id. */
+  private dismiss(notification: Notification): void {
+    if (notification.element) {
+      notification.element.style.opacity = '0';
+      notification.element.style.transform = 'translateX(-100%)';
     }
-
-    // Animate out
-    notification.element.style.opacity = '0';
-    notification.element.style.transform = 'translateX(-100%)';
 
     setTimeout(() => {
-      if (notification.element && notification.element.parentNode) {
-        notification.element.parentNode.removeChild(notification.element);
+      notification.element?.remove();
+      const index = shared.notifications.findIndex(
+        (n) => n.id === notification.id
+      );
+      if (index !== -1) {
+        shared.notifications.splice(index, 1);
       }
-      shared.notifications.splice(notificationIndex, 1);
     }, 300);
   }
 
