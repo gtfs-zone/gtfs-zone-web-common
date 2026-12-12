@@ -17,7 +17,8 @@ describe('getBasemapStyle', () => {
   });
 
   it('returns the built-in style without an override', () => {
-    assert.equal(getBasemapStyle('standard')?.style, basemapStyles[0].style);
+    const standard = basemapStyles.find((style) => style.id === 'standard');
+    assert.equal(getBasemapStyle('standard')?.style, standard?.style);
   });
 
   it('returns the override style for every id', () => {
