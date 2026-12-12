@@ -155,7 +155,14 @@ export interface PaddedColumn {
  * numeric columns are common (RIPTA stores stop_id as "      5"), so every
  * value is trimmed at parse time and the padding reported in `paddedColumns`.
  */
-const SMALL_TABLES = ['agency', 'feed_info', 'calendar', 'stops', 'routes'];
+const SMALL_TABLES = [
+  'agency',
+  'feed_info',
+  'calendar',
+  'stops',
+  'routes',
+  'pathways',
+];
 const MIRRORED: Record<MirrorLevel, string[]> = {
   small: SMALL_TABLES,
   trips: [...SMALL_TABLES, 'trips'],
@@ -196,6 +203,8 @@ export class GTFSScheduled extends EventTarget {
   feedInfo: FeedInfo[] = [];
   calendar: Calendar[] = [];
   calendarDates: CalendarDate[] = [];
+  /** pathways.txt rows, for the station internals on the map. */
+  pathways: RawRow[] = [];
 
   trips = new Map<string, Trip>();
   /** Trip stop_times, sorted by `stop_sequence`. */
@@ -313,6 +322,7 @@ export class GTFSScheduled extends EventTarget {
     this.ingestCalendar(this.mirrorRows('calendar'));
     this.ingestStops(this.mirrorRows('stops'));
     this.ingestRoutes(this.mirrorRows('routes'));
+    this.pathways = this.mirrorRows('pathways');
     this.buildStationIndex();
 
     const s = this.summary;
