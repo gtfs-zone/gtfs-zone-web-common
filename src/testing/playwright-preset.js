@@ -14,7 +14,10 @@
  * under node_modules, which is where a consumer's copy of this file lives.
  */
 
-import { defineConfig } from '@playwright/test';
+import { requireFromConsumer } from './consumer-peers.js';
+
+/** @type {typeof import('@playwright/test')} */
+const { defineConfig } = requireFromConsumer('@playwright/test');
 
 /** @typedef {import('@playwright/test').PlaywrightTestConfig} PlaywrightTestConfig */
 

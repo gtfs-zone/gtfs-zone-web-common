@@ -56,7 +56,7 @@ export const fr: Translation<typeof en> = {
   'calendar.nextMonth': 'Mois suivant',
   'calendar.feedStart': 'Aller au début du flux',
   'calendar.feedEnd': 'Aller à la fin du flux',
-  'calendar.noFeedRange': 'Aucune période feed_info',
+  'calendar.noFeedRange': 'Aucune période `feed_info`',
   'calendar.notByMonth': "{tab} n'est pas organisé par mois",
 
   'color.custom': 'Personnalisée…',
@@ -73,6 +73,9 @@ export const fr: Translation<typeof en> = {
   'issue.severity.warning': 'Avertissements',
   'issue.severity.info': 'Infos',
   'issue.severity.storage': 'Stockage',
+  'issue.ruleSeverity.error': 'Erreur',
+  'issue.ruleSeverity.warning': 'Avertissement',
+  'issue.ruleSeverity.info': 'Info',
   'instance.back': 'Tous les problèmes',
   'instance.none': 'Plus aucune occurrence',
   'instance.noFix':
@@ -87,6 +90,7 @@ export const fr: Translation<typeof en> = {
     '{count} sélectionnées, dont {hidden} masquée(s) par la recherche',
   'instance.selectFirst': "Sélectionnez d'abord des occurrences",
   'instance.running': 'En cours...',
+  'instance.fixChoice': 'Correction à appliquer',
 
   'progress.processing': 'Traitement...',
   'progress.cancelling': 'Annulation...',
@@ -232,11 +236,11 @@ export const fr: Translation<typeof en> = {
   'prediction.uncertainty': 'Incertitude',
   'prediction.zone': 'Heures en {zone}.',
   'prediction.tipScheduled':
-    "Heure prévue dans <code>stop_times.txt</code>, appariée par <code>stop_sequence</code>. Barrée quand le flux marque l'arrêt SKIPPED.",
+    "Heure prévue dans `stop_times.txt`, appariée par `stop_sequence`. Barrée quand le flux marque l'arrêt SKIPPED.",
   'prediction.tipExpected':
-    "Heure estimée. Normale quand le flux a envoyé <code>time</code>. En <i>italique</i> quand le flux n'a envoyé que <code>delay</code> et que l'heure a été calculée comme prévu + retard.",
+    "Heure estimée. Normale quand le flux a envoyé `time`. En italique quand le flux n'a envoyé que `delay` et que l'heure a été calculée comme prévu + retard.",
   'prediction.tipDelay':
-    "Retard, + en retard et - en avance, jamais arrondi. Normal quand le flux a envoyé <code>delay</code>. En <i>italique</i> quand le flux n'a envoyé que <code>time</code> et que le retard a été calculé comme estimé - prévu.",
+    "Retard, + en retard et - en avance, jamais arrondi. Normal quand le flux a envoyé `delay`. En italique quand le flux n'a envoyé que `time` et que le retard a été calculé comme estimé - prévu.",
   'prediction.delayColours':
     '<span class="text-success">Vert</span> moins d\'une minute d\'écart, <span class="text-warning">jaune</span> 1 à 5 minutes de retard, <span class="text-error">rouge</span> 5 minutes de retard ou plus, <span class="text-info">bleu</span> 1 minute d\'avance ou plus.',
 
@@ -258,26 +262,26 @@ export const fr: Translation<typeof en> = {
   'alerts.fallback': 'Alerte {id}',
   'alerts.active': 'active',
   'alerts.notActive': 'inactive',
-  'node.idTrip': 'dérivée de vehicle.id + trip_id + start_date',
-  'node.idEntity': 'dérivée de vehicle.id + trip + entity.id',
+  'node.idTrip': 'dérivée de `vehicle.id` + `trip_id` + `start_date`',
+  'node.idEntity': 'dérivée de `vehicle.id` + trip + `entity.id`',
   'node.idIndex': "aucune identité utilisable : dérivée de l'index de l'entité",
   'node.empty': '(vide)',
   'node.dupVehicles_one': '{count} véhicule',
   'node.dupVehicles_other': '{count} véhicules',
   'node.idNotUnique': "vehicle.id n'est pas unique par véhicule",
   'node.idNotUniqueText':
-    "GTFS-RT précise que {field} « should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system ». Ce flux le réutilise : une clé d'instance ({strategy}) a donc été dérivée pour désigner les véhicules.",
+    "GTFS-RT précise que `VehicleDescriptor.id` « should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system ». Ce flux le réutilise : une clé d'instance ({strategy}) a donc été dérivée pour désigner les véhicules.",
   'node.gapsOptional':
     "GTFS-RT rend ce champ facultatif : {missing} véhicules sur {total} ne l'indiquent pas.",
   'node.gapsStopId':
-    "{count} ont désigné l'arrêt par {field} à la place, ce que la spécification autorise tout autant ; leur position en découle.",
+    "{count} ont désigné l'arrêt par `stop_id` à la place, ce que la spécification autorise tout autant ; leur position en découle.",
   'node.gapsDerived':
-    "{count} n'ont désigné aucun arrêt : le plus proche {field} encore à venir de la même course a été utilisé ; ils sont marqués « dérivé » partout où ils apparaissent.",
+    "{count} n'ont désigné aucun arrêt : le plus proche `stop_time_update` encore à venir de la même course a été utilisé ; ils sont marqués « dérivé » partout où ils apparaissent.",
   'node.gapsUnplaced':
     "{count} n'ont pu être placés par aucun de ces moyens et restent dans la liste des non placés du bandeau de ligne.",
   'node.gaps': 'Lacunes des données du flux',
   'node.gapsNeutral': 'Comment ce flux indique la position',
-  'node.gapsRow': 'Véhicules sans {field}',
+  'node.gapsRow': 'Véhicules sans `current_stop_sequence`',
   'node.relVehicles_one': '{count} véhicule indiquant la course {label}',
   'node.relVehicles_other': '{count} véhicules indiquant la course {label}',
   'node.relUpdates_one':
@@ -291,17 +295,17 @@ export const fr: Translation<typeof en> = {
   'node.collisionsTitle_other':
     '{count} courses partagées par plusieurs mises à jour',
   'node.collisionsNote':
-    'La spécification autorise une mise à jour par course. Ces mises à jour désignent la même course, leurs liens sont donc distingués par {field}.',
+    'La spécification autorise une mise à jour par course. Ces mises à jour désignent la même course, leurs liens sont donc distingués par `FeedEntity.id`.',
   'node.relTitle': 'Courses hors horaires',
   'node.relNote':
     "Ce sont des déclarations du flux sur des courses précises, pas des lacunes dans ce qu'il a transmis. CANCELED et SKIPPED signifient que les horaires affichés ne peuvent être pris par personne.",
   'vehicle.seqFromStopId':
-    'stop_id {stop} est le stop_sequence {sequence} de cette course',
+    '`stop_id` {stop} est le `stop_sequence` {sequence} de cette course',
   'vehicle.seqDerived': '{sequence} dérivé des mises à jour de courses',
   'vehicle.notInSchedule': 'course absente des horaires',
-  'vehicle.noRouteId': 'aucun route_id indiqué',
+  'vehicle.noRouteId': 'aucun `route_id` indiqué',
   'vehicle.trip': 'Course',
-  'vehicle.noTripId': 'Aucun trip_id indiqué.',
+  'vehicle.noTripId': 'Aucun `trip_id` indiqué.',
   'vehicle.loadingStops': 'Chargement des arrêts de la course…',
   'vehicle.at': 'à',
   'vehicle.currently': 'Actuellement {status}',
@@ -337,7 +341,7 @@ export const fr: Translation<typeof en> = {
   'vehicle.carriageTrain': "Voitures, de l'avant vers l'arrière",
   'vehicle.carriageDirection': 'Sens de la marche',
   'vehicle.carriageSequenceMismatch':
-    "Les valeurs carriage_sequence ne suivent pas l'ordre du flux. Les voitures sont dessinées dans l'ordre du flux, que la spécification définit de l'avant vers l'arrière.",
+    "Les valeurs `carriage_sequence` ne suivent pas l'ordre du flux. Les voitures sont dessinées dans l'ordre du flux, que la spécification définit de l'avant vers l'arrière.",
   'node.endpoint': 'Point de terminaison',
   'node.notConfigured':
     "Aucun point de terminaison n'est configuré pour ce flux.",
@@ -358,10 +362,11 @@ export const fr: Translation<typeof en> = {
     'Chargé depuis le fichier envoyé {name} : impossible à reproduire par un lien.',
   'schedule.source': 'Flux horaire',
   'schedule.mapIssues': 'Problèmes de données cartographiques',
-  'schedule.stopsNoId': 'Arrêts écartés (sans stop_id)',
+  'schedule.stopsNoId': 'Arrêts écartés (sans `stop_id`)',
   'schedule.stopsNoIdNote': 'Ne peuvent être ni dessinés ni liés.',
   'schedule.stopsNoCoords': 'Arrêts écartés (sans coordonnées)',
-  'schedule.stopsNoCoordsNote': 'stop_lat / stop_lon absents ou illisibles.',
+  'schedule.stopsNoCoordsNote':
+    '`stop_lat` / `stop_lon` absents ou illisibles.',
   'schedule.vehiclesUnmatched': 'Véhicules sans ligne correspondante',
   'schedule.vehiclesUnmatchedNote':
     "Dessinés dans la couleur neutre au lieu d'une couleur de ligne.",
@@ -369,27 +374,28 @@ export const fr: Translation<typeof en> = {
   'schedule.vehiclesCollapsedNote':
     'Devrait être 0 ; une valeur non nulle signifie que la dérivation de la clé des véhicules est défaillante.',
   'schedule.stationIssues': 'Problèmes de hiérarchie des stations',
-  'schedule.danglingParent': 'parent_station désigne un arrêt manquant',
-  'schedule.danglingParentNote': "Le parent indiqué n'est pas dans stops.txt.",
-  'schedule.wrongParent': 'parent_station désigne un type incorrect',
+  'schedule.danglingParent': '`parent_station` désigne un arrêt manquant',
+  'schedule.danglingParentNote':
+    "Le parent indiqué n'est pas dans `stops.txt`.",
+  'schedule.wrongParent': '`parent_station` désigne un type incorrect',
   'schedule.wrongParentNote':
     "Un quai, un accès ou un nœud doit désigner une station ; une zone d'embarquement, un quai.",
-  'schedule.cycle': 'Arrêts pris dans un cycle de parent_station',
+  'schedule.cycle': 'Arrêts pris dans un cycle de `parent_station`',
   'schedule.cycleNote': 'Le parcours est interrompu pour éviter un blocage.',
   'schedule.padded': "Colonnes entourées d'espaces",
   'schedule.paddedNote':
-    "{rows} lignes avaient des espaces au début ou à la fin. La référence GTFS l'interdit ; ils ont été supprimés. Sans cela, aucun {column} temps réel ne correspondrait à ce flux.",
+    "{rows} lignes avaient des espaces au début ou à la fin. La référence GTFS l'interdit ; ils ont été supprimés. Sans cela, aucun `{column}` temps réel ne correspondrait à ce flux.",
   'schedule.metadata': 'Métadonnées du flux',
   'schedule.restored':
     'Restauré depuis la copie enregistrée dans ce navigateur, sans nouveau téléchargement. Le serveur a indiqué la même version, ou le flux a été ouvert depuis Vos flux.',
   'schedule.none':
     "Aucun horaire chargé. Les lignes, arrêts et horaires proviennent d'un flux GTFS théorique.",
   'schedule.add': 'Ajouter un horaire',
-  'schedule.noFeedInfo': 'Pas de {file} dans ce flux.',
+  'schedule.noFeedInfo': 'Pas de `{file}` dans ce flux.',
   'schedule.agencies': 'Exploitants',
-  'schedule.noAgencies': 'Aucun exploitant dans agency.txt.',
+  'schedule.noAgencies': 'Aucun exploitant dans `agency.txt`.',
   'schedule.stops': 'Arrêts et gares',
-  'schedule.noStops': 'Aucun arrêt dans stops.txt.',
+  'schedule.noStops': 'Aucun arrêt dans `stops.txt`.',
   'schedule.station': 'Gare',
   'agency.missing': "L'exploitant {id} n'est pas dans l'horaire chargé.",
   'agency.timezone': 'Fuseau horaire',
@@ -411,7 +417,7 @@ export const fr: Translation<typeof en> = {
   'trip.headsign': 'Destination',
   'trip.service': 'Service',
   'trip.unknownService':
-    "Cette course indique le service_id {id}, qui n'est ni dans calendar.txt ni dans calendar_dates.txt.",
+    "Cette course indique le `service_id` {id}, qui n'est ni dans `calendar.txt` ni dans `calendar_dates.txt`.",
   'trip.noRange': 'Aucune plage de dates',
   'trip.runs': 'Circule',
   'trip.window': 'Période',
@@ -437,7 +443,7 @@ export const fr: Translation<typeof en> = {
   'route.missing': "La ligne {id} n'est pas dans l'horaire chargé.",
   'route.realtimeOnly':
     "Absente de l'horaire chargé. Le flux temps réel nomme cette ligne.",
-  'route.typeCode': 'route_type {code}',
+  'route.typeCode': '`route_type` {code}',
   'route.stops': 'Arrêts',
   'route.loadingStops': 'Chargement des arrêts de la ligne…',
   'route.loadingTrips': 'Chargement des courses du jour…',
@@ -454,14 +460,14 @@ export const fr: Translation<typeof en> = {
   'route.alertCount_one': '{count} alerte',
   'route.alertCount_other': '{count} alertes',
   'route.unplaced': 'Sur cette ligne mais pas placés sur le schéma :',
-  'route.unplacedNoTrip': 'aucun trip_id transmis',
+  'route.unplacedNoTrip': 'aucun `trip_id` transmis',
   'route.unplacedTrip': "la course {trip} n'est pas dans l'horaire",
   'route.unplacedTripReported':
     "la course {trip} n'est pas dans l'horaire ; le flux la signale comme {relationship}",
   'route.unplacedNoSequence':
-    "aucun current_stop_sequence, et aucune prévision future pour l'en déduire",
+    "aucun `current_stop_sequence`, et aucune prévision future pour l'en déduire",
   'route.unplacedSequence':
-    "le stop_sequence {sequence} n'est pas dans les stop_times de cette course",
+    "le `stop_sequence` {sequence} n'est pas dans les `stop_times` de cette course",
   'route.unplacedPattern':
     "la suite d'arrêts de cette course ne fait pas partie de celles affichées",
 
@@ -490,9 +496,9 @@ export const fr: Translation<typeof en> = {
   'stop.scheduledAt': 'prévu {time}',
   'stop.timesIn': 'Les heures attendues sont en {zone}.',
   'stop.aggregated_one':
-    "Regroupé depuis {count} quai : ces lignes viennent de ses stop_times, pas de l'identifiant de la gare.",
+    "Regroupé depuis {count} quai : ces lignes viennent de ses `stop_times`, pas de l'identifiant de la gare.",
   'stop.aggregated_other':
-    "Regroupé depuis {count} quais : ces lignes viennent de leurs stop_times, pas de l'identifiant de la gare.",
+    "Regroupé depuis {count} quais : ces lignes viennent de leurs `stop_times`, pas de l'identifiant de la gare.",
   'stop.vehicles': 'Véhicules à cet arrêt',
   'stop.noVehicles': "Aucun véhicule n'est à cet arrêt.",
   'stop.alerts': 'Alertes',
@@ -583,7 +589,7 @@ export const fr: Translation<typeof en> = {
   'stopChange.platform': 'Quai modifié : {from} vers {to}',
   'stopChange.platformMark': 'Quai modifié',
   'stopChange.platformTitle':
-    'Le flux déplace cet arrêt de {from} vers {to} (stop_time_properties.assigned_stop_id).',
+    'Le flux déplace cet arrêt de {from} vers {to} (`stop_time_properties.assigned_stop_id`).',
   'stopChange.headsign': 'Destination : {headsign}',
   'stopChange.headsignChanged': 'Destination modifiée : {headsign}',
   'stopChange.pickup': 'Montée : {type}',
@@ -596,14 +602,14 @@ export const fr: Translation<typeof en> = {
   'render.fromFeed': 'du flux',
   'render.none': 'aucun',
   'render.notSent': 'non envoyé',
-  'render.noStopTimesRow': 'aucune ligne stop_times correspondante',
+  'render.noStopTimesRow': 'aucune ligne `stop_times` correspondante',
   'render.timeFromDelay':
     'prévu + retard, le flux a envoyé seulement le retard',
   'render.delayFromTime': "estimé - prévu, le flux a envoyé seulement l'heure",
   'render.dateInferred':
-    "La mise à jour de course n'a pas de <code>start_date</code> ; le jour de service le plus proche de la prévision a été retenu.",
+    "La mise à jour de course n'a pas de `start_date` ; le jour de service le plus proche de la prévision a été retenu.",
   'render.ambiguousStop':
-    "Aucun <code>stop_sequence</code> envoyé et la course dessert {stop} plus d'une fois ; le premier passage a été retenu.",
+    "Aucun `stop_sequence` envoyé et la course dessert {stop} plus d'une fois ; le premier passage a été retenu.",
   'render.stopNotCalculated': 'Arrêt {relationship} : rien de calculé.',
   'render.tripNotCalculated': 'Course {relationship} : rien de calculé.',
   'render.sentByFeed': 'Envoyé par le flux',
@@ -612,7 +618,7 @@ export const fr: Translation<typeof en> = {
   'render.tripAdded':
     'Le flux indique cette course comme ADDED : elle est absente des horaires par conception, pas par omission.',
   'render.tripUnscheduled':
-    'Le flux indique cette course comme UNSCHEDULED : une course à fréquence avec exact_times=0.',
+    'Le flux indique cette course comme UNSCHEDULED : une course à fréquence avec `exact_times`=0.',
   'render.tripCanceled':
     'Le flux indique cette course comme CANCELED : elle ne circulera pas.',
   'render.tripReplacement':
@@ -628,17 +634,17 @@ export const fr: Translation<typeof en> = {
   'render.stopNoData':
     "Le flux indique NO_DATA pour cet arrêt : aucune prévision n'est donnée, et toute heure affichée vient des horaires.",
   'render.stopUnscheduled':
-    "Le flux indique cet arrêt comme UNSCHEDULED : la course circule à fréquence (frequencies.txt avec exact_times=0), les horaires ne lui donnent donc pas d'heure fixe.",
+    "Le flux indique cet arrêt comme UNSCHEDULED : la course circule à fréquence (`frequencies.txt` avec `exact_times`=0), les horaires ne lui donnent donc pas d'heure fixe.",
   'render.tripRelationship':
-    'Le flux indique le schedule_relationship de cette course comme {relationship}.',
+    'Le flux indique le `schedule_relationship` de cette course comme {relationship}.',
   'render.stopRelationship':
-    'Le flux indique le schedule_relationship de cet arrêt comme {relationship}.',
+    'Le flux indique le `schedule_relationship` de cet arrêt comme {relationship}.',
   'render.derivedSequence':
-    "Le flux n'a pas indiqué de current_stop_sequence. Cette position vient du prochain stop_time_update encore à venir sur la même course.",
+    "Le flux n'a pas indiqué de `current_stop_sequence`. Cette position vient du prochain `stop_time_update` encore à venir sur la même course.",
   'render.derived': 'dérivé',
   'render.ambiguous': 'ambigu',
   'render.ambiguousSequence':
-    "Le flux n'a pas indiqué de current_stop_sequence, seulement le stop_id {stop}. Cette course y passe plus d'une fois ; le premier passage a été retenu.",
+    "Le flux n'a pas indiqué de `current_stop_sequence`, seulement le `stop_id` {stop}. Cette course y passe plus d'une fois ; le premier passage a été retenu.",
   'alertPage.otherTranslations_one': '{count} autre traduction',
   'alertPage.otherTranslations_other': '{count} autres traductions',
   'alertPage.noLanguage': '(sans langue)',
@@ -699,7 +705,7 @@ export const fr: Translation<typeof en> = {
   'url.noHost': "L'URL n'a pas d'hôte.",
   'url.mixedContent':
     'Une URL http:// est bloquée comme contenu mixte sur cette page https - utilisez https.',
-  'field.tipField': 'Champ : {field} dans {container}',
+  'field.tipField': 'Champ : `{field}` dans `{container}`',
   'field.tipType': 'Type : {type}',
   'field.tipRepeated': ', répété',
   'field.tipPresence': 'Présence : {presence}',
@@ -709,7 +715,7 @@ export const fr: Translation<typeof en> = {
   'field.originGoogle': 'extension Google Transit',
   'field.nonSpec': 'hors spécification',
   'field.nonSpecTip':
-    "{field} n'est pas un champ de {container} dans la référence.",
+    "`{field}` n'est pas un champ de `{container}` dans la référence.",
   'presence.required': 'Obligatoire',
   'presence.optional': 'Facultatif',
   'presence.conditionallyRequired': 'Obligatoire sous condition',

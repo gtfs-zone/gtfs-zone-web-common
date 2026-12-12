@@ -1,11 +1,15 @@
 /**
  * Holds: the Check issue list is one flat list sorted by severity, then by
- * count, and drops empty rows; a row shows its rule link or tag and its
- * "Quick fix" mark; the navbar count is errors plus warnings; an instance row
+ * count, and drops empty rows; a row shows its rule, when it has one, on a
+ * second line (link, mono id, severity badge) and its "Quick fix" mark, and its count as plain text, not a badge; the navbar count is errors plus warnings; an instance row
  * is selectable only when it has an automatic fix, and only then toggles on a
- * row click or Space; the instance search
- * matches label, detail, change and members; everything is escaped; a
- * file label links to its reference section; every id the host gives an
+ * row click or Space; a selected row is highlighted with a check icon, not a
+ * checkbox, and a row with no fix is dimmed with the reason as its tooltip;
+ * one fix action is one apply button, several are a radio choice above a
+ * single apply button; the instance search
+ * matches label, detail, change and members; issue labels are host HTML,
+ * instance text is escaped and `{ name }` parts are styled names; a file
+ * label is a styled name, linked to its reference section without an href; every id the host gives an
  * href is a selectable anchor, in the label, members and text parts; long
  * member lists and collapsed text tails sit behind one "... and N more"
  * button with the rest hidden, searchable, and drawn in full once expanded.
@@ -20,6 +24,7 @@ import {
 } from '../src/ui/issue-list';
 import {
   instanceSummary,
+  renderActionBar,
   matchInstance,
   renderInstanceRow,
   type IssueInstance,
@@ -29,21 +34,25 @@ const rows: IssueListRow[] = [
   {
     key: 'c',
     severity: 'info',
-    label: 'Shapes to simplify',
+    labelHtml: 'Shapes to simplify',
     count: 4,
-    tag: 'GTFS.zone',
     quickFix: true,
   },
-  { key: 'w', severity: 'warning', label: 'Whitespace', count: 2 },
+  { key: 'w', severity: 'warning', labelHtml: 'Whitespace', count: 2 },
   {
     key: 'e',
     severity: 'error',
-    label: 'Bad <ref>',
+    labelHtml: 'Bad <code class="gtfs-name">stops.txt</code>',
     count: 3,
-    rule: { href: 'https://example.com/rule', text: 'Rule' },
+    rule: {
+      href: 'https://example.com/rule',
+      text: 'Rule',
+      id: 'bad_ref',
+      severity: 'warning',
+    },
   },
-  { key: 'e2', severity: 'error', label: 'Worse', count: 9 },
-  { key: 'z', severity: 'storage', label: 'Nothing', count: 0 },
+  { key: 'e2', severity: 'error', labelHtml: 'Worse', count: 9 },
+  { key: 'z', severity: 'storage', labelHtml: 'Nothing', count: 0 },
 ];
 
 describe('renderIssueList', () => {
@@ -54,14 +63,34 @@ describe('renderIssueList', () => {
     );
     assert.deepEqual(order, ['e2', 'e', 'w', 'c']);
     assert.doesNotMatch(html, /<h3/);
-    assert.match(html, /Bad &lt;ref&gt;/);
+    assert.match(html, /Bad <code class="gtfs-name">stops\.txt<\/code>/);
   });
 
-  it('shows the rule link, the tag and the quick fix mark', () => {
+  it('shows the rule link and the quick fix mark', () => {
     const html = renderIssueList(rows);
+    assert.equal([...html.matchAll(/href=/g)].length, 1);
     assert.match(html, /href="https:\/\/example\.com\/rule"[^>]*>Rule</);
-    assert.match(html, />GTFS\.zone</);
     assert.equal([...html.matchAll(/data-issue-quick-fix/g)].length, 1);
+  });
+
+  it('puts the rule on its own line, under the stretched row button', () => {
+    const html = renderIssueList(rows);
+    assert.equal([...html.matchAll(/data-issue-rule/g)].length, 1);
+    assert.match(html, /<\/button>\s*<div[^>]*><span[^>]*data-issue-rule>/);
+    assert.match(html, /<code class="font-mono">bad_ref<\/code>/);
+    assert.match(html, /badge-outline text-warning">Warning</);
+    assert.doesNotMatch(html, /min-w-36/);
+    assert.match(
+      html,
+      /<li class="group relative[^"]*"[^>]*>\s*<button[^>]*after:inset-0[^>]*data-issue-open/
+    );
+    assert.match(html, /\[&_a\]:z-10/);
+  });
+
+  it('shows counts as tinted text, not badges', () => {
+    const html = renderIssueList(rows);
+    assert.doesNotMatch(html, /class="badge[^"]*text-error|badge-error/);
+    assert.match(html, /class="[^"]*text-error[^"]*"[^>]*>9</);
   });
 
   it('renders the empty copy when nothing is open', () => {
@@ -91,10 +120,21 @@ const cluster: IssueInstance = {
 };
 
 describe('renderInstanceRow', () => {
-  it('gives a fixable instance a live checkbox, ticked when selected', () => {
+  it('highlights a selected row, no checkbox or check icon', () => {
     const html = renderInstanceRow(fixable, 0, true, true);
-    assert.match(html, /data-instance-check="0"[^>]* checked/);
+    assert.match(
+      html,
+      /<li class="[^"]*bg-primary\/10 ring-1 ring-primary\/40/
+    );
+    assert.match(html, /aria-checked="true"/);
+    assert.doesNotMatch(html, /<input|<svg/);
     assert.match(html, /line-through[^>]*> Main St <\/span> -&gt;/);
+  });
+
+  it('does not highlight an unselected row', () => {
+    const html = renderInstanceRow(fixable, 0, true, false);
+    assert.doesNotMatch(html, /bg-primary\/10/);
+    assert.match(html, /aria-checked="false"/);
   });
 
   it('makes a fixable row a focusable toggle', () => {
@@ -115,18 +155,19 @@ describe('renderInstanceRow', () => {
     );
   });
 
-  it('disables the checkbox of an instance with no fix', () => {
+  it('dims an instance with no fix and gives the reason as its tooltip', () => {
     const html = renderInstanceRow(manual, 1, true, false);
-    assert.match(html, /type="checkbox"[^>]* disabled/);
-    assert.doesNotMatch(html, /data-instance-check/);
+    assert.match(
+      html,
+      /<li class="[^"]*opacity-50" data-instance-row="1" title="No automatic fix: open it to edit by hand">/
+    );
+    assert.doesNotMatch(html, /<svg/);
     assert.doesNotMatch(html, /data-instance-open/);
   });
 
-  it('renders no checkbox in a read-only list', () => {
-    assert.doesNotMatch(
-      renderInstanceRow(fixable, 0, false, false),
-      /checkbox/
-    );
+  it('renders no toggle state in a read-only list', () => {
+    const html = renderInstanceRow(fixable, 0, false, false);
+    assert.doesNotMatch(html, /aria-checked/);
   });
 
   it('does not say an instance has no fix in a read-only list', () => {
@@ -170,6 +211,29 @@ describe('renderInstanceRow', () => {
       false
     );
     assert.match(html, /href="[^"]*#stopstxt"[^>]*>stops\.txt<\/a>/);
+  });
+
+  it('styles a linked file label and name parts as GTFS names', () => {
+    const html = renderInstanceRow(
+      {
+        id: 'f',
+        label: 'stops.txt',
+        file: true,
+        href: '#table=stops.txt',
+        detail: ['missing ', { name: '<stop_name>' }],
+      },
+      4,
+      false,
+      false
+    );
+    assert.match(
+      html,
+      /<a href="#table=stops\.txt" class="gtfs-name link link-hover"[^>]*>stops\.txt<\/a>/
+    );
+    assert.match(
+      html,
+      /missing <code class="gtfs-name">&lt;stop_name&gt;<\/code>/
+    );
   });
 
   it('draws an escaped swatch before the label', () => {
@@ -236,5 +300,40 @@ describe('matchInstance', () => {
     assert.ok(matchInstance(cluster, 'merge into'));
     assert.ok(matchInstance(cluster, '12 m'));
     assert.ok(!matchInstance(manual, 'depot'));
+  });
+});
+
+describe('renderActionBar', () => {
+  const del = {
+    id: 'delete',
+    label: 'Delete',
+    destructive: true,
+    apply: (selected: readonly IssueInstance[]) =>
+      `Delete ${selected.length} rows`,
+  };
+  const move = {
+    id: 'move',
+    label: 'Move into route_networks',
+    apply: (selected: readonly IssueInstance[]) =>
+      `Move ${selected.length} rows`,
+  };
+
+  it('draws one apply button and no choice for a single action', () => {
+    const html = renderActionBar([del], 'delete', 'g1');
+    assert.equal(html.match(/data-instance-apply/g)?.length, 1);
+    assert.doesNotMatch(html, /radiogroup|type="radio"/);
+  });
+
+  it('draws a radio choice above one apply button for several actions', () => {
+    const html = renderActionBar([move, del], 'delete', 'g1');
+    assert.equal(html.match(/data-instance-apply/g)?.length, 1);
+    assert.equal(html.match(/type="radio"/g)?.length, 2);
+    assert.match(html, /name="g1" value="delete"[^>]* checked/);
+    assert.doesNotMatch(html, /value="move"[^>]* checked/);
+    assert.ok(html.indexOf('radiogroup') < html.indexOf('data-instance-apply'));
+  });
+
+  it('draws nothing without actions', () => {
+    assert.equal(renderActionBar([], '', 'g1'), '');
   });
 });

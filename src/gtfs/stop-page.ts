@@ -67,7 +67,7 @@ import { alertListOptions } from './alert-page';
 import type { RtPageHooks, RtPageRef } from './rt-page';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { realtimeIds } from './realtime-ids';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 export interface StopPageOptions<
   S extends PageRef,
@@ -100,7 +100,7 @@ function platformName(feed: GTFSScheduled, stopId: string): string {
 }
 
 function aggregationNote(count: number): string {
-  return `<p class="text-xs opacity-50">${t('stop.aggregated', { count })}</p>`;
+  return `<p class="text-xs opacity-50">${tHtml('stop.aggregated', { count })}</p>`;
 }
 
 // --- Routes -----------------------------------------------------------------

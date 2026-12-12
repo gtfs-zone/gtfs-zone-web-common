@@ -8,13 +8,13 @@ import type { GTFSScheduled, Stop } from './scheduled';
 import type { RenderContext } from './entity-render';
 import { escHtml, formatRelative } from './entity-render';
 import { entityRow } from './entity-row';
-import { fileNameLink, renderRawFields } from './field';
+import { fileNameLink, gtfsName, renderRawFields } from './field';
 import { renderEndpointUrl } from './endpoint-status';
 import { treeNodeCrumb } from './breadcrumbs';
 import type { TreeLocation } from './tree-location';
 import { listSection, type TreePage, type TreeSection } from './tree-page';
 import { renderIssueCard } from '../ui/issue-card';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
 
 /** Where the loaded schedule came from and how its load went. */
 export interface ScheduleSourceStatus {
@@ -207,12 +207,12 @@ function paddedColumnsSection(feed: GTFSScheduled): TreeSection | null {
             ({ file, column, rows }) => `
           <div>
             <div class="flex justify-between gap-2 text-xs">
-              <span>${fileNameLink(file)} <span class="font-mono">${escHtml(column)}</span></span>
+              <span>${fileNameLink(file)} ${gtfsName(column)}</span>
               <span class="tabular-nums font-semibold">${rows}</span>
             </div>
-            <p class="text-xs opacity-50">${t('schedule.paddedNote', {
+            <p class="text-xs opacity-50">${tHtml('schedule.paddedNote', {
               rows,
-              column: `<span class="font-mono">${escHtml(column)}</span>`,
+              column,
             })}</p>
           </div>`
           )

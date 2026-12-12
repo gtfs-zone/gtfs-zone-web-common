@@ -56,7 +56,7 @@ export const de: Translation<typeof en> = {
   'calendar.nextMonth': 'Nächster Monat',
   'calendar.feedStart': 'Zum Beginn des Feeds',
   'calendar.feedEnd': 'Zum Ende des Feeds',
-  'calendar.noFeedRange': 'Kein Zeitraum in feed_info',
+  'calendar.noFeedRange': 'Kein Zeitraum in `feed_info`',
   'calendar.notByMonth': '{tab} ist nicht nach Monaten gegliedert',
 
   'color.custom': 'Eigene…',
@@ -73,6 +73,9 @@ export const de: Translation<typeof en> = {
   'issue.severity.warning': 'Warnungen',
   'issue.severity.info': 'Hinweise',
   'issue.severity.storage': 'Speicher',
+  'issue.ruleSeverity.error': 'Fehler',
+  'issue.ruleSeverity.warning': 'Warnung',
+  'issue.ruleSeverity.info': 'Hinweis',
   'instance.back': 'Alle Probleme',
   'instance.none': 'Keine Vorkommen mehr',
   'instance.noFix': 'Keine automatische Korrektur: zum Bearbeiten öffnen',
@@ -86,6 +89,7 @@ export const de: Translation<typeof en> = {
     '{count} ausgewählt, {hidden} durch die Suche ausgeblendet',
   'instance.selectFirst': 'Zuerst Vorkommen auswählen',
   'instance.running': 'Läuft...',
+  'instance.fixChoice': 'Anzuwendende Korrektur',
 
   'progress.processing': 'Wird verarbeitet...',
   'progress.cancelling': 'Wird abgebrochen...',
@@ -230,11 +234,11 @@ export const de: Translation<typeof en> = {
   'prediction.uncertainty': 'Unsicherheit',
   'prediction.zone': 'Zeiten in {zone}.',
   'prediction.tipScheduled':
-    'Geplante Zeit aus <code>stop_times.txt</code>, zugeordnet über <code>stop_sequence</code>. Durchgestrichen, wenn der Feed den Halt als SKIPPED markiert.',
+    'Geplante Zeit aus `stop_times.txt`, zugeordnet über `stop_sequence`. Durchgestrichen, wenn der Feed den Halt als SKIPPED markiert.',
   'prediction.tipExpected':
-    'Erwartete Zeit. Normal, wenn der Feed <code>time</code> gesendet hat. <i>Kursiv</i>, wenn der Feed nur <code>delay</code> gesendet hat und die Zeit als geplant + Verspätung berechnet wurde.',
+    'Erwartete Zeit. Normal, wenn der Feed `time` gesendet hat. Kursiv, wenn der Feed nur `delay` gesendet hat und die Zeit als geplant + Verspätung berechnet wurde.',
   'prediction.tipDelay':
-    'Verspätung, + verspätet und - verfrüht, nie gerundet. Normal, wenn der Feed <code>delay</code> gesendet hat. <i>Kursiv</i>, wenn der Feed nur <code>time</code> gesendet hat und die Verspätung als erwartet - geplant berechnet wurde.',
+    'Verspätung, + verspätet und - verfrüht, nie gerundet. Normal, wenn der Feed `delay` gesendet hat. Kursiv, wenn der Feed nur `time` gesendet hat und die Verspätung als erwartet - geplant berechnet wurde.',
   'prediction.delayColours':
     '<span class="text-success">Grün</span> unter 1 Minute Abweichung, <span class="text-warning">gelb</span> 1 bis 5 Minuten verspätet, <span class="text-error">rot</span> 5 Minuten oder mehr verspätet, <span class="text-info">blau</span> 1 Minute oder mehr verfrüht.',
 
@@ -256,8 +260,8 @@ export const de: Translation<typeof en> = {
   'alerts.fallback': 'Meldung {id}',
   'alerts.active': 'aktiv',
   'alerts.notActive': 'inaktiv',
-  'node.idTrip': 'abgeleitet aus vehicle.id + trip_id + start_date',
-  'node.idEntity': 'abgeleitet aus vehicle.id + trip + entity.id',
+  'node.idTrip': 'abgeleitet aus `vehicle.id` + `trip_id` + `start_date`',
+  'node.idEntity': 'abgeleitet aus `vehicle.id` + trip + `entity.id`',
   'node.idIndex':
     'keine brauchbare Kennung: abgeleitet aus dem Index der Entität',
   'node.empty': '(leer)',
@@ -265,18 +269,18 @@ export const de: Translation<typeof en> = {
   'node.dupVehicles_other': '{count} Fahrzeuge',
   'node.idNotUnique': 'vehicle.id ist nicht je Fahrzeug eindeutig',
   'node.idNotUniqueText':
-    'GTFS-RT legt fest, dass {field} „should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system“. Dieser Feed verwendet es mehrfach, daher wurde ein Instanzschlüssel ({strategy}) abgeleitet, um die Fahrzeuge zu unterscheiden.',
+    'GTFS-RT legt fest, dass `VehicleDescriptor.id` „should be unique per vehicle, and is used for tracking the vehicle as it proceeds through the system“. Dieser Feed verwendet es mehrfach, daher wurde ein Instanzschlüssel ({strategy}) abgeleitet, um die Fahrzeuge zu unterscheiden.',
   'node.gapsOptional':
     'GTFS-RT macht dieses Feld optional: {missing} von {total} Fahrzeugen geben es nicht an.',
   'node.gapsStopId':
-    '{count} haben die Haltestelle stattdessen über {field} angegeben, was die Spezifikation ebenso erlaubt; ihre Position ergibt sich daraus.',
+    '{count} haben die Haltestelle stattdessen über `stop_id` angegeben, was die Spezifikation ebenso erlaubt; ihre Position ergibt sich daraus.',
   'node.gapsDerived':
-    '{count} haben keine Haltestelle angegeben: Verwendet wurde die nächste noch ausstehende {field} derselben Fahrt; sie sind überall, wo sie erscheinen, als „abgeleitet“ markiert.',
+    '{count} haben keine Haltestelle angegeben: Verwendet wurde die nächste noch ausstehende `stop_time_update` derselben Fahrt; sie sind überall, wo sie erscheinen, als „abgeleitet“ markiert.',
   'node.gapsUnplaced':
     '{count} konnten auf keine dieser Arten platziert werden und bleiben in der Liste der nicht platzierten Fahrzeuge im Linienbanner.',
   'node.gaps': 'Lücken in den Feed-Daten',
   'node.gapsNeutral': 'Wie dieser Feed die Position angibt',
-  'node.gapsRow': 'Fahrzeuge ohne {field}',
+  'node.gapsRow': 'Fahrzeuge ohne `current_stop_sequence`',
   'node.relVehicles_one': '{count} Fahrzeug meldet die Fahrt als {label}',
   'node.relVehicles_other': '{count} Fahrzeuge melden die Fahrt als {label}',
   'node.relUpdates_one':
@@ -290,17 +294,17 @@ export const de: Translation<typeof en> = {
   'node.collisionsTitle_other':
     '{count} Fahrten mit mehreren Fahrtaktualisierungen',
   'node.collisionsNote':
-    'Die Spezifikation erlaubt eine Fahrtaktualisierung pro Fahrt. Diese Aktualisierungen nennen dieselbe Fahrt, ihre Links werden daher über {field} unterschieden.',
+    'Die Spezifikation erlaubt eine Fahrtaktualisierung pro Fahrt. Diese Aktualisierungen nennen dieselbe Fahrt, ihre Links werden daher über `FeedEntity.id` unterschieden.',
   'node.relTitle': 'Fahrten außerhalb des Fahrplans',
   'node.relNote':
     'Dies sind Angaben des Feeds zu bestimmten Fahrten, keine Lücken in dem, was er übermittelt hat. CANCELED und SKIPPED bedeuten, dass die angezeigten Fahrplanzeiten von niemandem genutzt werden können.',
   'vehicle.seqFromStopId':
-    'stop_id {stop} ist die stop_sequence {sequence} dieser Fahrt',
+    '`stop_id` {stop} ist die `stop_sequence` {sequence} dieser Fahrt',
   'vehicle.seqDerived': '{sequence} aus den Fahrtaktualisierungen abgeleitet',
   'vehicle.notInSchedule': 'Fahrt nicht im Fahrplan',
-  'vehicle.noRouteId': 'keine route_id angegeben',
+  'vehicle.noRouteId': 'keine `route_id` angegeben',
   'vehicle.trip': 'Fahrt',
-  'vehicle.noTripId': 'Keine trip_id angegeben.',
+  'vehicle.noTripId': 'Keine `trip_id` angegeben.',
   'vehicle.loadingStops': 'Haltestellen der Fahrt werden geladen…',
   'vehicle.at': 'bei',
   'vehicle.currently': 'Derzeit {status}',
@@ -336,7 +340,7 @@ export const de: Translation<typeof en> = {
   'vehicle.carriageTrain': 'Wagen, von vorne nach hinten',
   'vehicle.carriageDirection': 'Fahrtrichtung',
   'vehicle.carriageSequenceMismatch':
-    'Die carriage_sequence-Werte folgen nicht der Reihenfolge im Feed. Die Wagen sind in Feed-Reihenfolge gezeichnet, die die Spezifikation von vorne nach hinten definiert.',
+    'Die `carriage_sequence`-Werte folgen nicht der Reihenfolge im Feed. Die Wagen sind in Feed-Reihenfolge gezeichnet, die die Spezifikation von vorne nach hinten definiert.',
   'node.endpoint': 'Endpunkt',
   'node.notConfigured': 'Für diesen Feed ist kein Endpunkt konfiguriert.',
   'node.vehicles': 'Fahrzeuge',
@@ -356,11 +360,11 @@ export const de: Translation<typeof en> = {
     'Aus der hochgeladenen Datei {name} geladen: nicht per Link reproduzierbar.',
   'schedule.source': 'Fahrplanfeed',
   'schedule.mapIssues': 'Probleme mit den Kartendaten',
-  'schedule.stopsNoId': 'Verworfene Haltestellen (ohne stop_id)',
+  'schedule.stopsNoId': 'Verworfene Haltestellen (ohne `stop_id`)',
   'schedule.stopsNoIdNote': 'Können weder gezeichnet noch verknüpft werden.',
   'schedule.stopsNoCoords': 'Verworfene Haltestellen (ohne Koordinaten)',
   'schedule.stopsNoCoordsNote':
-    'stop_lat / stop_lon fehlen oder sind unlesbar.',
+    '`stop_lat` / `stop_lon` fehlen oder sind unlesbar.',
   'schedule.vehiclesUnmatched': 'Fahrzeuge ohne passende Linie',
   'schedule.vehiclesUnmatchedNote':
     'In der neutralen Farbe statt in einer Linienfarbe gezeichnet.',
@@ -370,29 +374,29 @@ export const de: Translation<typeof en> = {
     'Sollte 0 sein; ein Wert ungleich null bedeutet, dass die Ableitung des Fahrzeugschlüssels fehlerhaft ist.',
   'schedule.stationIssues': 'Probleme in der Stationshierarchie',
   'schedule.danglingParent':
-    'parent_station verweist auf eine fehlende Haltestelle',
+    '`parent_station` verweist auf eine fehlende Haltestelle',
   'schedule.danglingParentNote':
-    'Die angegebene übergeordnete Station ist nicht in stops.txt enthalten.',
-  'schedule.wrongParent': 'parent_station verweist auf einen falschen Typ',
+    'Die angegebene übergeordnete Station ist nicht in `stops.txt` enthalten.',
+  'schedule.wrongParent': '`parent_station` verweist auf einen falschen Typ',
   'schedule.wrongParentNote':
     'Ein Bahnsteig, Zugang oder Knoten muss auf eine Station verweisen, ein Einstiegsbereich auf einen Bahnsteig.',
-  'schedule.cycle': 'Haltestellen in einem parent_station-Zyklus',
+  'schedule.cycle': 'Haltestellen in einem `parent_station`-Zyklus',
   'schedule.cycleNote':
     'Die Verfolgung wird abgebrochen, um eine Endlosschleife zu vermeiden.',
   'schedule.padded': 'Von Leerzeichen umgebene Spalten',
   'schedule.paddedNote':
-    '{rows} Zeilen hatten Leerzeichen am Anfang oder Ende. Die GTFS-Referenz verbietet das; sie wurden entfernt. Andernfalls würde keine Echtzeit-{column} zu diesem Feed passen.',
+    '{rows} Zeilen hatten Leerzeichen am Anfang oder Ende. Die GTFS-Referenz verbietet das; sie wurden entfernt. Andernfalls würde keine Echtzeit-`{column}` zu diesem Feed passen.',
   'schedule.metadata': 'Metadaten des Feeds',
   'schedule.restored':
     'Aus der in diesem Browser gespeicherten Kopie wiederhergestellt, nicht erneut heruntergeladen. Der Server meldete dieselbe Version, oder der Feed wurde unter Ihre Feeds geöffnet.',
   'schedule.none':
     'Kein Fahrplan geladen. Linien, Haltestellen und Fahrpläne stammen aus einem GTFS-Fahrplanfeed.',
   'schedule.add': 'Fahrplan hinzufügen',
-  'schedule.noFeedInfo': 'Keine {file} in diesem Feed.',
+  'schedule.noFeedInfo': 'Keine `{file}` in diesem Feed.',
   'schedule.agencies': 'Verkehrsunternehmen',
-  'schedule.noAgencies': 'Keine Verkehrsunternehmen in agency.txt.',
+  'schedule.noAgencies': 'Keine Verkehrsunternehmen in `agency.txt`.',
   'schedule.stops': 'Haltestellen und Stationen',
-  'schedule.noStops': 'Keine Haltestellen in stops.txt.',
+  'schedule.noStops': 'Keine Haltestellen in `stops.txt`.',
   'schedule.station': 'Station',
   'agency.missing': 'Verkehrsunternehmen {id} ist nicht im geladenen Fahrplan.',
   'agency.timezone': 'Zeitzone',
@@ -414,7 +418,7 @@ export const de: Translation<typeof en> = {
   'trip.headsign': 'Ziel',
   'trip.service': 'Verkehrstage',
   'trip.unknownService':
-    'Diese Fahrt nennt die service_id {id}, die weder in calendar.txt noch in calendar_dates.txt steht.',
+    'Diese Fahrt nennt die `service_id` {id}, die weder in `calendar.txt` noch in `calendar_dates.txt` steht.',
   'trip.noRange': 'Kein Datumsbereich',
   'trip.runs': 'Verkehrt',
   'trip.window': 'Zeitraum',
@@ -440,7 +444,7 @@ export const de: Translation<typeof en> = {
   'route.missing': 'Die Linie {id} ist nicht im geladenen Fahrplan.',
   'route.realtimeOnly':
     'Nicht im geladenen Fahrplan. Der Echtzeit-Feed nennt diese Linie.',
-  'route.typeCode': 'route_type {code}',
+  'route.typeCode': '`route_type` {code}',
   'route.stops': 'Halte',
   'route.loadingStops': 'Halte der Linie werden geladen…',
   'route.loadingTrips': 'Fahrten des Tages werden geladen…',
@@ -457,14 +461,14 @@ export const de: Translation<typeof en> = {
   'route.alertCount_one': '{count} Meldung',
   'route.alertCount_other': '{count} Meldungen',
   'route.unplaced': 'Auf dieser Linie, aber nicht im Linienband platziert:',
-  'route.unplacedNoTrip': 'keine trip_id gemeldet',
+  'route.unplacedNoTrip': 'keine `trip_id` gemeldet',
   'route.unplacedTrip': 'Fahrt {trip} ist nicht im Fahrplan',
   'route.unplacedTripReported':
     'Fahrt {trip} ist nicht im Fahrplan; der Feed meldet sie als {relationship}',
   'route.unplacedNoSequence':
-    'kein current_stop_sequence und keine künftige Prognose, um eines abzuleiten',
+    'kein `current_stop_sequence` und keine künftige Prognose, um eines abzuleiten',
   'route.unplacedSequence':
-    'stop_sequence {sequence} ist nicht in den stop_times dieser Fahrt',
+    '`stop_sequence` {sequence} ist nicht in den `stop_times` dieser Fahrt',
   'route.unplacedPattern':
     'die Haltefolge dieser Fahrt gehört nicht zu den angezeigten',
 
@@ -493,9 +497,9 @@ export const de: Translation<typeof en> = {
   'stop.scheduledAt': 'planmäßig {time}',
   'stop.timesIn': 'Erwartete Zeiten in {zone}.',
   'stop.aggregated_one':
-    'Zusammengefasst aus {count} Gleis: diese Zeilen stammen aus dessen stop_times, nicht aus der Stations-ID.',
+    'Zusammengefasst aus {count} Gleis: diese Zeilen stammen aus dessen `stop_times`, nicht aus der Stations-ID.',
   'stop.aggregated_other':
-    'Zusammengefasst aus {count} Gleisen: diese Zeilen stammen aus deren stop_times, nicht aus der Stations-ID.',
+    'Zusammengefasst aus {count} Gleisen: diese Zeilen stammen aus deren `stop_times`, nicht aus der Stations-ID.',
   'stop.vehicles': 'Fahrzeuge an diesem Halt',
   'stop.noVehicles': 'Kein Fahrzeug ist an diesem Halt.',
   'stop.alerts': 'Meldungen',
@@ -586,7 +590,7 @@ export const de: Translation<typeof en> = {
   'stopChange.platform': 'Gleis/Steig geändert: {from} nach {to}',
   'stopChange.platformMark': 'Gleis/Steig geändert',
   'stopChange.platformTitle':
-    'Der Feed verlegt diesen Halt von {from} nach {to} (stop_time_properties.assigned_stop_id).',
+    'Der Feed verlegt diesen Halt von {from} nach {to} (`stop_time_properties.assigned_stop_id`).',
   'stopChange.headsign': 'Ziel: {headsign}',
   'stopChange.headsignChanged': 'Ziel geändert: {headsign}',
   'stopChange.pickup': 'Einstieg: {type}',
@@ -599,14 +603,14 @@ export const de: Translation<typeof en> = {
   'render.fromFeed': 'aus dem Feed',
   'render.none': 'keine',
   'render.notSent': 'nicht gesendet',
-  'render.noStopTimesRow': 'keine passende stop_times-Zeile',
+  'render.noStopTimesRow': 'keine passende `stop_times`-Zeile',
   'render.timeFromDelay':
     'planmäßig + Verspätung, der Feed sendete nur die Verspätung',
   'render.delayFromTime': 'erwartet - planmäßig, der Feed sendete nur die Zeit',
   'render.dateInferred':
-    'Die Fahrtaktualisierung hat kein <code>start_date</code>; der Betriebstag, der der Prognose am nächsten liegt, wurde angenommen.',
+    'Die Fahrtaktualisierung hat kein `start_date`; der Betriebstag, der der Prognose am nächsten liegt, wurde angenommen.',
   'render.ambiguousStop':
-    'Kein <code>stop_sequence</code> gesendet und die Fahrt hält mehrmals an {stop}; der erste Halt wurde angenommen.',
+    'Kein `stop_sequence` gesendet und die Fahrt hält mehrmals an {stop}; der erste Halt wurde angenommen.',
   'render.stopNotCalculated': 'Halt ist {relationship}: nichts berechnet.',
   'render.tripNotCalculated': 'Fahrt ist {relationship}: nichts berechnet.',
   'render.sentByFeed': 'Vom Feed gesendet',
@@ -615,7 +619,7 @@ export const de: Translation<typeof en> = {
   'render.tripAdded':
     'Der Feed meldet diese Fahrt als ADDED: Sie fehlt im Fahrplan absichtlich, nicht versehentlich.',
   'render.tripUnscheduled':
-    'Der Feed meldet diese Fahrt als UNSCHEDULED: eine Taktfahrt mit exact_times=0.',
+    'Der Feed meldet diese Fahrt als UNSCHEDULED: eine Taktfahrt mit `exact_times`=0.',
   'render.tripCanceled':
     'Der Feed meldet diese Fahrt als CANCELED: Sie fällt aus.',
   'render.tripReplacement':
@@ -631,17 +635,17 @@ export const de: Translation<typeof en> = {
   'render.stopNoData':
     'Der Feed meldet NO_DATA für diesen Halt: Es gibt keine Prognose, angezeigte Zeiten stammen aus dem Fahrplan.',
   'render.stopUnscheduled':
-    'Der Feed meldet diesen Halt als UNSCHEDULED: Die Fahrt verkehrt im Takt (frequencies.txt mit exact_times=0), der Fahrplan nennt also keine feste Zeit.',
+    'Der Feed meldet diesen Halt als UNSCHEDULED: Die Fahrt verkehrt im Takt (`frequencies.txt` mit `exact_times`=0), der Fahrplan nennt also keine feste Zeit.',
   'render.tripRelationship':
-    'Der Feed meldet die schedule_relationship dieser Fahrt als {relationship}.',
+    'Der Feed meldet die `schedule_relationship` dieser Fahrt als {relationship}.',
   'render.stopRelationship':
-    'Der Feed meldet die schedule_relationship dieses Halts als {relationship}.',
+    'Der Feed meldet die `schedule_relationship` dieses Halts als {relationship}.',
   'render.derivedSequence':
-    'Der Feed meldete keine current_stop_sequence. Diese Position stammt aus dem nächsten noch ausstehenden stop_time_update derselben Fahrt.',
+    'Der Feed meldete keine `current_stop_sequence`. Diese Position stammt aus dem nächsten noch ausstehenden `stop_time_update` derselben Fahrt.',
   'render.derived': 'abgeleitet',
   'render.ambiguous': 'mehrdeutig',
   'render.ambiguousSequence':
-    'Der Feed meldete keine current_stop_sequence, nur stop_id {stop}. Diese Fahrt hält dort mehrmals; der erste Halt wurde angenommen.',
+    'Der Feed meldete keine `current_stop_sequence`, nur `stop_id` {stop}. Diese Fahrt hält dort mehrmals; der erste Halt wurde angenommen.',
   'alertPage.otherTranslations_one': '{count} weitere Übersetzung',
   'alertPage.otherTranslations_other': '{count} weitere Übersetzungen',
   'alertPage.noLanguage': '(keine Sprache)',
@@ -702,7 +706,7 @@ export const de: Translation<typeof en> = {
   'url.noHost': 'Der URL fehlt ein Host.',
   'url.mixedContent':
     'Eine http://-URL wird auf dieser https-Seite als gemischter Inhalt blockiert - verwenden Sie https.',
-  'field.tipField': 'Feld: {field} in {container}',
+  'field.tipField': 'Feld: `{field}` in `{container}`',
   'field.tipType': 'Typ: {type}',
   'field.tipRepeated': ', wiederholt',
   'field.tipPresence': 'Vorkommen: {presence}',
@@ -711,7 +715,8 @@ export const de: Translation<typeof en> = {
   'field.tipOrigin': 'Aus der {origin}',
   'field.originGoogle': 'Google-Transit-Erweiterung',
   'field.nonSpec': 'nicht in der Spezifikation',
-  'field.nonSpecTip': '{field} ist laut Referenz kein Feld von {container}.',
+  'field.nonSpecTip':
+    '`{field}` ist laut Referenz kein Feld von `{container}`.',
   'presence.required': 'Erforderlich',
   'presence.optional': 'Optional',
   'presence.conditionallyRequired': 'Bedingt erforderlich',

@@ -24,7 +24,8 @@ import { escapeHtml } from '../util/escape-html';
 import { renderTooltipTrigger } from '../ui/field-label';
 import { routeTypeInfo } from 'gtfs-zone-vocab/route-types';
 import { formatDate, formatRelativeTime, formatTimeUnit } from '../i18n/fmt';
-import { t } from '../i18n/messages';
+import { t, tHtml } from '../i18n/messages';
+import { gtfsName } from './field';
 import { getLocale, type Locale } from '../i18n/index';
 
 /**
@@ -308,10 +309,10 @@ function eventTooltip(ev: ResolvedEvent): string {
           ? escHtml(formatEpochTime(ev.scheduled))
           : none,
       ev.scheduledText
-        ? `stop_times ${ev.kind}_time <code>${escHtml(ev.scheduledText)}</code>`
+        ? `${gtfsName('stop_times')} ${gtfsName(`${ev.kind}_time`)} <code>${escHtml(ev.scheduledText)}</code>`
         : ev.scheduledFrom === 'feed'
-          ? `${escHtml(t('render.fromFeed'))} <code>${ev.kind}.scheduled_time</code>`
-          : escHtml(t('render.noStopTimesRow'))
+          ? `${escHtml(t('render.fromFeed'))} ${gtfsName(`${ev.kind}.scheduled_time`)}`
+          : tHtml('render.noStopTimesRow')
     ),
     tipRow(
       t('prediction.expected'),
@@ -353,10 +354,10 @@ export function predictionTooltip(p: Prediction): string {
     (ev) => ev.timeFrom === 'derived' || ev.delayFrom === 'derived'
   );
   if (derived && p.schedule.serviceDateInferred) {
-    notes.push(t('render.dateInferred'));
+    notes.push(tHtml('render.dateInferred'));
   }
   if (p.schedule.ambiguousStop) {
-    notes.push(t('render.ambiguousStop', { stop: escHtml(p.stop_id) }));
+    notes.push(tHtml('render.ambiguousStop', { stop: p.stop_id }));
   }
   const rel = p.scheduleRelationship;
   if (rel) {

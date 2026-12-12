@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { escapeHtml } from '../util/escape-html';
 import { t } from '../i18n/messages';
 import { TOOLS, findToolByHost, toolDescription } from './tools';
+import { NAVBAR_BADGE_CLASS } from './navbar-actions';
 
 /** One mobile dock button. Its icon is filled by `renderDockIcons`. */
 export interface ShellDockButton {
@@ -64,7 +65,7 @@ function renderDockButton(button: ShellDockButton): string {
   const aria = escapeHtml(button.ariaLabel ?? button.label);
   const cls = button.active ? ' class="dock-active"' : '';
   const badge = button.badge
-    ? `<span id="${button.id}-icon" class="indicator"><span id="${button.id}-badge" class="indicator-item badge badge-error badge-xs hidden"></span></span>`
+    ? `<span id="${button.id}-icon" class="indicator"><span id="${button.id}-badge" class="${NAVBAR_BADGE_CLASS} badge-soft badge-error hidden"></span></span>`
     : '';
   return `<button id="${button.id}"${cls} aria-label="${aria}">${badge}<span class="dock-label">${escapeHtml(button.label)}</span></button>`;
 }

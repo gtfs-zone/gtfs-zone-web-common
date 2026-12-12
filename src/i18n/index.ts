@@ -9,8 +9,14 @@
  * Strings use ICU-style `{var}` placeholders. A plural is a pair of keys,
  * `name_one` and `name_other`, called as `t('name', { count })`; the suffix is
  * picked with `Intl.PluralRules` for the active locale.
+ *
+ * Backticks mark a GTFS file or column name: "Rows of `stops.txt` with no
+ * `stop_name`", or "`{file}`" around a placeholder. `t()` drops them for plain
+ * text; `t.html()` escapes the message and its values and renders each marked
+ * span in the `.gtfs-name` style.
  */
 
+import { escapeHtml } from '../util/escape-html';
 import { moduleState } from '../util/module-state';
 
 export const LOCALES = ['en', 'fr', 'de'] as const;
@@ -42,10 +48,15 @@ export type Translation<C extends Catalog> = Partial<
   Record<keyof C | `${PluralBase<keyof C & string>}_${PluralSuffix}`, string>
 >;
 
-export type Translator<C extends Catalog> = (
+type TranslateFn<C extends Catalog> = (
   key: MessageKey<C>,
   vars?: Vars
 ) => string;
+
+/** `t(key, vars)` as plain text; `t.html(key, vars)` as escaped HTML. */
+export type Translator<C extends Catalog> = TranslateFn<C> & {
+  html: TranslateFn<C>;
+};
 
 const shared = moduleState('i18n', () => ({
   locale: null as Locale | null,
@@ -179,6 +190,90 @@ export function interpolate(
 }
 
 /**
+ * A message split on its backticks: even parts are prose, odd parts are names.
+ * An unbalanced message is logged and its last backtick kept as text.
+ */
+function splitNames(message: string): string[] {
+  const parts = message.split('`');
+  if (parts.length % 2 === 0) {
+    console.error(`[i18n] Unbalanced backticks in message: ${message}`);
+    const last = parts.pop() ?? '';
+    parts[parts.length - 1] += `\`${last}`;
+  }
+  return parts;
+}
+
+/** A message with its name backticks dropped, then interpolated. */
+function renderText(message: string, vars: Vars | undefined, locale: string) {
+  return interpolate(splitNames(message).join(''), vars, locale);
+}
+
+/**
+ * A message as HTML: prose and values escaped, each backticked span (values
+ * included) as a `.gtfs-name` code element, the markup `gtfsName` writes.
+ */
+function renderHtml(message: string, vars: Vars | undefined, locale: string) {
+  const escaped: Vars | undefined = vars
+    ? Object.fromEntries(
+        Object.entries(vars).map(([name, value]) => [
+          name,
+          typeof value === 'number' ? value : escapeHtml(value),
+        ])
+      )
+    : undefined;
+  return splitNames(message)
+    .map((part, i) => {
+      const html = interpolate(escapeHtml(part), escaped, locale);
+      return i % 2 === 0 ? html : `<code class="gtfs-name">${html}</code>`;
+    })
+    .join('');
+}
+
+/**
+ * Problems with the name backticks of a catalog and its translations: a
+ * message with an odd number of backticks, or a translation whose backticked
+ * literals differ from the English ones (order ignored). Empty when clean.
+ */
+export function catalogNameProblems<C extends Catalog>(
+  en: C,
+  translations: { [L in Exclude<Locale, 'en'>]?: Translation<C> }
+): string[] {
+  const problems: string[] = [];
+  const names = (message: string) =>
+    message
+      .split('`')
+      .filter((_, i) => i % 2 === 1)
+      .sort();
+  const check = (locale: Locale, key: string, message: string) => {
+    if (message.split('`').length % 2 === 0) {
+      problems.push(`${locale} ${key}: unbalanced backticks`);
+    }
+  };
+  for (const [key, message] of Object.entries(en)) {
+    check('en', key, message);
+  }
+  for (const [locale, catalog] of Object.entries(translations) as [
+    Locale,
+    Partial<Record<string, string>>,
+  ][]) {
+    for (const [key, message] of Object.entries(catalog)) {
+      if (message === undefined) {
+        continue;
+      }
+      check(locale, key, message);
+      const expected = names(en[key] ?? '');
+      const actual = names(message);
+      if (expected.join('\n') !== actual.join('\n')) {
+        problems.push(
+          `${locale} ${key}: names [${actual.join(', ')}], en has [${expected.join(', ')}]`
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * A translator over the English catalog `en` and its translations, one per
  * locale the catalog has: the apps' `{ fr, de }`, or any other list (a
  * catalog's locales need not be `LOCALES`). Pass `locale` to pin one (tests,
@@ -198,14 +293,19 @@ export function defineCatalog<
   const lookup = (active: string, key: string): string | undefined =>
     catalogs[active]?.[key] ?? en[key];
 
-  return (key, vars) => {
-    const active: string = locale ? locale() : getLocale();
-    let message = lookup(active, key);
-    if (message === undefined && vars && typeof vars.count === 'number') {
-      const category = new Intl.PluralRules(active).select(vars.count);
-      message =
-        lookup(active, `${key}_${category}`) ?? lookup(active, `${key}_other`);
-    }
-    return interpolate(message ?? key, vars, active);
-  };
+  const translate =
+    (render: typeof renderText): TranslateFn<C> =>
+    (key, vars) => {
+      const active: string = locale ? locale() : getLocale();
+      let message = lookup(active, key);
+      if (message === undefined && vars && typeof vars.count === 'number') {
+        const category = new Intl.PluralRules(active).select(vars.count);
+        message =
+          lookup(active, `${key}_${category}`) ??
+          lookup(active, `${key}_other`);
+      }
+      return render(message ?? key, vars, active);
+    };
+
+  return Object.assign(translate(renderText), { html: translate(renderHtml) });
 }

@@ -2,6 +2,7 @@ import { escapeHtml } from '../util/escape-html';
 import { renderGithubIcon, renderNavIcon, type NavIconName } from './nav-icons';
 import { GITHUB_URL } from './about-links';
 import { getLocale, LOCALES, setLocale, type Locale } from '../i18n/index';
+import { formatCompactNumber, formatNumber } from '../i18n/fmt';
 import { t } from '../i18n/messages';
 
 /**
@@ -30,7 +31,7 @@ interface CommonAction {
 interface TooltippedAction extends CommonAction {
   /** Id for the count badge span; omitted means no badge. */
   badgeId?: string;
-  /** Badge colour class; defaults to `badge-primary`. */
+  /** Badge colour class; defaults to `NAVBAR_BADGE_COLOR`. */
   badgeClass?: string;
   /** Hidden below the `md` breakpoint, where the dock takes over. */
   desktopOnly?: boolean;
@@ -168,8 +169,36 @@ function renderAction(action: NavbarAction): string {
   const indicatorClass = action.desktopOnly
     ? 'indicator hidden md:inline-flex'
     : 'indicator';
-  const badgeClass = action.badgeClass ?? 'badge-primary';
-  return `<div class="${indicatorClass}"><span id="${action.badgeId}" class="indicator-item badge badge-xs ${badgeClass} hidden"></span>${tooltip}</div>`;
+  const badgeClass = action.badgeClass ?? NAVBAR_BADGE_COLOR;
+  return `<div class="${indicatorClass}"><span id="${action.badgeId}" class="${NAVBAR_BADGE_CLASS} ${badgeClass} hidden"></span>${tooltip}</div>`;
+}
+
+/** A navbar count badge's shape: small, low-contrast, tabular figures. */
+export const NAVBAR_BADGE_CLASS =
+  'indicator-item badge badge-xs font-normal tabular-nums';
+
+/** Colour of a plain count badge, one that does not signal a problem. */
+export const NAVBAR_BADGE_COLOR = 'badge-ghost';
+
+/**
+ * Show a count on a navbar badge: compact (`5K`, `1.2M`), with the full count
+ * as its tooltip, hidden at zero. `color` replaces the badge's colour class.
+ */
+export function setNavbarBadge(
+  id: string,
+  count: number,
+  color?: string
+): void {
+  const el = document.getElementById(id);
+  if (!el) {
+    return;
+  }
+  if (color) {
+    el.className = `${NAVBAR_BADGE_CLASS} ${color}`;
+  }
+  el.textContent = formatCompactNumber(count);
+  el.title = formatNumber(count);
+  el.classList.toggle('hidden', count === 0);
 }
 
 /**

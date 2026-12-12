@@ -32,7 +32,7 @@ export function realtimeNavbarActions(
       label: t('nav.alerts'),
       icon: renderNavIcon('alerts'),
       badgeId: 'alerts-badge',
-      badgeClass: 'badge-error',
+      badgeClass: 'badge-soft badge-error',
     },
     {
       kind: 'toggle',

@@ -2,12 +2,16 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 
 import {
+  catalogNameProblems,
   defineCatalog,
   interpolate,
   resolveLocale,
   type Locale,
 } from '../src/i18n/index';
 import { formatDate, formatNumber, weekdayName } from '../src/i18n/fmt';
+import { en as webCommonEn } from '../src/i18n/catalog.en';
+import { fr as webCommonFr } from '../src/i18n/catalog.fr';
+import { de as webCommonDe } from '../src/i18n/catalog.de';
 
 const en = {
   greeting: 'Hello, {name}',
@@ -126,6 +130,69 @@ describe('defineCatalog over its own locales', () => {
   it('falls back to English for a locale with no translation', () => {
     assert.equal(site('it')('greeting', { name: 'Max' }), 'Hello, Max');
     assert.equal(site('it')('stops', { count: 2 }), '2 stops');
+  });
+});
+
+describe('name backticks', () => {
+  const names = defineCatalog(
+    {
+      missing: 'Rows of `stops.txt` with no `stop_name`',
+      file: 'Open `{file}` for {who}',
+      plain: "It's <b>{n}</b>",
+    } as const,
+    {},
+    () => 'en'
+  );
+
+  it('t() drops the backticks', () => {
+    assert.equal(names('missing'), 'Rows of stops.txt with no stop_name');
+    assert.equal(
+      names('file', { file: 'a`b.txt', who: '<me>' }),
+      'Open a`b.txt for <me>'
+    );
+  });
+
+  it('t.html() escapes and styles each name', () => {
+    assert.equal(
+      names.html('missing'),
+      'Rows of <code class="gtfs-name">stops.txt</code> with no <code class="gtfs-name">stop_name</code>'
+    );
+    assert.equal(
+      names.html('file', { file: '<x>.txt', who: '`me`' }),
+      'Open <code class="gtfs-name">&lt;x&gt;.txt</code> for `me`'
+    );
+    assert.equal(
+      names.html('plain', { n: 1000 }),
+      'It&#39;s &lt;b&gt;1,000&lt;/b&gt;'
+    );
+  });
+
+  it('reports unbalanced and mismatched names', () => {
+    assert.deepEqual(
+      catalogNameProblems(
+        { a: 'Use `x` and `y`', b: 'One `odd' },
+        { fr: { a: 'Utiliser `y` et `x`' }, de: { a: 'Nimm `x` und y' } }
+      ),
+      ['en b: unbalanced backticks', 'de a: names [x], en has [x, y]']
+    );
+  });
+
+  // Each locale names the same files and columns in web-common's catalogs.
+  it('holds for web-common catalogs', () => {
+    assert.deepEqual(
+      catalogNameProblems(webCommonEn, { fr: webCommonFr, de: webCommonDe }),
+      []
+    );
+  });
+
+  // Names are marked with backticks, never `<code>` or left bare.
+  it('marks every file and snake_case name in the web-common catalog', () => {
+    const bare = Object.entries(webCommonEn).flatMap(([key, message]) => {
+      const prose = message.replace(/`[^`]*`/g, '').replace(/\{[^}]*\}/g, '');
+      const hits = prose.match(/<code>|\b\w+\.txt\b|\b[a-z]+_[a-z_]+\b/g);
+      return hits ? [`${key}: ${hits.join(', ')}`] : [];
+    });
+    assert.deepEqual(bare, []);
   });
 });
 

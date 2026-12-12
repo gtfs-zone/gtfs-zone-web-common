@@ -49,17 +49,39 @@ These apply here and in every consumer:
 - An on/off setting is a daisyUI `toggle`, never a `checkbox`. The hidden
   inputs behind `swap` icon buttons are the only checkboxes.
 - Rows picked from a list are highlighted with `SELECTED_ROW_CLASS` from
-  `gtfs-zone-web-common/ui/selectable-row`, not a per-row checkbox.
-  The exception is picking many rows for one action (a Check instance
-  list, `ui/instance-list`): those get a checkbox each.
+  `gtfs-zone-web-common/ui/selectable-row`, not a per-row checkbox. A list
+  that picks many rows for one action (a Check instance list,
+  `ui/instance-list`) dims rows that cannot be picked, with the reason as
+  their tooltip. Its fix runs from one apply button; with several actions,
+  a radio `join` above that button picks the one action for the whole
+  selection.
+- A fix runs once per selected row, and its apply button says so (the
+  action's `apply`): verb, count, then what one instance is, usually
+  "rows" ("Delete 3 rows", "Trim 3 rows"; "Simplify 3 shapes" where an
+  instance is a shape). A merge says where each copy goes: "Merge 2
+  copies, each into its original". The confirm repeats that text as its
+  title, and its body says what happens to each row ("Each of the 2 copies
+  merges into the row it duplicates"). The radio choice shows the bare
+  verb (`label`). Every language follows the same pattern.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
+- A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
+  `setIssueNavbarBadge` (`ui/issue-list`) for a Check count: compact text,
+  full count in the tooltip, never a raw `textContent`.
 - Disable, don't hide, conditional action buttons: render the control
   `disabled`, with a `title` saying why.
 - A row or column naming a GTFS or GTFS-RT field is labelled through
   `gtfs/field` (`fieldRow`, `fieldControl`, `fieldHeader`, `renderRawFields`),
   never a raw field name or a hand-written string. `prop()` is for derived
   values only. An absent value is `notReported()`.
+- File and column names render through `gtfsName` / `fileNameLink`
+  (`gtfs/field`) or backticks, never as bare text. In a catalog string,
+  backticks mark the name (`` `stops.txt` ``, `` `{file}` ``); render it
+  with `t.html()` (`tHtml`) where it lands in HTML, `t()` where it must be
+  plain text. `catalogNameProblems` checks every locale names the same.
+  Components that show host copy take it as HTML for this (`labelHtml`,
+  `whyHtml`, `titleHtml`, a `{ html }` progress status); instance text
+  takes `{ name }` parts.
 
 ## Conventions
 

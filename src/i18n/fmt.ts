@@ -59,6 +59,14 @@ export function formatNumber(
   ).format(value);
 }
 
+/** A count in short form for a small badge: 950, 5K, 12K, 1.2M in English. */
+export function formatCompactNumber(
+  value: number,
+  locale: Locale = getLocale()
+): string {
+  return formatNumber(value, { notation: 'compact' }, locale);
+}
+
 /**
  * A speed given in metres per second (the GTFS-RT unit), shown in km/h with
  * one decimal.
