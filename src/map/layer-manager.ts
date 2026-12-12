@@ -55,6 +55,10 @@ import { clearThemeColorCache, resolveThemeColor } from '../util/theme-color';
 import { onMapClick } from './click-away';
 import { ensureMapIcons } from './icons';
 import {
+  StationInternalsLayers,
+  buildStationInternals,
+} from './station-internals';
+import {
   ROUTE_LABELS_LAYER,
   clearRouteLabelImages,
   installRouteLabelImages,
@@ -75,7 +79,6 @@ import {
   STOPS_CLICKAREA_LAYER,
   STOPS_SOURCE,
   STOPS_STATION_DOT_LAYER,
-  TOP_LEVEL_STOPS_FILTER,
   routeMatch,
   routeSortKeyExpression,
   routeSpotlightOpacity,
@@ -197,6 +200,13 @@ const HIT_LAYERS = [
 const STOP_CLICK_RADIUS = 15;
 
 /**
+ * Zoom band over which every station's children, pathways and ground blob
+ * fade in. Apps drawing their own stops (the editor) should use the same.
+ */
+export const STATION_INTERNALS_ZOOM_MIN = 16;
+export const STATION_INTERNALS_ZOOM_MAX = 17;
+
+/**
  * Zoom ranges over which plain stops and stations fade in. The stop band also
  * drives the click-area radius, so a faded stop is never clickable. The
  * station band sits below the stop band so stations stay legible past the
@@ -207,6 +217,8 @@ const FADE_BANDS: StopFadeBands = {
   stationMax: 9.5,
   stopMin: 10.5,
   stopMax: 12.5,
+  childMin: STATION_INTERNALS_ZOOM_MIN,
+  childMax: STATION_INTERNALS_ZOOM_MAX,
 };
 
 /**
@@ -255,6 +267,12 @@ const SPECIAL_STATES: readonly StopFeatureState[] = [
   'onRoute',
 ];
 const SPECIAL_STOP = specialStop(SPECIAL_STATES);
+/**
+ * Which states exempt a station's child from the child band: the clicked one
+ * and the one hovered in the panel, not the spotlighted route's, so a route
+ * spotlight does not scatter platforms over a zoomed-out map.
+ */
+const CHILD_SPECIAL_STOP = specialStop(['focused', 'hovered']);
 
 const FOCUSED: ExpressionSpecification = [
   'boolean',
@@ -569,6 +587,7 @@ export class LayerManager<
   private stopStyle = stopStyle(this.accent);
   /** Realtime `Shape` and `Stop` entities. */
   private extras: RtExtrasLayers;
+  private stationInternals: StationInternalsLayers;
   private stopAlerts: StopAlertLayers;
   private alertRecords: AlertRecord[] = [];
   /** Delay in seconds of a vehicle, from the app's trip updates. */
@@ -580,6 +599,16 @@ export class LayerManager<
     this.map = map;
     this.extras = new RtExtrasLayers(map, this.accent);
     this.stopAlerts = new StopAlertLayers(map);
+    this.stationInternals = new StationInternalsLayers(map, {
+      fadeMin: STATION_INTERNALS_ZOOM_MIN,
+      fadeMax: STATION_INTERNALS_ZOOM_MAX,
+      groundBefore: () =>
+        this.map.getLayer(ROUTES_CASING_LAYER)
+          ? ROUTES_CASING_LAYER
+          : this.firstStopLayer(),
+      pathwaysBefore: () => this.firstStopLayer(),
+      clickable: false,
+    });
     this.vehicleExtra = vehicleExtra ?? null;
     map.on('moveend', () => this.rescaleVehicles());
     installRouteLabelImages(map, (routeId) => {
@@ -643,6 +672,12 @@ export class LayerManager<
       clearRouteLabelImages(this.map);
     }
     this.refreshStopFade(feed?.stopTiles.stops ?? 0);
+    this.stationInternals.setData(
+      buildStationInternals(
+        feed ? [...feed.stops.values()].map((stop) => stop.raw) : [],
+        feed?.pathways ?? []
+      )
+    );
     this.setStopAlerts(this.alertRecords);
     // A new feed almost never contains the old focus; AppState clears it
     // separately, but the map's own spotlight and feature state have to go now
@@ -740,13 +775,7 @@ export class LayerManager<
         : null,
       shapeId ?? null
     );
-    // A platform is never drawn, so focusing one highlights and eases to its
-    // drawn station instead. The panel still shows the
-    // platform page; only the map resolves upward.
-    this.focus =
-      target?.kind === 'stop'
-        ? { kind: 'stop', id: this.drawnAncestor(target.id) }
-        : target;
+    this.focus = target;
 
     this.focusRouteIds = !target && routeIds?.length ? routeIds : null;
     // Route focus spotlights the route and its stops; anything else clears it.
@@ -755,7 +784,7 @@ export class LayerManager<
         ? this.stopIdsForRoute(target.id)
         : [
             ...new Set([
-              ...this.drawnStopIds(stopIds ?? []),
+              ...this.withStations(stopIds ?? []),
               ...(this.focusRouteIds ?? []).flatMap((id) =>
                 this.stopIdsForRoute(id)
               ),
@@ -795,16 +824,12 @@ export class LayerManager<
    * Light the stop whose row is hovered in the panel's route strip. Its own
    * feature state, so hovering never disturbs the selection, and a stop that is
    * both still reads as focused.
-   *
-   * Resolved through `drawnAncestor` for the same reason `setFocus` does it: a
-   * platform is never drawn, so a hover on one has to land on its station.
    */
   setHoveredStop(stop_id: string | null): void {
-    const resolved = stop_id === null ? null : this.drawnAncestor(stop_id);
-    if (this.hoveredStopId === resolved) {
+    if (this.hoveredStopId === stop_id) {
       return;
     }
-    this.hoveredStopId = resolved;
+    this.hoveredStopId = stop_id;
     this.syncFeatureState();
   }
 
@@ -949,7 +974,13 @@ export class LayerManager<
 
   /** The three fade expressions, bound to the fade bands and exemption set. */
   private stopFade(dim: number | null): ExpressionSpecification {
-    return stopFadeOpacity(SPECIAL_STOP, FADE_BANDS, this.stopFadeActive, dim);
+    return stopFadeOpacity(
+      SPECIAL_STOP,
+      CHILD_SPECIAL_STOP,
+      FADE_BANDS,
+      this.stopFadeActive,
+      dim
+    );
   }
 
   private stationFade(dim: number | null): ExpressionSpecification {
@@ -964,6 +995,7 @@ export class LayerManager<
   private clickAreaRadius(): ExpressionSpecification {
     return stopClickAreaRadius(
       SPECIAL_STOP,
+      CHILD_SPECIAL_STOP,
       FADE_BANDS,
       this.stopFadeActive,
       STOP_CLICK_RADIUS
@@ -1121,12 +1153,9 @@ export class LayerManager<
     );
   }
 
-  /**
-   * Where the camera should ease to when focusing a stop: the drawn stop the
-   * focus resolves to (a platform resolves up to its station).
-   */
+  /** Where the camera should ease to when focusing a stop. */
   focusPosition(stopId: string): [number, number] | null {
-    return this.stopPosition(this.drawnAncestor(stopId));
+    return this.stopPosition(stopId);
   }
 
   vehiclePosition(vehicleId: string): [number, number] | null {
@@ -1220,6 +1249,7 @@ export class LayerManager<
 
   clear(): void {
     this.extras.remove();
+    this.stationInternals.remove();
     this.stopAlerts.remove();
     for (const id of LAYER_ORDER) {
       if (this.map.getLayer(id)) {
@@ -1270,6 +1300,7 @@ export class LayerManager<
   private addLayers(): void {
     this.addRouteLayers();
     this.addStopLayers();
+    this.stationInternals.addLayers();
     // Realtime shapes under the schedule's stops, realtime stops above them.
     this.extras.addTo(STOP_FOCUS_HALO_LAYER, undefined);
     // Above the stops so a label is not hidden under a station, below the
@@ -1394,6 +1425,13 @@ export class LayerManager<
    * paint over the selection, and the station dot goes last so a focused
    * station keeps its center dot.
    */
+  /** The bottom stop layer, which the station internals go under. */
+  private firstStopLayer(): string | undefined {
+    return this.map.getLayer(STOP_FOCUS_HALO_LAYER)
+      ? STOP_FOCUS_HALO_LAYER
+      : undefined;
+  }
+
   private addStopLayers(): void {
     if (this.map.getLayer(STOPS_BACKGROUND_LAYER)) {
       return;
@@ -1405,7 +1443,6 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      filter: TOP_LEVEL_STOPS_FILTER,
       paint: focusHaloPaint(this.accent),
     });
 
@@ -1415,7 +1452,6 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      filter: TOP_LEVEL_STOPS_FILTER,
       paint: focusRingPaint(this.accent),
     });
 
@@ -1425,7 +1461,6 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      filter: TOP_LEVEL_STOPS_FILTER,
       layout: stopsBackgroundLayout(),
       paint: stopsBackgroundPaint(this.stopStyle, this.stopFade(null)),
     });
@@ -1436,7 +1471,6 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      filter: TOP_LEVEL_STOPS_FILTER,
       paint: focusTopPaint(this.stopStyle),
     });
 
@@ -1446,8 +1480,8 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      // The viewer never expands a station, so the stop filter is always the
-      // default one and the station-dot filter needs no composition.
+      // The viewer never filters its stops, so the station-dot filter needs no
+      // composition.
       filter: stationDotFilter(null),
       paint: stationDotPaint(this.stationFade(null)),
     });
@@ -1462,7 +1496,6 @@ export class LayerManager<
       source: STOPS_SOURCE,
       'source-layer': STOPS_SOURCE_LAYER,
       minzoom: this.stopsMinZoom(),
-      filter: TOP_LEVEL_STOPS_FILTER,
       paint: {
         'circle-radius': this.clickAreaRadius(),
         'circle-color': 'transparent',
@@ -1826,12 +1859,9 @@ export class LayerManager<
   }
 
   /**
-   * Every *drawn* stop served by a route. `stop_times` names platforms, which
-   * are page-only and never drawn, so each stop id is
-   * mapped up to its drawn ancestor — otherwise a subway route's `onRoute`
-   * state lands on nothing and its stations get dimmed with everything else.
+   * The station-level stops for a set of stop ids the feed has: each platform
+   * mapped up to its station, which is what is drawn zoomed out.
    */
-  /** The drawn stops for a set of stop ids the feed has. */
   private drawnStopIds(stopIds: string[]): string[] {
     const feed = this.feed;
     if (!feed) {
@@ -1846,23 +1876,34 @@ export class LayerManager<
     return [...ids];
   }
 
-  private stopIdsForRoute(routeId: string): string[] {
+  /**
+   * The given stops plus their stations. `stop_times` names platforms, which
+   * only show zoomed in, so a subway route's `onRoute` state has to land on
+   * its stations too or they get dimmed with everything else.
+   */
+  private withStations(stopIds: string[]): string[] {
     const feed = this.feed;
     if (!feed) {
       return [];
     }
     const ids = new Set<string>();
-    for (const stopId of feed.stopsForRoute(routeId)) {
-      ids.add(this.drawnAncestor(stopId));
+    for (const stopId of stopIds) {
+      if (feed.stops.has(stopId)) {
+        ids.add(stopId);
+        ids.add(this.drawnAncestor(stopId));
+      }
     }
     return [...ids];
   }
 
+  private stopIdsForRoute(routeId: string): string[] {
+    return this.withStations(this.feed?.stopsForRoute(routeId) ?? []);
+  }
+
   /**
-   * The nearest ancestor of a stop that is actually drawn on the map — a
-   * top-level stop or a station. Platforms resolve up to their station; a
-   * platform whose ancestry is not drawn resolves to itself and simply gets no
-   * highlight.
+   * The nearest ancestor of a stop that is drawn at every zoom: a top-level
+   * stop or a station. Platforms resolve up to their station; a platform with
+   * no station resolves to itself.
    */
   private drawnAncestor(stopId: string): string {
     const feed = this.feed;
@@ -1873,7 +1914,7 @@ export class LayerManager<
     if (!stop) {
       return stopId;
     }
-    // Drawn: a station, or a stop with no parent (TOP_LEVEL_STOPS_FILTER).
+    // A station, or a stop with no parent.
     if (stop.location_type === 1 || !stop.parent_station) {
       return stopId;
     }

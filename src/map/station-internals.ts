@@ -112,7 +112,7 @@ export interface InternalsStop extends CoordStop {
 
 /** The pathways.txt columns the internals read. */
 export interface InternalsPathway extends PathwayEdge {
-  pathway_id: unknown;
+  pathway_id?: unknown;
   pathway_mode?: unknown;
   is_bidirectional?: unknown;
 }

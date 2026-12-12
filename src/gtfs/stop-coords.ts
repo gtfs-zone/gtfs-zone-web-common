@@ -23,7 +23,7 @@
  */
 /** The stops.txt columns placement reads. Raw CSV strings or parsed values. */
 export interface CoordStop {
-  stop_id: unknown;
+  stop_id?: unknown;
   stop_lat?: unknown;
   stop_lon?: unknown;
   parent_station?: unknown;

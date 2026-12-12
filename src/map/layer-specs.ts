@@ -31,14 +31,14 @@ export const ROUTES_DIRECTION_LAYER = 'routes-direction';
 export const ROUTES_CLICKAREA_LAYER = 'routes-clickarea';
 
 /**
- * Show top-level stops (empty parent_station) and stations, hide child stops.
- * The default for every stop layer; expanding a station replaces it.
+ * A child of a station (platform, entrance, generic node, boarding area). Drawn
+ * only once zoomed into the station, see the child band of `StopFadeBands`.
  */
-export const TOP_LEVEL_STOPS_FILTER: FilterSpecification = [
-  'any',
-  ['==', ['get', 'parent_station'], ''],
-  ['==', ['get', 'location_type'], 1],
-] as FilterSpecification;
+const CHILD_STOP = [
+  'all',
+  ['!=', ['get', 'parent_station'], ''],
+  ['!=', ['get', 'location_type'], 1],
+];
 
 /** Matches stations only. The station-dot layer's own filter. */
 export const STATION_FILTER: FilterSpecification = [
@@ -49,7 +49,7 @@ export const STATION_FILTER: FilterSpecification = [
 
 /**
  * Compose the station-dot filter with the active stop filter. Passing null
- * (the default filter is in force) leaves the plain station match.
+ * (no stop filter) leaves the plain station match.
  */
 export function stationDotFilter(
   active: FilterSpecification | null
@@ -104,41 +104,85 @@ export function specialOnly(
 }
 
 /**
- * The two nested zoom bands the stop layers fade through:
+ * The nested zoom bands the stop layers fade through:
  *
  *   < stationMin   nothing but special stops
- *   ~ stationMax   stations and child nodes have faded in
+ *   ~ stationMax   stations have faded in
  *   ~ stopMax      plain stops (location_type 0) have faded in
+ *   ~ childMax     a station's children have faded in, with its internals
+ *                  (`station-internals.ts`)
  *
  * Stations get the gentler band because they're far more spaced out: a
  * zoomed-out view of them still reads as a network, where the same view of
  * every plain stop reads as a pile of dots.
  *
- * A feed with only a handful of stops turns the fade off (`faded: false`)
- * rather than changing the zooms: it still needs `stopMax` as the top of the
- * click-area ramp.
+ * A feed with only a handful of stops turns the first three off (`faded:
+ * false`) rather than changing the zooms: it still needs `stopMax` as the top
+ * of the click-area ramp. The child band always applies. Its exemption is its
+ * own (`childSpecial`): a stop on a spotlighted route stays drawn zoomed out,
+ * but its platforms should not.
  */
 export interface StopFadeBands {
   stationMin: number;
   stationMax: number;
   stopMin: number;
   stopMax: number;
+  childMin: number;
+  childMax: number;
+}
+
+/** Zoom at which the click area reaches its largest radius. */
+const CLICK_AREA_TOP_ZOOM = 19;
+
+/** Throws unless the bands are in order, as `interpolate` needs. */
+function checkBands(bands: StopFadeBands): void {
+  const zooms = [
+    bands.stationMin,
+    bands.stationMax,
+    bands.stopMin,
+    bands.stopMax,
+    bands.childMin,
+    bands.childMax,
+    CLICK_AREA_TOP_ZOOM,
+  ];
+  if (zooms.some((z, i) => i > 0 && z <= zooms[i - 1])) {
+    throw new Error(`[layer-specs] stop fade bands out of order: ${zooms}`);
+  }
+}
+
+/** `value`, or `hidden` for a child stop that is not exempt. */
+function childGate(
+  childSpecial: ExpressionSpecification,
+  value: unknown,
+  hidden: number
+): unknown {
+  return ['case', ['all', CHILD_STOP, ['!', childSpecial]], hidden, value];
 }
 
 /**
- * Opacity for the stop layers. Special stops are exempt at every zoom. When
- * `dim` is set (route spotlight active), non-special stops top out at `dim`
- * rather than 1.
+ * Opacity for the stop layers. Special stops are exempt from the first three
+ * bands at every zoom, `childSpecial` ones from the child band. When `dim` is
+ * set (route spotlight active), non-special stops top out at `dim` rather
+ * than 1.
  */
 export function stopFadeOpacity(
   special: ExpressionSpecification,
+  childSpecial: ExpressionSpecification,
   bands: StopFadeBands,
   faded: boolean,
   dim: number | null
 ): ExpressionSpecification {
+  checkBands(bands);
   const fullZoom = dim === null ? 1 : specialOrDim(special, dim);
+  const gate = (value: unknown) => childGate(childSpecial, value, 0);
+  const childBand = [bands.childMin, gate(fullZoom), bands.childMax, fullZoom];
   if (!faded) {
-    return fullZoom as unknown as ExpressionSpecification;
+    return [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      ...childBand,
+    ] as unknown as ExpressionSpecification;
   }
   const stationsOnly = [
     'case',
@@ -153,13 +197,14 @@ export function stopFadeOpacity(
     ['linear'],
     ['zoom'],
     bands.stationMin,
-    specialOnly(special),
+    gate(specialOnly(special)),
     bands.stationMax,
-    stationsOnly,
+    gate(stationsOnly),
     bands.stopMin,
-    stationsOnly,
+    gate(stationsOnly),
     bands.stopMax,
-    fullZoom,
+    gate(fullZoom),
+    ...childBand,
   ] as unknown as ExpressionSpecification;
 }
 
@@ -200,11 +245,28 @@ export function stationFadeOpacity(
  */
 export function stopClickAreaRadius(
   special: ExpressionSpecification,
+  childSpecial: ExpressionSpecification,
   bands: StopFadeBands,
   faded: boolean,
   radius: number
 ): ExpressionSpecification {
-  const highZoom = [bands.stopMax, radius, 19, radius * 1.6];
+  checkBands(bands);
+  const gate = (value: unknown) => childGate(childSpecial, value, 0);
+  // The radius grows linearly from `stopMax` to the top zoom.
+  const at = (zoom: number) =>
+    radius +
+    (radius * 0.6 * (zoom - bands.stopMax)) /
+      (CLICK_AREA_TOP_ZOOM - bands.stopMax);
+  const highZoom = [
+    bands.stopMax,
+    gate(radius),
+    bands.childMin,
+    gate(at(bands.childMin)),
+    bands.childMax,
+    at(bands.childMax),
+    CLICK_AREA_TOP_ZOOM,
+    radius * 1.6,
+  ];
   if (!faded) {
     return [
       'interpolate',
@@ -226,11 +288,11 @@ export function stopClickAreaRadius(
     ['linear'],
     ['zoom'],
     bands.stationMin,
-    ['case', special, radius, 0],
+    gate(['case', special, radius, 0]),
     bands.stationMax,
-    stationsOnly,
+    gate(stationsOnly),
     bands.stopMin,
-    stationsOnly,
+    gate(stationsOnly),
     ...highZoom,
   ] as unknown as ExpressionSpecification;
 }
