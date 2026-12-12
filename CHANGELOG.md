@@ -1,3 +1,9 @@
+## v11.1.1 (2026-12-12)
+
+### Fix
+
+- **testing**: basemap fixture from OpenFreeMap positron and dark
+
 ## v11.1.0 (2026-12-12)
 
 ### Feat
