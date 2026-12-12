@@ -1,3 +1,33 @@
+## v11.0.0 (2026-12-12)
+
+### BREAKING CHANGE
+
+- IssueListRow.tag is removed
+
+### Feat
+
+- **gtfs**: formatBytes switches to GB past 1024 MB
+- **ui**: make the whole Check issue row open the issue, rule line included
+- **ui**: GTFS names styled in field labels, tooltips, Check lists and catalog strings
+- **i18n**: backticks mark GTFS names in catalog strings, t.html() styles them
+- **ui**: shared .gtfs-name style for file and column names
+- **ui**: issue rule on a second row with its id and severity
+- **ui**: drop the check icon on selected Check instance rows
+- **ui**: apply button text comes from the action, per selected row
+- **ui**: one apply button for Check fixes, with a choice when there are several
+- **ui**: Check instance rows select by highlight and check icon, no checkboxes
+- **ui**: calmer Check issue rows
+- **ui**: compact, subtler navbar count badges
+- **gtfs**: timetables from site route data
+- **gtfs**: service rules, day types and the window from today
+- **i18n**: defineCatalog over the catalog's own locales and plural categories
+
+### Fix
+
+- **testing**: load @playwright/test and @argos-ci/playwright from the consumer's root
+- **ui**: wrap the instance list header so a long GTFS-name title does not break per character
+- **gtfs**: fold cyclic patterns with the busiest pattern's order first
+
 ## v10.1.0 (2026-12-09)
 
 ### Feat
