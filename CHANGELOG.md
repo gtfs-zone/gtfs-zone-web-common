@@ -1,3 +1,9 @@
+## v12.0.1 (2026-12-12)
+
+### Fix
+
+- **notifications**: remove toasts by id and clear capped toasts from the DOM
+
 ## v12.0.0 (2026-12-12)
 
 ### BREAKING CHANGE
