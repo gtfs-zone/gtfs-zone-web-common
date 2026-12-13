@@ -21,6 +21,13 @@ import type { MapAppearance } from './basemap-control';
 import { AutoZoom } from './auto-zoom';
 import { MAP_MAX_ZOOM } from './basemap-styles';
 import { fitPadding } from './fit-padding';
+import {
+  cornersToBBox,
+  fittableBounds,
+  fittablePoint,
+  unionBBox,
+  type Corners,
+} from '../util/bbox';
 import { SearchPlaceMarker } from './place-search';
 import type { PlacePayload } from './place-search';
 import {
@@ -65,17 +72,14 @@ const DEFAULT_VIEW: MapView = {
   pitch: 0,
 };
 
-type Bounds = [[number, number], [number, number]];
+/** The box around both, either of which may be null; null if it reaches 0,0. */
+function unionBounds(a: Corners | null, b: Corners | null): Corners | null {
+  return fittableBounds(unionBBox(cornersToBBox(a), cornersToBBox(b)));
+}
 
-/** The box around both, either of which may be null. */
-function unionBounds(a: Bounds | null, b: Bounds | null): Bounds | null {
-  if (!a || !b) {
-    return a ?? b;
-  }
-  return [
-    [Math.min(a[0][0], b[0][0]), Math.min(a[0][1], b[0][1])],
-    [Math.max(a[1][0], b[1][0]), Math.max(a[1][1], b[1][1])],
-  ];
+/** The corners when they may be fitted: finite and not reaching 0,0. */
+function fittable(bounds: Corners | null): Corners | null {
+  return fittableBounds(cornersToBBox(bounds));
 }
 
 /**
@@ -341,7 +345,7 @@ export abstract class RtMapController<
     this.whenLoaded(() => {
       this.layers.setVehicles(positions);
       if (this.fitVehiclesPending) {
-        const bounds = this.layers.vehicleBounds();
+        const bounds = fittable(this.layers.vehicleBounds());
         if (bounds) {
           this.fitVehiclesPending = false;
           this.map.fitBounds(bounds, { padding: this.padding(), maxZoom: 15 });
@@ -352,9 +356,10 @@ export abstract class RtMapController<
       // by auto-zoom: pressing Follow is a request for camera movement, not a
       // navigation.
       const v = this.following?.(positions);
-      if (v && hasPosition(v)) {
+      const center = v && hasPosition(v) ? fittablePoint([v.lon, v.lat]) : null;
+      if (center) {
         this.map.easeTo({
-          center: [v.lon, v.lat],
+          center,
           duration: FOLLOW_DURATION,
           essential: true,
         });
@@ -395,7 +400,7 @@ export abstract class RtMapController<
    * freshly loaded feed has to frame itself or the map opens on nothing.
    */
   private fitFeed(): void {
-    const bounds = this.layers.feedBounds();
+    const bounds = fittable(this.layers.feedBounds());
     if (!bounds) {
       return;
     }
@@ -460,7 +465,7 @@ export abstract class RtMapController<
   /** Unfocus and frame the whole feed, mirroring how a route frames itself. */
   protected focusHome(): void {
     this.layers.setFocus(null);
-    const bounds = this.layers.feedBounds();
+    const bounds = fittable(this.layers.feedBounds());
     if (bounds) {
       this.autoZoom.fitBounds(this.map, new maplibregl.LngLatBounds(bounds), {
         padding: this.padding(),
@@ -589,7 +594,8 @@ export abstract class RtMapController<
   }
 
   /** Frame bounds whenever auto-zoom allows it. */
-  protected fitFocusBounds(bounds: Bounds | null): void {
+  protected fitFocusBounds(corners: Corners | null): void {
+    const bounds = fittable(corners);
     if (!bounds) {
       return;
     }
@@ -607,7 +613,8 @@ export abstract class RtMapController<
    * moves the camera to it, even when it is already visible, so a panel click
    * never feels like it did nothing.
    */
-  private easeToPoint(point: [number, number] | null): void {
+  private easeToPoint(target: [number, number] | null): void {
+    const point = fittablePoint(target);
     if (!point) {
       return;
     }

@@ -17,7 +17,8 @@ import { feedServiceDate, serviceDayStart } from './feed-time';
 import type { VehiclePosition } from './rt-types';
 import type { ServiceWindow } from './store/scheduled-vehicles';
 import type { DayTrip } from './store/feed-queries';
-import type { BBox, RouteTileStyle, StopTilesIndexed } from './store/map-tiles';
+import type { RouteTileStyle, StopTilesIndexed } from './store/map-tiles';
+import { unionBBox, type BBox } from '../util/bbox';
 
 /** Verbatim CSV rows, kept so object pages can dump every column. */
 export type RawRow = Record<string, string>;
@@ -777,19 +778,7 @@ export class GTFSScheduled extends EventTarget {
     const routes = await this.store.call('indexRouteTiles', styles);
     this.stopTiles = await this.store.call('indexStopTiles');
     this.routeBounds = new Map(Object.entries(routes.bounds));
-    let bbox = routes.bbox;
-    const s = this.stopTiles.bbox;
-    if (s) {
-      bbox = bbox
-        ? [
-            Math.min(bbox[0], s[0]),
-            Math.min(bbox[1], s[1]),
-            Math.max(bbox[2], s[2]),
-            Math.max(bbox[3], s[3]),
-          ]
-        : s;
-    }
-    this.mapBounds = bbox;
+    this.mapBounds = unionBBox(routes.bbox, this.stopTiles.bbox);
   }
 
   private ingestAgencies(rows: RawRow[]): void {

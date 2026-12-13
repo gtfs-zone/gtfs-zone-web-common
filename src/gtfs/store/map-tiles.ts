@@ -18,11 +18,9 @@ import { fromGeojsonVt } from '@maplibre/vt-pbf';
 import type { FeedStore } from './feed-store';
 import { buildStopCoordResolver, type PathwayEdge } from '../stop-coords';
 import { routeGeometries } from './feed-queries';
+import { extendBBox, unionBBox, type BBox } from '../../util/bbox';
 
 export type TileLayer = 'routes' | 'stops';
-
-/** [west, south, east, north] */
-export type BBox = [number, number, number, number];
 
 /** How the main thread draws a route: its resolved colors and paint order. */
 export interface RouteTileStyle {
@@ -138,37 +136,9 @@ function simplifyCoords(coords: Float64Array, tolerance: number): Float64Array {
 /** Grow `box` (or start one) to cover the flat points in `coords`. */
 function extend(box: BBox | null, coords: ArrayLike<number>): BBox | null {
   for (let i = 0; i < coords.length; i += 2) {
-    const x = coords[i];
-    const y = coords[i + 1];
-    if (!box) {
-      box = [x, y, x, y];
-      continue;
-    }
-    if (x < box[0]) {
-      box[0] = x;
-    }
-    if (y < box[1]) {
-      box[1] = y;
-    }
-    if (x > box[2]) {
-      box[2] = x;
-    }
-    if (y > box[3]) {
-      box[3] = y;
-    }
+    box = extendBBox(box, coords[i], coords[i + 1]);
   }
   return box;
-}
-
-function union(a: BBox | null, b: BBox): BBox {
-  return a
-    ? [
-        Math.min(a[0], b[0]),
-        Math.min(a[1], b[1]),
-        Math.max(a[2], b[2]),
-        Math.max(a[3], b[3]),
-      ]
-    : [...b];
 }
 
 /** Zoom of the Morton grid: the stop tiles' max zoom. */
@@ -252,7 +222,7 @@ export class MapTiles {
       const b = extend(null, g.coords);
       if (b) {
         bounds[g.routeId] = b;
-        bbox = union(bbox, b);
+        bbox = unionBBox(bbox, b);
       }
       lines += g.lineStarts.length;
       points += g.coords.length / 2;
@@ -357,7 +327,7 @@ export class MapTiles {
       if (!p) {
         continue;
       }
-      bbox = extend(bbox, p);
+      bbox = extendBBox(bbox, p[0], p[1]);
       drawn.push(i);
       wx.push(worldX(p[0]));
       wy.push(worldY(p[1]));

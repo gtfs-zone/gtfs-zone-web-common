@@ -10,6 +10,12 @@ import type {
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import type { RtExtras, RtShapeRecord, RtStopRecord } from '../gtfs/rt-types';
+import {
+  extendBBox,
+  fittableBounds,
+  type BBox,
+  type Corners,
+} from '../util/bbox';
 
 const RT_SHAPES_SOURCE = 'rt-shapes';
 const RT_STOPS_SOURCE = 'rt-stops';
@@ -29,8 +35,6 @@ const STOP_FILL = '#ffffff';
 const CLICK_RADIUS = 15;
 
 const FOCUSED: ExpressionSpecification = ['==', ['get', 'focused'], true];
-
-type Bounds = [[number, number], [number, number]];
 
 export class RtExtrasLayers {
   private stops = new Map<string, RtStopRecord>();
@@ -88,7 +92,7 @@ export class RtExtrasLayers {
       : null;
   }
 
-  shapeBounds(shapeId: string): Bounds | null {
+  shapeBounds(shapeId: string): Corners | null {
     return bounds(this.shapes.get(shapeId)?.coordinates ?? []);
   }
 
@@ -212,20 +216,10 @@ export class RtExtrasLayers {
   }
 }
 
-function bounds(coordinates: [number, number][]): Bounds | null {
-  if (coordinates.length === 0) {
-    return null;
-  }
-  let [west, south] = coordinates[0];
-  let [east, north] = coordinates[0];
+function bounds(coordinates: [number, number][]): Corners | null {
+  let box: BBox | null = null;
   for (const [lon, lat] of coordinates) {
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
-    south = Math.min(south, lat);
-    north = Math.max(north, lat);
+    box = extendBBox(box, lon, lat);
   }
-  return [
-    [west, south],
-    [east, north],
-  ];
+  return fittableBounds(box);
 }
