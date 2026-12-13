@@ -269,7 +269,7 @@ export class FeedStore {
           if (!empty) {
             s.setHeader(cols);
           }
-          this.shapeCols = cols;
+          this.shapeCols = [...cols];
         },
         rows: (batch, lines) => {
           for (let i = 0; i < batch.length; i++) {
@@ -830,15 +830,18 @@ export class FeedStore {
     this.ready();
     const o = this.shapeOverrides.get(shapeId);
     if (o) {
-      return o.map((r) => {
-        const row = { ...r };
-        for (const c of this.shapeCols) {
-          row[c] ??= '';
-        }
-        return row;
-      });
+      return o.map((r) => this.completeShapeRow({ ...r }));
     }
-    return this.shapes?.shapeRows(shapeId) ?? [];
+    return (this.shapes?.shapeRows(shapeId) ?? []).map((r) =>
+      this.completeShapeRow(r)
+    );
+  }
+
+  private completeShapeRow(row: Row): Row {
+    for (const c of this.shapeCols) {
+      row[c] ??= '';
+    }
+    return row;
   }
 
   /** [lon, lat, ...] of a shape, sorted by shape_pt_sequence. */

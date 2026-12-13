@@ -427,6 +427,25 @@ describe('FeedStore edits', () => {
     assert.equal(store.stopTimesForTrip('T1')[0].stop_headsign, 'Out');
   });
 
+  it('keeps the base shapes header when an edit adds a column', async () => {
+    const { store } = await load(BASE);
+    const header = [...store.shapes!.cols];
+    store.setShape(
+      'SH1',
+      store.shapeRows('SH1').map((r) => ({ ...r, shape_dist_traveled: '0' }))
+    );
+    assert.deepEqual(store.shapes!.cols, header);
+    assert.deepEqual(
+      store
+        .shapeRows('SH2')
+        .map((r) => [r.shape_pt_lat, r.shape_dist_traveled]),
+      [
+        ['52.51', ''],
+        ['-0.0', ''],
+      ]
+    );
+  });
+
   it('overrides and removes shapes', async () => {
     const { store } = await load(BASE);
     store.setShape('SH1', [
