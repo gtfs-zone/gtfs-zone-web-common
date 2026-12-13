@@ -246,7 +246,7 @@ export class FeedStore {
           if (!empty) {
             b.setHeader(cols);
           }
-          this.stopTimesCols = cols;
+          this.stopTimesCols = [...cols];
         },
         rows: (batch, lines) => {
           for (let i = 0; i < batch.length; i++) {
