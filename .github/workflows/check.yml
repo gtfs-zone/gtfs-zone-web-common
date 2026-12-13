@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   check:
-    uses: gtfs-zone/.github/.github/workflows/node-check.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
+    uses: gtfs-zone/.github/.github/workflows/node-check.yml@0ba5f59c7216c9e665d9bc6af135408c9c7b64c1 # main
 
   commits:
     if: github.event_name == 'pull_request'
-    uses: gtfs-zone/.github/.github/workflows/commit-check.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
+    uses: gtfs-zone/.github/.github/workflows/commit-check.yml@0ba5f59c7216c9e665d9bc6af135408c9c7b64c1 # main
