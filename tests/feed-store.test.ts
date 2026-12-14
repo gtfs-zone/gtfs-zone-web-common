@@ -409,6 +409,43 @@ describe('FeedStore edits', () => {
     assert.deepEqual(store.tripsWithStopTimes().sort(), ['T1', 'T2', 'T3']);
   });
 
+  it('reads unedited trips after an edit adds a stop_times column', async () => {
+    const { store } = await load(BASE);
+    const rows = store
+      .stopTimesForTrip('T1')
+      .map((r) => ({ ...r, stop_headsign: 'Out' }));
+    store.setTripStopTimes('T1', rows);
+    const t2 = store.stopTimesForTrip('T2');
+    assert.deepEqual(
+      t2.map((r) => [r.stop_id, r.departure_time, r.stop_headsign]),
+      [
+        ['S1', '8:30:00', ''],
+        ['S2', '08:36:00', ''],
+        ['S3', '25:10:00', ''],
+      ]
+    );
+    assert.equal(store.stopTimesForTrip('T1')[0].stop_headsign, 'Out');
+  });
+
+  it('keeps the base shapes header when an edit adds a column', async () => {
+    const { store } = await load(BASE);
+    const header = [...store.shapes!.cols];
+    store.setShape(
+      'SH1',
+      store.shapeRows('SH1').map((r) => ({ ...r, shape_dist_traveled: '0' }))
+    );
+    assert.deepEqual(store.shapes!.cols, header);
+    assert.deepEqual(
+      store
+        .shapeRows('SH2')
+        .map((r) => [r.shape_pt_lat, r.shape_dist_traveled]),
+      [
+        ['52.51', ''],
+        ['-0.0', ''],
+      ]
+    );
+  });
+
   it('overrides and removes shapes', async () => {
     const { store } = await load(BASE);
     store.setShape('SH1', [
