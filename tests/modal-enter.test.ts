@@ -5,7 +5,8 @@
  * `btn-error`; `enterAction: null` opts out. Enter clicks the first enabled
  * `data-modal-primary` button (body ones included) of the topmost modal only,
  * and is left alone where a control owns it, during IME composition, with a
- * modifier, on repeat, or once prevented. Documented on `showModal` in
+ * modifier, on repeat, or once prevented. A second Enter while an action is
+ * pending does not run it again. Documented on `showModal` in
  * `src/ui/modal-utils.ts`.
  */
 import { afterEach, describe, it, vi } from 'vitest';
@@ -283,5 +284,67 @@ describe('Enter in a modal', () => {
     const e = pressEnter(box(modal));
     assert.equal(primary.calls, 0);
     assert.equal(e.defaultPrevented, false);
+  });
+});
+
+describe('Enter while an action is pending', () => {
+  function deferred(): { promise: Promise<void>; resolve: () => void } {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  it('runs an async primary once for a double Enter', async () => {
+    const gate = deferred();
+    let calls = 0;
+    const { modal, done } = open({
+      actions: [
+        {
+          label: 'Save',
+          className: 'btn-primary',
+          onClick: async () => {
+            calls++;
+            await gate.promise;
+          },
+        },
+      ],
+    });
+    pressEnter(box(modal));
+    pressEnter(box(modal));
+    assert.equal(calls, 1);
+    gate.resolve();
+    await done;
+    assert.equal(calls, 1);
+    assert.equal(modal.isConnected, false);
+  });
+
+  it('runs again after an action that kept the modal open', async () => {
+    const gate = deferred();
+    let calls = 0;
+    const { modal } = open({
+      actions: [
+        {
+          label: 'Save',
+          className: 'btn-primary',
+          onClick: async () => {
+            calls++;
+            await gate.promise;
+            return true;
+          },
+        },
+      ],
+    });
+    pressEnter(box(modal));
+    // Content re-enabling its buttons mid-action must not open a second run.
+    modal
+      .querySelectorAll<HTMLButtonElement>('button')
+      .forEach((b) => (b.disabled = false));
+    pressEnter(box(modal));
+    assert.equal(calls, 1);
+    gate.resolve();
+    await gate.promise;
+    await Promise.resolve();
+    pressEnter(box(modal));
+    assert.equal(calls, 2);
   });
 });

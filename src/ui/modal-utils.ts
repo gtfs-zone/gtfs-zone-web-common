@@ -337,11 +337,24 @@ export async function showModal(options: {
 
     shared.stack.push({ el: modal, close });
 
+    // Disabling the buttons alone does not stop a re-run: Escape calls
+    // triggerAction directly, and content may re-enable its buttons while the
+    // action is still pending.
+    let pending = false;
     const triggerAction = async (idx: number): Promise<void> => {
+      if (pending) {
+        return;
+      }
+      pending = true;
       modal
         .querySelectorAll('button')
         .forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      const keepOpen = await options.actions[idx].onClick();
+      let keepOpen: boolean | void;
+      try {
+        keepOpen = await options.actions[idx].onClick();
+      } finally {
+        pending = false;
+      }
       if (keepOpen === true) {
         modal
           .querySelectorAll('button')
