@@ -57,8 +57,10 @@ export class FeedProgressIndicator {
   private createLoadingIndicator(): HTMLElement {
     const indicator = document.createElement('div');
     indicator.id = 'global-loading-indicator';
+    // Invisible once slid away: the spinner otherwise keeps repainting the
+    // whole page every frame, which a long list on screen makes costly.
     indicator.className =
-      'fixed top-0 left-0 right-0 z-50 bg-primary text-primary-content px-4 py-2 transform -translate-y-full transition-transform duration-300 ease-in-out';
+      'fixed top-0 left-0 right-0 z-50 bg-primary text-primary-content px-4 py-2 -translate-y-full invisible transition-[translate,visibility] duration-300 ease-in-out';
     indicator.innerHTML = `
       <div class="flex items-center justify-center space-x-3">
         <span class="loading loading-spinner loading-sm"></span>
@@ -192,7 +194,7 @@ export class FeedProgressIndicator {
 
   private showLoadingIndicator(): void {
     if (this.loadingElement) {
-      this.loadingElement.classList.remove('-translate-y-full');
+      this.loadingElement.classList.remove('-translate-y-full', 'invisible');
       this.loadingElement.classList.add('translate-y-0');
     }
   }
@@ -200,7 +202,7 @@ export class FeedProgressIndicator {
   private hideLoadingIndicator(): void {
     if (this.loadingElement) {
       this.loadingElement.classList.remove('translate-y-0');
-      this.loadingElement.classList.add('-translate-y-full');
+      this.loadingElement.classList.add('-translate-y-full', 'invisible');
     }
   }
 }

@@ -454,6 +454,8 @@ function renderShell(
     `
     : '';
   const actions = renderActionBar(options.actions ?? [], chosen, group);
+  // The scroller's opaque background lets Chrome scroll it on the compositor
+  // at 1x DPI; transparent, every scroll frame re-layerizes all drawn rows.
   return `
     <div class="flex flex-col gap-2 min-h-0 h-full">
       <div class="flex flex-wrap items-center gap-2">
@@ -469,7 +471,7 @@ function renderShell(
         ${selectTools}
       </div>
       <p class="text-xs opacity-60" data-instance-selection></p>
-      <div class="min-h-0 flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-1 overflow-y-auto bg-base-100">
         <ul class="divide-y divide-base-200" data-instance-list></ul>
       </div>
       ${actions}
