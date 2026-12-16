@@ -774,6 +774,9 @@ async function confirmDelete(offer: StoredFeedOffer): Promise<boolean> {
         ? t('load.deleteBodyEdits', { count: offer.edits })
         : t('load.deleteBody')
     )}</p>`,
+    // The default never picks a destructive action; asking to delete and then
+    // pressing Enter means delete.
+    enterAction: 0,
     escapeAction: 1,
     actions: [
       {
@@ -1118,9 +1121,6 @@ export async function showLoadModal<T = never>(
     actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
       <p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>`,
     escapeAction: 1,
-    // Deliberately no `enterAction`: the search box is the field most likely to
-    // have focus, and Enter there meaning "load" would fire on a half-typed
-    // query. Loading is a click.
     actions: [
       {
         label: t('common.load'),
