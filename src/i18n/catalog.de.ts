@@ -129,6 +129,8 @@ export const de: Translation<typeof en> = {
   'help.shortcuts.title': 'Tastenkürzel verwenden',
   'help.shortcuts.key': 'Taste',
   'help.shortcuts.action': 'Aktion',
+  'help.shortcuts.modalEnter': 'In einem Dialog: bestätigen',
+  'help.shortcuts.modalEscape': 'In einem Dialog: schließen',
 
   'about.versionSource': 'Version und Quellcode',
   'about.version': 'Version: {version}',

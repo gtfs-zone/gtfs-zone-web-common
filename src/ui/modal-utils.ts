@@ -183,13 +183,102 @@ export function closeModalsAbove(depth: number): void {
   }
 }
 
+function hasClass(action: ModalAction, name: string): boolean {
+  return (action.className ?? '').split(/\s+/).includes(name);
+}
+
+function resolveEnterAction(options: {
+  actions: ModalAction[];
+  enterAction?: number | null;
+}): number | null {
+  if (options.enterAction !== undefined) {
+    return options.enterAction;
+  }
+  const primary = options.actions.findIndex((a) => hasClass(a, 'btn-primary'));
+  if (primary !== -1) {
+    return primary;
+  }
+  // A lone destructive action is never the default: Enter must not delete
+  // unless the caller asks for it.
+  if (
+    options.actions.length === 1 &&
+    !hasClass(options.actions[0], 'btn-error')
+  ) {
+    return 0;
+  }
+  return null;
+}
+
+// Elements that act on Enter themselves, so Enter there is theirs, not the
+// modal's.
+const OWNS_ENTER_SELECTOR = [
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+  'button',
+  'a[href]',
+  'summary',
+  'input[type="button"]',
+  'input[type="submit"]',
+  'input[type="reset"]',
+  'input[type="file"]',
+  ...[
+    'button',
+    'link',
+    'checkbox',
+    'radio',
+    'switch',
+    'tab',
+    'option',
+    'menuitem',
+    'menuitemcheckbox',
+    'menuitemradio',
+    'combobox',
+    'listbox',
+    'treeitem',
+    'gridcell',
+    'slider',
+    'spinbutton',
+  ].map((role) => `[role="${role}"]`),
+].join(', ');
+
+/** Whether this keydown is an Enter the topmost modal should confirm on. */
+function enterConfirms(e: KeyboardEvent, modal: HTMLElement): boolean {
+  if (e.key !== 'Enter' || e.defaultPrevented) {
+    return false;
+  }
+  // 229 is what some browsers report for a key the IME is still composing.
+  if (e.isComposing || e.keyCode === 229) {
+    return false;
+  }
+  if (e.repeat || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+    return false;
+  }
+  const target = e.target;
+  if (
+    !isTopmostModal(modal) ||
+    !(target instanceof Element) ||
+    !modal.contains(target)
+  ) {
+    return false;
+  }
+  return target.closest(OWNS_ENTER_SELECTOR) === null;
+}
+
 /**
  * Show a DaisyUI modal and wait for the user to click an action.
  * Buttons are disabled while the action's onClick promise is pending.
  * If onClick returns true, the modal stays open (for validation failures).
  *
- * `enterAction`: index of the action triggered by Enter (skipped when focused
- *   element is a <button> or <textarea>).
+ * `enterAction`: index of the action Enter runs; `null` opts out. Unset, it is
+ *   the first `btn-primary` action, else a lone action that is not
+ *   `btn-error`, else none (with a warning). The chosen button carries
+ *   `data-modal-primary`, as can a button in the body; Enter clicks the first
+ *   enabled one. Enter is left alone in a textarea, select, contenteditable,
+ *   on a focused button, link or other control that owns Enter, while an IME
+ *   composes, with a modifier or on key repeat, and once content has called
+ *   `preventDefault` on it. A disabled primary does nothing; Enter never
+ *   falls through to another action.
  * `escapeAction`: index of the action triggered by Escape; also controls
  *   whether the X button is rendered.
  * `onMount`: called after the modal is in the DOM; receives a `close`
@@ -203,11 +292,12 @@ export async function showModal(options: {
   actions: ModalAction[];
   actionBarContent?: string;
   onMount?: (close: () => void) => void;
-  enterAction?: number;
+  enterAction?: number | null;
   escapeAction?: number;
   boxClassName?: string;
   bodyScroll?: boolean;
 }): Promise<void> {
+  const enterAction = resolveEnterAction(options);
   return new Promise((resolve) => {
     const modal = document.createElement('div');
     modal.className = 'modal modal-open';
@@ -221,7 +311,7 @@ export async function showModal(options: {
           ${options.actions
             .map(
               (a, i) =>
-                `<button class="btn ${a.className ?? ''}" data-idx="${i}">${a.label}</button>`
+                `<button class="btn ${a.className ?? ''}" data-idx="${i}"${i === enterAction ? ' data-modal-primary' : ''}>${a.label}</button>`
             )
             .join('')}
         </div>
@@ -247,11 +337,24 @@ export async function showModal(options: {
 
     shared.stack.push({ el: modal, close });
 
+    // Disabling the buttons alone does not stop a re-run: Escape calls
+    // triggerAction directly, and content may re-enable its buttons while the
+    // action is still pending.
+    let pending = false;
     const triggerAction = async (idx: number): Promise<void> => {
+      if (pending) {
+        return;
+      }
+      pending = true;
       modal
         .querySelectorAll('button')
         .forEach((b) => ((b as HTMLButtonElement).disabled = true));
-      const keepOpen = await options.actions[idx].onClick();
+      let keepOpen: boolean | void;
+      try {
+        keepOpen = await options.actions[idx].onClick();
+      } finally {
+        pending = false;
+      }
       if (keepOpen === true) {
         modal
           .querySelectorAll('button')
@@ -296,20 +399,32 @@ export async function showModal(options: {
       if (e.key === 'Escape' && options.escapeAction !== undefined) {
         e.preventDefault();
         void triggerAction(options.escapeAction);
-      } else if (
-        e.key === 'Enter' &&
-        options.enterAction !== undefined &&
-        !(e.target instanceof HTMLButtonElement) &&
-        !(e.target instanceof HTMLTextAreaElement)
-      ) {
-        e.preventDefault();
-        void triggerAction(options.enterAction);
+      } else if (enterConfirms(e, modal)) {
+        const primary = Array.from(
+          modal.querySelectorAll<HTMLButtonElement>(
+            'button[data-modal-primary]'
+          )
+        ).find((b) => !b.disabled);
+        if (primary) {
+          e.preventDefault();
+          primary.click();
+        }
       } else if (e.key === 'Tab') {
         trapTab(e);
       }
     };
 
     document.addEventListener('keydown', onKeydown);
+
+    if (
+      enterAction === null &&
+      options.enterAction === undefined &&
+      !modal.querySelector('[data-modal-primary]')
+    ) {
+      console.warn(
+        `[modal-utils] no Enter action for "${options.title}": mark one btn-primary or pass enterAction`
+      );
+    }
 
     if (options.escapeAction !== undefined) {
       modal
@@ -337,8 +452,8 @@ export async function showModal(options: {
         });
       });
 
-    // Default focus is the box itself, not an action button: a focused div is
-    // neither a button nor a textarea, so `enterAction` still fires on Enter.
+    // Default focus is the box itself, not an action button: a focused div
+    // does not own Enter, so Enter still runs the primary.
     // `outline-none` on the box keeps this from painting a focus ring around
     // the whole modal. Before onMount, so a caller that focuses a better
     // target still wins.

@@ -72,7 +72,17 @@ export function setHelpRuntimeData(data: HelpRuntimeData): void {
 }
 
 function buildShortcutsTable(shortcuts: ShortcutDescription[]): string {
-  const rows = shortcuts
+  const rows = [
+    ...shortcuts,
+    {
+      key: t('shortcuts.key.enter'),
+      description: t('help.shortcuts.modalEnter'),
+    },
+    {
+      key: t('shortcuts.key.escape'),
+      description: t('help.shortcuts.modalEscape'),
+    },
+  ]
     .map((s) => {
       const keyHtml = s.key
         .split('+')
