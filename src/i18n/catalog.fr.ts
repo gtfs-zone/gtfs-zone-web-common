@@ -130,6 +130,8 @@ export const fr: Translation<typeof en> = {
   'help.shortcuts.title': 'Utiliser les raccourcis clavier',
   'help.shortcuts.key': 'Touche',
   'help.shortcuts.action': 'Action',
+  'help.shortcuts.modalEnter': 'Dans une boîte de dialogue : confirmer',
+  'help.shortcuts.modalEscape': 'Dans une boîte de dialogue : fermer',
 
   'about.versionSource': 'Version et sources',
   'about.version': 'Version : {version}',

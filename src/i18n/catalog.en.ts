@@ -128,6 +128,8 @@ export const en = {
   'help.shortcuts.title': 'Using keyboard shortcuts',
   'help.shortcuts.key': 'Key',
   'help.shortcuts.action': 'Action',
+  'help.shortcuts.modalEnter': 'In a dialog: confirm',
+  'help.shortcuts.modalEscape': 'In a dialog: close',
 
   'about.versionSource': 'Version &amp; Source',
   'about.version': 'Version: {version}',
