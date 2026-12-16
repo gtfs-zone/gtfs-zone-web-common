@@ -2,7 +2,10 @@
 /**
  * Holds: Enter in a `showModal` modal runs its primary action. Unset, the
  * primary is the first `btn-primary` action, else a lone action that is not
- * `btn-error`; `enterAction: null` opts out. Documented on `showModal` in
+ * `btn-error`; `enterAction: null` opts out. Enter clicks the first enabled
+ * `data-modal-primary` button (body ones included) of the topmost modal only,
+ * and is left alone where a control owns it, during IME composition, with a
+ * modifier, on repeat, or once prevented. Documented on `showModal` in
  * `src/ui/modal-utils.ts`.
  */
 import { afterEach, describe, it, vi } from 'vitest';
@@ -102,5 +105,183 @@ describe('showModal default Enter action', () => {
     });
     assert.equal(primaryIndex(modal), undefined);
     assert.equal(warn.mock.calls.length, 0);
+  });
+});
+
+function pressEnter(
+  target: EventTarget,
+  init: KeyboardEventInit = {}
+): KeyboardEvent {
+  const e = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  target.dispatchEvent(e);
+  return e;
+}
+
+function counted(className?: string): ModalAction & { calls: number } {
+  const a = {
+    label: className ?? 'plain',
+    className,
+    calls: 0,
+    onClick: () => {
+      a.calls++;
+      return true;
+    },
+  };
+  return a;
+}
+
+function box(modal: HTMLElement): HTMLElement {
+  return modal.querySelector<HTMLElement>('.modal-box')!;
+}
+
+describe('Enter in a modal', () => {
+  it('runs the primary from the modal box and prevents the default', () => {
+    const primary = counted('btn-primary');
+    const { modal } = open({ actions: [counted(), primary] });
+    const e = pressEnter(box(modal));
+    assert.equal(primary.calls, 1);
+    assert.equal(e.defaultPrevented, true);
+  });
+
+  it('runs the primary from a text input', () => {
+    const primary = counted('btn-primary');
+    const { modal } = open({
+      body: '<input type="text" id="name">',
+      actions: [primary],
+    });
+    pressEnter(modal.querySelector('#name')!);
+    assert.equal(primary.calls, 1);
+  });
+
+  const owners: [string, string][] = [
+    ['a textarea', '<textarea id="t"></textarea>'],
+    ['a select', '<select id="t"><option>a</option></select>'],
+    [
+      'a contenteditable',
+      '<div contenteditable="true"><span id="t">x</span></div>',
+    ],
+    ['a button', '<button id="t">b</button>'],
+    ['a link', '<a id="t" href="#x">l</a>'],
+    ['a summary', '<details><summary id="t">s</summary></details>'],
+    ['a role=button', '<div role="button" tabindex="0" id="t">b</div>'],
+    [
+      'a role=option',
+      '<ul role="listbox"><li role="option" id="t">o</li></ul>',
+    ],
+    ['a role=menuitem', '<div role="menuitem" tabindex="0" id="t">m</div>'],
+    ['an input type=button', '<input type="button" id="t" value="b">'],
+    ['an input type=submit', '<input type="submit" id="t">'],
+    ['an input type=reset', '<input type="reset" id="t">'],
+    ['an input type=file', '<input type="file" id="t">'],
+  ];
+  for (const [name, body] of owners) {
+    it(`leaves Enter to ${name}`, () => {
+      const primary = counted('btn-primary');
+      const { modal } = open({ body, actions: [primary] });
+      const e = pressEnter(modal.querySelector('#t')!);
+      assert.equal(primary.calls, 0);
+      assert.equal(e.defaultPrevented, false);
+    });
+  }
+
+  const ignored: [string, KeyboardEventInit][] = [
+    ['while an IME composes', { isComposing: true }],
+    ['for keyCode 229', { keyCode: 229 }],
+    ['on key repeat', { repeat: true }],
+    ['with Shift', { shiftKey: true }],
+    ['with Ctrl', { ctrlKey: true }],
+    ['with Alt', { altKey: true }],
+    ['with Meta', { metaKey: true }],
+  ];
+  for (const [name, init] of ignored) {
+    it(`does nothing ${name}`, () => {
+      const primary = counted('btn-primary');
+      const { modal } = open({ actions: [primary] });
+      const e = pressEnter(box(modal), init);
+      assert.equal(primary.calls, 0);
+      assert.equal(e.defaultPrevented, false);
+    });
+  }
+
+  it('does nothing once content has prevented the default', () => {
+    const primary = counted('btn-primary');
+    const { modal } = open({
+      body: '<input type="text" id="t">',
+      actions: [primary],
+    });
+    const input = modal.querySelector('#t')!;
+    input.addEventListener('keydown', (e) => e.preventDefault());
+    pressEnter(input);
+    assert.equal(primary.calls, 0);
+  });
+
+  it('does nothing for a target outside the modal', () => {
+    const primary = counted('btn-primary');
+    open({ actions: [primary] });
+    const e = pressEnter(document.body);
+    assert.equal(primary.calls, 0);
+    assert.equal(e.defaultPrevented, false);
+  });
+
+  it('runs only the topmost of two stacked modals', () => {
+    const lower = counted('btn-primary');
+    const upper = counted('btn-primary');
+    const { modal: lowerModal } = open({ actions: [lower] });
+    const { modal: upperModal } = open({ actions: [upper] });
+    pressEnter(box(upperModal));
+    assert.equal(upper.calls, 1);
+    assert.equal(lower.calls, 0);
+    pressEnter(box(lowerModal));
+    assert.equal(lower.calls, 0, 'the covered modal does not act');
+  });
+
+  it('clicks a primary in the body', () => {
+    const close = counted();
+    const { modal } = open({
+      body: '<button type="button" id="apply" data-modal-primary>Apply</button>',
+      actions: [close],
+    });
+    let applied = 0;
+    modal.querySelector('#apply')!.addEventListener('click', () => applied++);
+    pressEnter(box(modal));
+    assert.equal(applied, 1);
+    assert.equal(close.calls, 0, 'the body primary comes first');
+  });
+
+  it('does not fall through to Close when the primary is disabled', () => {
+    const close = counted();
+    const { modal } = open({
+      body: '<button type="button" id="apply" data-modal-primary disabled>Apply</button>',
+      enterAction: null,
+      actions: [close],
+    });
+    const e = pressEnter(box(modal));
+    assert.equal(close.calls, 0);
+    assert.equal(e.defaultPrevented, false);
+  });
+
+  it('does nothing when the action-bar primary is disabled', () => {
+    const primary = counted('btn-primary');
+    const other = counted();
+    const { modal } = open({ actions: [other, primary] });
+    modal.querySelector<HTMLButtonElement>('[data-modal-primary]')!.disabled =
+      true;
+    const e = pressEnter(box(modal));
+    assert.equal(primary.calls, 0);
+    assert.equal(other.calls, 0);
+    assert.equal(e.defaultPrevented, false);
+  });
+
+  it('does nothing with enterAction: null', () => {
+    const primary = counted('btn-primary');
+    const { modal } = open({ enterAction: null, actions: [primary] });
+    const e = pressEnter(box(modal));
+    assert.equal(primary.calls, 0);
+    assert.equal(e.defaultPrevented, false);
   });
 });
