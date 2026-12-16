@@ -1,3 +1,24 @@
+## v13.0.0 (2026-12-16)
+
+### BREAKING CHANGE
+
+- Enter now runs a modal's primary action by default: the
+first btn-primary action, else a lone action that is not btn-error. Pass
+enterAction: null to keep Enter from running any action.
+
+### Feat
+
+- **ui**: give the guide a note tone so it reads as a passing note, not a working dialog
+- **ui**: list Enter and Esc in dialogs on the shortcuts page
+- **ui**: let Enter load a feed and confirm deleting a stored one
+- **ui**: close an open colour or date popover on Enter
+- **ui**: leave Enter to controls that own it and click the modal's primary
+- **ui**: give every modal a default Enter action
+
+### Fix
+
+- **ui**: run a modal action once while it is pending
+
 ## v12.0.2 (2026-12-16)
 
 ### Fix
