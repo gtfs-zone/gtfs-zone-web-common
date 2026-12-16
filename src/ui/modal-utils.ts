@@ -183,13 +183,41 @@ export function closeModalsAbove(depth: number): void {
   }
 }
 
+function hasClass(action: ModalAction, name: string): boolean {
+  return (action.className ?? '').split(/\s+/).includes(name);
+}
+
+function resolveEnterAction(options: {
+  actions: ModalAction[];
+  enterAction?: number | null;
+}): number | null {
+  if (options.enterAction !== undefined) {
+    return options.enterAction;
+  }
+  const primary = options.actions.findIndex((a) => hasClass(a, 'btn-primary'));
+  if (primary !== -1) {
+    return primary;
+  }
+  // A lone destructive action is never the default: Enter must not delete
+  // unless the caller asks for it.
+  if (
+    options.actions.length === 1 &&
+    !hasClass(options.actions[0], 'btn-error')
+  ) {
+    return 0;
+  }
+  return null;
+}
+
 /**
  * Show a DaisyUI modal and wait for the user to click an action.
  * Buttons are disabled while the action's onClick promise is pending.
  * If onClick returns true, the modal stays open (for validation failures).
  *
- * `enterAction`: index of the action triggered by Enter (skipped when focused
- *   element is a <button> or <textarea>).
+ * `enterAction`: index of the action Enter runs; `null` opts out. Unset, it is
+ *   the first `btn-primary` action, else a lone action that is not
+ *   `btn-error`, else none (with a warning). The chosen button carries
+ *   `data-modal-primary`, as can a button in the body.
  * `escapeAction`: index of the action triggered by Escape; also controls
  *   whether the X button is rendered.
  * `onMount`: called after the modal is in the DOM; receives a `close`
@@ -203,11 +231,12 @@ export async function showModal(options: {
   actions: ModalAction[];
   actionBarContent?: string;
   onMount?: (close: () => void) => void;
-  enterAction?: number;
+  enterAction?: number | null;
   escapeAction?: number;
   boxClassName?: string;
   bodyScroll?: boolean;
 }): Promise<void> {
+  const enterAction = resolveEnterAction(options);
   return new Promise((resolve) => {
     const modal = document.createElement('div');
     modal.className = 'modal modal-open';
@@ -221,7 +250,7 @@ export async function showModal(options: {
           ${options.actions
             .map(
               (a, i) =>
-                `<button class="btn ${a.className ?? ''}" data-idx="${i}">${a.label}</button>`
+                `<button class="btn ${a.className ?? ''}" data-idx="${i}"${i === enterAction ? ' data-modal-primary' : ''}>${a.label}</button>`
             )
             .join('')}
         </div>
@@ -298,18 +327,28 @@ export async function showModal(options: {
         void triggerAction(options.escapeAction);
       } else if (
         e.key === 'Enter' &&
-        options.enterAction !== undefined &&
+        enterAction !== null &&
         !(e.target instanceof HTMLButtonElement) &&
         !(e.target instanceof HTMLTextAreaElement)
       ) {
         e.preventDefault();
-        void triggerAction(options.enterAction);
+        void triggerAction(enterAction);
       } else if (e.key === 'Tab') {
         trapTab(e);
       }
     };
 
     document.addEventListener('keydown', onKeydown);
+
+    if (
+      enterAction === null &&
+      options.enterAction === undefined &&
+      !modal.querySelector('[data-modal-primary]')
+    ) {
+      console.warn(
+        `[modal-utils] no Enter action for "${options.title}": mark one btn-primary or pass enterAction`
+      );
+    }
 
     if (options.escapeAction !== undefined) {
       modal
