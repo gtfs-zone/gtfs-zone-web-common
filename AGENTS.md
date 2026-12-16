@@ -68,6 +68,12 @@ These apply here and in every consumer:
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
   `setIssueNavbarBadge` (`ui/issue-list`) for a Check count: compact text,
   full count in the tooltip, never a raw `textContent`.
+- Enter in a modal runs its primary action (`showModal`: the first
+  `btn-primary`, else Close where that is the only action); a destructive
+  action runs on Enter only through an explicit `enterAction`. A control
+  that owns Enter (an inline editor, a picker, a popover) calls
+  `preventDefault` on it so the modal leaves it alone. A primary button in
+  the modal body carries `data-modal-primary`.
 - Disable, don't hide, conditional action buttons: render the control
   `disabled`, with a `title` saying why.
 - A row or column naming a GTFS or GTFS-RT field is labelled through
