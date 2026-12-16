@@ -54,6 +54,11 @@ export interface SidebarModalConfig {
   /** Entry to open on. Falls back to the first entry. */
   initialId?: string;
   boxClassName?: string;
+  /**
+   * `note` swaps the box and menu surfaces, so a modal read once and closed
+   * (the guide) looks apart from the working dialogs.
+   */
+  variant?: 'note';
   closeLabel?: string;
   /**
    * Called after each pane render with that render's own wrapper element, for
@@ -120,7 +125,8 @@ function renderSidebar(
     })
     .join('');
 
-  return `<ul class="menu menu-sm bg-base-200 rounded-box w-full flex-nowrap">${ungrouped.map(item).join('')}${grouped}</ul>`;
+  const menuBg = config.variant === 'note' ? 'bg-base-100' : 'bg-base-200';
+  return `<ul class="menu menu-sm ${menuBg} rounded-box w-full flex-nowrap">${ungrouped.map(item).join('')}${grouped}</ul>`;
 }
 
 /**
@@ -252,7 +258,7 @@ export async function showSidebarModal(
     ],
     escapeAction: 0,
     bodyScroll: false,
-    boxClassName: `${config.boxClassName ?? 'max-w-6xl w-11/12'} h-[80vh]`,
+    boxClassName: `${config.boxClassName ?? 'max-w-6xl w-11/12'} h-[80vh]${config.variant === 'note' ? ' bg-base-200' : ''}`,
     onMount: (close) => {
       closeModal = close;
       void refresh();

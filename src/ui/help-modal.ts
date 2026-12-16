@@ -125,6 +125,7 @@ export async function showHelpModal(
       groupLabel: groupLabel,
       initialId,
       boxClassName: 'max-w-4xl w-11/12',
+      variant: 'note',
       closeLabel: options?.continueLabel,
       onSelect: options?.onSelect,
       selectRef: sidebarSelect,
