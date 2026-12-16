@@ -1,3 +1,12 @@
+## v12.0.2 (2026-12-16)
+
+### Fix
+
+- **ui**: stop idle repaints and slow scrolling in long lists
+- **map**: never fit or zoom to a 0,0 point or a box reaching it
+- **store**: copy the shapes header in the sink
+- **store**: copy the stop_times header in the sink
+
 ## v12.0.1 (2026-12-12)
 
 ### Fix
