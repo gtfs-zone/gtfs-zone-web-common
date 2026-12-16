@@ -448,6 +448,15 @@ export function openCalendar(
       e.preventDefault();
       e.stopPropagation();
       close();
+    } else if (
+      e.key === 'Enter' &&
+      !(e.target instanceof Node && popover.contains(e.target))
+    ) {
+      // Enter in the anchor closes the popover instead of confirming the modal
+      // behind it. Prevented, not stopped: the anchor's own Enter handler (an
+      // inline editor committing) still has to run.
+      e.preventDefault();
+      close();
     }
   };
 

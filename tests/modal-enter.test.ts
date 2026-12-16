@@ -6,8 +6,9 @@
  * `data-modal-primary` button (body ones included) of the topmost modal only,
  * and is left alone where a control owns it, during IME composition, with a
  * modifier, on repeat, or once prevented. A second Enter while an action is
- * pending does not run it again. Documented on `showModal` in
- * `src/ui/modal-utils.ts`.
+ * pending does not run it again. An open colour or date popover takes Enter
+ * to close itself instead. Documented on `showModal` in
+ * `src/ui/modal-utils.ts` and in AGENTS.md (UI conventions).
  */
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
@@ -17,6 +18,8 @@ import {
   showModal,
   type ModalAction,
 } from '../src/ui/modal-utils';
+import { HEX_COLOR_CODEC, openColorPicker } from '../src/ui/color-input';
+import { ISO_DATE_CODEC, openCalendar } from '../src/ui/calendar-input';
 
 type ShowOptions = Parameters<typeof showModal>[0];
 
@@ -346,5 +349,58 @@ describe('Enter while an action is pending', () => {
     await Promise.resolve();
     pressEnter(box(modal));
     assert.equal(calls, 2);
+  });
+});
+
+describe('Enter with a popover open over a modal', () => {
+  function modalWithInput(): {
+    modal: HTMLElement;
+    input: HTMLInputElement;
+    primary: ReturnType<typeof counted>;
+  } {
+    const primary = counted('btn-primary');
+    const { modal } = open({
+      body: '<input type="text" />',
+      actions: [primary],
+    });
+    return { modal, input: modal.querySelector('input')!, primary };
+  }
+
+  it('closes the colour popover and leaves the modal open', () => {
+    const { input, primary } = modalWithInput();
+    let closed = 0;
+    openColorPicker(input, {
+      codec: HEX_COLOR_CODEC,
+      value: '',
+      nativeInput: document.createElement('input'),
+      onPick: () => {},
+      onClose: () => closed++,
+    });
+    const e = pressEnter(input);
+    assert.equal(closed, 1);
+    assert.equal(primary.calls, 0);
+    assert.equal(e.defaultPrevented, true);
+    assert.equal(document.querySelector('.color-input-popover'), null);
+    pressEnter(input);
+    assert.equal(primary.calls, 1);
+  });
+
+  it('closes the date popover and leaves the modal open', () => {
+    const { input, primary } = modalWithInput();
+    let closed = 0;
+    openCalendar(input, {
+      codec: ISO_DATE_CODEC,
+      weekStart: 1,
+      value: '',
+      onPick: () => {},
+      onClose: () => closed++,
+    });
+    const e = pressEnter(input);
+    assert.equal(closed, 1);
+    assert.equal(primary.calls, 0);
+    assert.equal(e.defaultPrevented, true);
+    assert.equal(document.querySelector('.calendar-input-popover'), null);
+    pressEnter(input);
+    assert.equal(primary.calls, 1);
   });
 });
