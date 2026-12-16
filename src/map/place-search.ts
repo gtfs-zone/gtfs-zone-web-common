@@ -11,6 +11,7 @@ import {
 } from 'maplibre-gl';
 import { neutralMarker, type SearchEntry } from '../ui/search-controller';
 import { resolveThemeColor } from '../util/theme-color';
+import { fittableBounds, fittablePoint } from '../util/bbox';
 
 const PHOTON_URL = 'https://photon.komoot.io/api/';
 const LIMIT = 5;
@@ -131,15 +132,16 @@ export class SearchPlaceMarker {
     );
     this.place = place;
     this.redraw();
-    if (place.extent) {
-      const [west, south, east, north] = place.extent;
-      this.map.fitBounds(new LngLatBounds([west, south], [east, north]), {
+    const bounds = fittableBounds(place.extent);
+    const center = fittablePoint([place.lon, place.lat]);
+    if (bounds) {
+      this.map.fitBounds(new LngLatBounds(bounds), {
         padding,
         maxZoom: PLACE_MAX_ZOOM,
       });
-    } else {
+    } else if (center) {
       this.map.flyTo({
-        center: [place.lon, place.lat],
+        center,
         zoom: PLACE_MAX_ZOOM,
         padding,
         essential: true,

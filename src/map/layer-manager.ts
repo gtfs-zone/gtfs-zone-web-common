@@ -52,6 +52,13 @@ import {
   useTileFeed,
 } from './store-tiles';
 import { clearThemeColorCache, resolveThemeColor } from '../util/theme-color';
+import {
+  extendBBox,
+  fittableBounds,
+  fittablePoint,
+  type BBox,
+  type Corners,
+} from '../util/bbox';
 import { onMapClick } from './click-away';
 import { ensureMapIcons } from './icons';
 import {
@@ -1153,9 +1160,9 @@ export class LayerManager<
     );
   }
 
-  /** Where the camera should ease to when focusing a stop. */
+  /** Where the camera should ease to when focusing a stop; never 0,0. */
   focusPosition(stopId: string): [number, number] | null {
-    return this.stopPosition(stopId);
+    return fittablePoint(this.stopPosition(stopId));
   }
 
   vehiclePosition(vehicleId: string): [number, number] | null {
@@ -1163,37 +1170,31 @@ export class LayerManager<
     return v && hasPosition(v) ? [v.lon, v.lat] : null;
   }
 
-  /** `[[west, south], [east, north]]`, or null when the route has no geometry. */
-  routeBounds(routeId: string): [[number, number], [number, number]] | null {
-    return corners(this.feed?.routeBounds.get(routeId) ?? null);
+  /**
+   * `[[west, south], [east, north]]`, or null when the route has no geometry
+   * or its box reaches 0,0.
+   */
+  routeBounds(routeId: string): Corners | null {
+    return fittableBounds(this.feed?.routeBounds.get(routeId));
   }
 
   /** Bounds of the stops the feed has among `stopIds`. */
-  stopsBounds(stopIds: string[]): [[number, number], [number, number]] | null {
-    let box: [number, number, number, number] | null = null;
+  stopsBounds(stopIds: string[]): Corners | null {
+    let box: BBox | null = null;
     for (const id of stopIds) {
       const stop = this.feed?.stops.get(id);
       const point: [number, number] | null = stop
         ? [stop.lon, stop.lat]
         : this.extras.stopPosition(id);
-      if (!point || !point.every(Number.isFinite)) {
-        continue;
+      if (point) {
+        box = extendBBox(box, point[0], point[1]);
       }
-      const [lon, lat] = point;
-      box = box
-        ? [
-            Math.min(box[0], lon),
-            Math.min(box[1], lat),
-            Math.max(box[2], lon),
-            Math.max(box[3], lat),
-          ]
-        : [lon, lat, lon, lat];
     }
-    return corners(box);
+    return fittableBounds(box);
   }
 
   /** Bounds of a realtime shape, or null when the feed did not send it. */
-  shapeBounds(shapeId: string): [[number, number], [number, number]] | null {
+  shapeBounds(shapeId: string): Corners | null {
     return this.extras.shapeBounds(shapeId);
   }
 
@@ -1201,27 +1202,21 @@ export class LayerManager<
    * Bounds of every drawn stop and route line: the "fit the whole feed" box.
    * Without a schedule, the drawn vehicles' box instead.
    */
-  feedBounds(): [[number, number], [number, number]] | null {
-    return this.feed ? corners(this.feed.mapBounds) : this.vehicleBounds();
+  feedBounds(): Corners | null {
+    return this.feed
+      ? fittableBounds(this.feed.mapBounds)
+      : this.vehicleBounds();
   }
 
   /** Bounds of the drawn vehicles, or null when none is drawn. */
-  vehicleBounds(): [[number, number], [number, number]] | null {
-    let box: [number, number, number, number] | null = null;
+  vehicleBounds(): Corners | null {
+    let box: BBox | null = null;
     for (const { lon, lat } of this.latestVehicles) {
-      if (lon === undefined || lat === undefined) {
-        continue;
+      if (lon !== undefined && lat !== undefined) {
+        box = extendBBox(box, lon, lat);
       }
-      box = box
-        ? [
-            Math.min(box[0], lon),
-            Math.min(box[1], lat),
-            Math.max(box[2], lon),
-            Math.max(box[3], lat),
-          ]
-        : [lon, lat, lon, lat];
     }
-    return corners(box);
+    return fittableBounds(box);
   }
 
   // ── Style lifecycle ────────────────────────────────────────────────────────
@@ -1937,15 +1932,4 @@ function sourceFor(kind: 'stop' | 'route' | 'vehicle'): string {
     return ROUTES_SOURCE;
   }
   return kind === 'stop' ? STOPS_SOURCE : VEHICLES_SOURCE;
-}
-
-function corners(
-  box: [number, number, number, number] | null
-): [[number, number], [number, number]] | null {
-  return box
-    ? [
-        [box[0], box[1]],
-        [box[2], box[3]],
-      ]
-    : null;
 }
