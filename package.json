@@ -77,7 +77,7 @@
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "fflate": "^0.8.3",
-    "gtfs-realtime-bindings": "^2.2.0",
+    "gtfs-realtime-bindings": "^3.0.0",
     "gtfs-zone-vocab": "github:gtfs-zone/gtfs-zone-vocab#v0.2.0",
     "happy-dom": "^21.0.4",
     "knip": "^6.39.0",
