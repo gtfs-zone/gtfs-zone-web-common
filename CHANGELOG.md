@@ -1,3 +1,9 @@
+## v13.2.0 (2026-12-21)
+
+### Feat
+
+- **ui**: add html parts to instance text
+
 ## v13.1.0 (2026-12-21)
 
 ### Feat
