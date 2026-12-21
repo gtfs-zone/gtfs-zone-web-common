@@ -146,11 +146,14 @@ export interface StoredFeedOffer {
   uploaded?: boolean;
 }
 
-/** The stored feeds and how to delete one. */
+/** The stored feeds and, optionally, how to delete one. */
 export interface FeedLibrary {
   feeds: StoredFeedOffer[];
-  /** Delete a stored feed. The modal has already asked for confirmation. */
-  onDelete(id: string): Promise<void>;
+  /**
+   * Delete a stored feed. The modal has already asked for confirmation.
+   * Absent: the rows have no Delete button.
+   */
+  onDelete?(id: string): Promise<void>;
 }
 
 /** One app-provided row, picked in one click. */
@@ -582,7 +585,8 @@ function storedRow(
   offer: StoredFeedOffer,
   match: FeedRow | undefined,
   newer: FeedRow | undefined,
-  realtime: boolean
+  realtime: boolean,
+  deletable: boolean
 ): string {
   const id = escHtml(offer.id);
   const border = offer.active ? 'border-primary/40' : 'border-transparent';
@@ -617,9 +621,13 @@ function storedRow(
           ${chips}
           <div class="flex items-center gap-1">
             <button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'}" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>
-            <button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
+            ${
+              deletable
+                ? `<button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
               ${renderTrashIcon('h-3.5 w-3.5')}
-            </button>
+            </button>`
+                : ''
+            }
           </div>
         </div>
       </div>`;
@@ -636,7 +644,8 @@ function renderLibrary(
   newer: Map<string, FeedRow>,
   query: string,
   ranked: Set<FeedRow> | null,
-  realtime: boolean
+  realtime: boolean,
+  deletable: boolean
 ): string {
   return feeds
     .filter((f) => {
@@ -652,7 +661,9 @@ function renderLibrary(
         (refetchUrl(f) ?? '').toLowerCase().includes(query)
       );
     })
-    .map((f) => storedRow(f, matches.get(f.id), newer.get(f.id), realtime))
+    .map((f) =>
+      storedRow(f, matches.get(f.id), newer.get(f.id), realtime, deletable)
+    )
     .join('');
 }
 
@@ -1202,7 +1213,15 @@ export async function showLoadModal<T = never>(
       const renderResults = () => {
         const query = searchInput.value.trim().toLowerCase();
         resultsEl.innerHTML = renderRows(
-          renderLibrary(library, matches, newer, query, rankedRows, realtime),
+          renderLibrary(
+            library,
+            matches,
+            newer,
+            query,
+            rankedRows,
+            realtime,
+            Boolean(options.library?.onDelete)
+          ),
           visiblePinned,
           visible,
           realtime,
@@ -1377,11 +1396,12 @@ export async function showLoadModal<T = never>(
 
       const deleteStored = async (id: string) => {
         const offer = library.find((f) => f.id === id);
-        if (!offer || !options.library || !(await confirmDelete(offer))) {
+        const onDelete = options.library?.onDelete;
+        if (!offer || !onDelete || !(await confirmDelete(offer))) {
           return;
         }
         try {
-          await options.library.onDelete(id);
+          await onDelete(id);
         } catch (err) {
           console.error(`[LoadModal] deleting stored feed ${id} failed`, err);
           notesEl.insertAdjacentHTML(
