@@ -1,3 +1,9 @@
+## v13.1.0 (2026-12-21)
+
+### Feat
+
+- **ui**: make the load modal's stored feed delete optional
+
 ## v13.0.0 (2026-12-16)
 
 ### BREAKING CHANGE
