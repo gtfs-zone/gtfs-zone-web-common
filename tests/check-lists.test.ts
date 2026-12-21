@@ -8,7 +8,8 @@
  * one fix action is one apply button, several are a radio choice above a
  * single apply button; the instance search
  * matches label, detail, change and members; issue labels are host HTML,
- * instance text is escaped and `{ name }` parts are styled names; a file
+ * instance text is escaped, `{ name }` parts are styled names and `{ html }`
+ * parts are inserted as host markup, searched by their text; a file
  * label is a styled name, linked to its reference section without an href; every id the host gives an
  * href is a selectable anchor, in the label, members and text parts; long
  * member lists and collapsed text tails sit behind one "... and N more"
@@ -234,6 +235,32 @@ describe('renderInstanceRow', () => {
       html,
       /missing <code class="gtfs-name">&lt;stop_name&gt;<\/code>/
     );
+  });
+
+  it('inserts html parts as host markup and still escapes plain text', () => {
+    const marked: IssueInstance = {
+      id: 'h',
+      label: 'a',
+      detail: ['<i>', { html: 'set <code class="gtfs-name">stop_name</code>' }],
+      change: {
+        text: [
+          { html: 'delete &lt;3 <code class="gtfs-name">trips.txt</code>' },
+        ],
+      },
+    };
+    const html = renderInstanceRow(marked, 0, false, false);
+    assert.match(
+      html,
+      /&lt;i&gt;set <code class="gtfs-name">stop_name<\/code>/
+    );
+    assert.match(
+      html,
+      /delete &lt;3 <code class="gtfs-name">trips\.txt<\/code>/
+    );
+    assert.ok(matchInstance(marked, 'set stop_name'));
+    assert.ok(matchInstance(marked, 'delete <3 trips.txt'));
+    assert.ok(!matchInstance(marked, 'code'));
+    assert.equal(instanceSummary(marked.detail!), '<i>set stop_name');
   });
 
   it('draws an escaped swatch before the label', () => {

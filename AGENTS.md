@@ -87,7 +87,7 @@ These apply here and in every consumer:
   plain text. `catalogNameProblems` checks every locale names the same.
   Components that show host copy take it as HTML for this (`labelHtml`,
   `whyHtml`, `titleHtml`, a `{ html }` progress status); instance text
-  takes `{ name }` parts.
+  takes `{ name }` parts, or `{ html }` parts for a whole `tHtml` message.
 
 ## Conventions
 

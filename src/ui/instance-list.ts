@@ -28,7 +28,7 @@
  *
  * Generic: no app types. The title and why line come from the host as HTML;
  * labels and text are escaped, `{ name }` parts and file labels styled as
- * GTFS names.
+ * GTFS names, and only `{ html }` parts are taken as markup.
  */
 
 import { escapeHtml } from '../util/escape-html';
@@ -67,8 +67,17 @@ export interface InstanceName {
   name: string;
 }
 
-/** One piece of running text: plain, a linked id or a name. */
-export type InstancePart = string | InstanceLink | InstanceName;
+/**
+ * Host markup in running text, e.g. a `tHtml` message with its names styled.
+ * The host has escaped it; the list inserts it as is. Ids that should open
+ * through `onOpen` go in `InstanceLink` parts, not in this markup.
+ */
+export interface InstanceHtml {
+  html: string;
+}
+
+/** One piece of running text: plain, a linked id, a name or host markup. */
+export type InstancePart = string | InstanceLink | InstanceName | InstanceHtml;
 
 /**
  * The tail of a list in running text, collapsed behind "... and {count}
@@ -80,8 +89,8 @@ export interface InstanceMore {
 }
 
 /**
- * Text whose ids link and names are styled: plain strings, links, names and
- * collapsed tails, in order.
+ * Text whose ids link and names are styled: plain strings, links, names, host
+ * markup and collapsed tails, in order. A plain string is always escaped.
  */
 export type InstanceText = string | readonly (InstancePart | InstanceMore)[];
 
@@ -200,15 +209,37 @@ function isFixable(instance: IssueInstance): boolean {
   return instance.change !== undefined;
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  '#39': "'",
+};
+
+/** Markup as text: tags dropped, the entities `escapeHtml` writes restored. */
+function markupText(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(
+      /&(amp|lt|gt|quot|#39);/g,
+      (_, entity: string) => ENTITIES[entity]
+    );
+}
+
 function partText(part: InstancePart): string {
   return typeof part === 'string'
     ? part
     : 'name' in part
       ? part.name
-      : part.text;
+      : 'html' in part
+        ? markupText(part.html)
+        : part.text;
 }
 
-/** The text of `InstanceText`, links and collapsed tails included. */
+/**
+ * The text of `InstanceText`, links, markup and collapsed tails included.
+ */
 export function instanceText(text: InstanceText): string {
   return typeof text === 'string'
     ? text
@@ -279,7 +310,7 @@ function renderLink(
 
 /** The title's text, for log tags. */
 function titleText(options: InstanceListOptions): string {
-  return options.titleHtml.replace(/<[^>]*>/g, '');
+  return markupText(options.titleHtml);
 }
 
 function renderPart(part: InstancePart, index: number): string {
@@ -287,7 +318,9 @@ function renderPart(part: InstancePart, index: number): string {
     ? escapeHtml(part)
     : 'name' in part
       ? gtfsName(part.name)
-      : renderLink(part.text, part.href, index);
+      : 'html' in part
+        ? part.html
+        : renderLink(part.text, part.href, index);
 }
 
 function renderText(
