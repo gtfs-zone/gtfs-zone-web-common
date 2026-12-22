@@ -91,11 +91,12 @@ These apply here and in every consumer:
 
 ## Conventions
 
-- **Commits**: Conventional Commits, enforced by the `commit-msg` hook. Setup and
-  release are in [CONTRIBUTING.md](CONTRIBUTING.md).
-- **Releasing**: push the tag as well as the commit (`--follow-tags`).
-  Consumers pin by tag from GitHub, so an unpushed tag breaks `pnpm install`
-  for every app that repins. A repinned app's dev server needs a restart.
+- **Commits**: Conventional Commits, enforced by the `commit-msg` hook, and
+  signed off (`git commit -s`). Setup and release are in
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Releasing**: merge the release PR that release-please keeps open on
+  `main`; it creates the `v*` tag. Consumers pin that tag from GitHub, so
+  repin them only once it exists. A repinned app's dev server needs a restart.
 - **Plans**: write plans to `CURRENT_PLAN.md` at the repo root as a
   checklist (`- [ ]`), ticked off as work lands. It is neither tracked nor
   gitignored: never stage or commit it.
