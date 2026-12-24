@@ -59,6 +59,18 @@
   stroke-width: 2.5;
 }
 
+.station-diagram .shape-shaft {
+  cursor: pointer;
+}
+
+.station-diagram .shape-shaft:is(.is-hovered, .is-focused) .walls {
+  fill: var(--color-primary);
+}
+
+.station-diagram .shape-shaft:is(.is-hovered, .is-focused) .rim {
+  stroke: var(--color-primary);
+}
+
 .station-diagram svg [tabindex]:focus {
   outline: none;
 }

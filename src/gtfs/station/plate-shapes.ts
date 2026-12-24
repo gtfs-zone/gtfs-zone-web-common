@@ -3,7 +3,9 @@
  * there: a shape is on the plate whose `level_index` equals one of its levels,
  * which are where `floor-match.ts` has OSM's land, and on no other. Stairs whose
  * two levels both have a plate, and of which OSM says which way they rise, are a
- * flight between the two instead. No DOM.
+ * flight between the two instead. Stairs that are mapped as a surface have no
+ * ends to say which way they rise: their outlines on the plates are joined by a
+ * shaft. No DOM.
  */
 
 import { escapeHtml } from '../../util/escape-html';
@@ -67,10 +69,22 @@ export interface Flight {
   rows: [number, number];
 }
 
+/** The walls between the outlines of a surface on several plates. */
+export interface Shaft {
+  id: string;
+  /** What the pointer reads of it. */
+  attributes: string;
+  /** Its outline and those of its holes, closed, in metres. */
+  rings: Point[][];
+  /** Rows of the highest and the lowest plate it is on. */
+  rows: [number, number];
+}
+
 export interface PlateShapes {
   /** One for each row of the layout. */
   plates: Plate[];
   flights: Flight[];
+  shafts: Shaft[];
   /** Kinds on any plate, in drawing order. */
   kinds: ShapeKind[];
 }
@@ -78,7 +92,8 @@ export interface PlateShapes {
 /**
  * How far past the box around all nodes a plate grows for a shape: a share of
  * the station's extent, and at least so many metres. For a platform, which is
- * what a station is about, and for the ends of a flight it grows without limit.
+ * what a station is about, and for what leads to another plate it grows without
+ * limit.
  */
 const REACH = 0.25;
 const LEAST_REACH = 20;
@@ -123,6 +138,7 @@ export function shapesOnPlates(
   const result: PlateShapes = {
     plates,
     flights: [],
+    shafts: [],
     kinds: [],
   };
   if (!toMetres) {
@@ -160,7 +176,16 @@ export function shapesOnPlates(
     }
     const d = pathOf(lines, form);
     const points = lines.flat();
-    const near = kind === 'platform' ? points : points.filter(isNear);
+    const joins = kind === 'stairs' && form === 'area' && on.length > 1;
+    if (joins) {
+      result.shafts.push({
+        id,
+        attributes: thingAttributes(shape),
+        rings: lines,
+        rows: [on[0], on[on.length - 1]],
+      });
+    }
+    const near = joins || kind === 'platform' ? points : points.filter(isNear);
     const hit: PlateHit = {
       id,
       attributes: `${thingAttributes(shape)} data-form="${form}" d="${d}"`,

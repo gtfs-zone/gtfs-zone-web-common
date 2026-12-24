@@ -2,7 +2,8 @@
  * A shape is on the plate whose `level_index` equals one of its OSM levels,
  * once OSM's floors have landed on the feed's, and on no other. Stairs are a
  * flight only where OSM says
- * which way they rise between two levels that have a plate (ADR 0006 of gtfs-zone-stations).
+ * which way they rise between two levels that have a plate (ADR 0006 of
+ * gtfs-zone-stations). A surface has no such ends: a shaft joins its plates.
  */
 
 import { expect, test } from 'vitest';
@@ -162,6 +163,35 @@ test.each([
   const result = shapesOnPlates(layout, shapes);
   expect(result.flights).toEqual([]);
   expect(filled(result)).toEqual(plates);
+});
+
+test('stairs mapped as a surface join all plates they are on', () => {
+  const joined = (...shapes: StationShapes['shapes']) =>
+    on(...shapes).shafts.map(({ rows }) => rows);
+  const both = platform([-1, 0], 5, 'stairs');
+  expect(joined(both)).toEqual([[0, 1]]);
+  expect(filled(on(both))).toEqual([true, true, false]);
+  expect(joined(platform([-1], 5, 'stairs'))).toEqual([]);
+  expect(joined(platform([-1, 7], 5, 'stairs'))).toEqual([]);
+  expect(joined(platform([-1, 0], 5, 'room'))).toEqual([]);
+});
+
+test('a shaft stands between its plates, and above them in focus', () => {
+  const shape = platform([-1, 0], 5, 'stairs');
+  const shafts = (markup: string) => markup.match(/class="shape-shaft/g);
+  const { markup, pose } = draw(on(shape));
+  expect(shafts(markup)).toHaveLength(1);
+  expect(markup).toMatch(/data-gap="0"><g class="shape-shaft"/);
+  expect(markup).not.toMatch(/NaN|Infinity|undefined/);
+  const corner = pose!.frame.project({ x: -5, y: -3, z: pose!.heights[0] });
+  expect(markup).toContain(
+    `${Math.round(corner.x * 100) / 100} ${Math.round(corner.y * 100) / 100}`
+  );
+  const focused = draw(on(shape), shape).markup;
+  expect(shafts(focused)).toHaveLength(1);
+  expect(focused.indexOf('shape-shaft is-focused')).toBeGreaterThan(
+    focused.lastIndexOf('data-level')
+  );
 });
 
 test('the smaller shape is over the larger one it is in', () => {
