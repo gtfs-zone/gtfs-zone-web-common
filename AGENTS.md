@@ -34,6 +34,13 @@ The public surface, the app shell and the four edits a consumer needs are in
   validates it). The tool switcher and the About links read it; a new tool
   goes there with a `tool.*` string in every catalog. `status` is `"stable"`
   (default) or `"beta"`; a tool that is not public yet is left out.
+- `src/gtfs/station/` draws one station from its GTFS rows, as layers in 3D or
+  as a graph. The host owns rows, focus and shapes; nothing there may import an
+  app's state, routing or fetching, or take a published station id for granted.
+  Rows can be half finished in any way and must not throw
+  (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
+  `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
+  Its rules are in [README.md](README.md#station-diagram).
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 

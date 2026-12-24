@@ -34,6 +34,7 @@ const SIBLINGS = [
   'gtfs-zone-rt-accuracy',
   'gtfs-zone-wifi-viz',
   'gtfs-zone-diff',
+  'gtfs-zone-stations',
 ];
 
 /** Every `.ts` file under `dir`, recursively. */
@@ -119,7 +120,7 @@ function record(
 
 /** Imports of `gtfs-zone-web-common/...` anywhere under a sibling checkout. */
 function collectSiblingImports(repo: string, usage: Usage): void {
-  for (const dir of ['src', 'scripts', 'tests']) {
+  for (const dir of ['src', 'web/src', 'scripts', 'tests']) {
     for (const file of tsFiles(join(repo, dir))) {
       const source = readFileSync(file, 'utf8');
       for (const m of source.matchAll(IMPORT_STMT)) {

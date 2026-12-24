@@ -146,7 +146,8 @@ commit (setup in [CONTRIBUTING.md](CONTRIBUTING.md)).
 knip only checks files and dependencies here. Its unused-export check is
 vacuous for a library with no barrel files: every module is its own entry
 point, so nothing ever looks unused. `check:exports` covers exports instead: it
-resolves the sibling checkouts, collects every `gtfs-zone-web-common/...`
+resolves the sibling checkouts (`src/`, `scripts/` and `tests/`, and
+`web/src/` for gtfs-zone-stations), collects every `gtfs-zone-web-common/...`
 import across them and diffs that against what `src/` exports. An export only
 another module here imports is reported as `internal` rather than unused. A
 sibling that is not checked out is skipped, and the run exits 0 when all three
@@ -320,6 +321,96 @@ aggregates (trips per route and per stop, routes per stop, route geometry).
 Trips and stop_times are fetched on demand (`loadTrips`, `loadRoute`), unless
 the `mirror` level keeps every trip (`trips`) or everything (`all`, small feeds
 only) on the main thread.
+
+## Station diagram
+
+`gtfs/station/` draws the inside of one station from its rows of `stops.txt`,
+`levels.txt` and `pathways.txt`: as layers, a plate per `level_index` that can be
+turned, or as a graph. `DiagramView` is the pane:
+
+```ts
+const view = new DiagramView(element, {
+  onSelect: (focus) => {}, // what was clicked; null for empty space
+  top: 0, // pixels at the top that the host's own controls cover
+});
+view.show({ kind, rows, key, focus, shapes, notice });
+view.placeAt({ x, y }, levelRow); // { lon, lat } on that level, or null
+```
+
+The app's stylesheet imports `src/gtfs/station/diagram-view.css`, after the shell's.
+The element needs a size and `position: absolute`: the pane sets its `bottom`,
+and `hidden` and `flex` on it.
+
+- `kind` is `'layers'`, `'graph'`, or null while the pane is hidden.
+- `rows` is `StationRows`: the station's row, its stops, levels and pathways as
+  text by column. Rows are compared by object, so an edit is a new `StationRows`.
+  A dangling pathway, a loop, an id that is there twice, a missing level or a
+  coordinate that is no place on earth is left out, counted or estimated, and
+  never throws.
+- `focus` is a `StationFocus`: the station, or a node, pathway, level or shape by
+  its id. A click changes nothing in the pane; the host answers `onSelect` with
+  another `show`.
+- While `key` stays the same (the station's `stop_id` unless given; two feeds can
+  share one), other rows leave the camera, the zoom, the opened boxes and the
+  origin of the plan's metres as they are. A focus that is out of sight still
+  moves the view to it. Another key starts anew.
+- `shapes` is what OpenStreetMap has there, or nothing. `readShapes` makes it from
+  GeoJSON features, `guessFloors` and `withChoices` say which level each OSM
+  floor is on, and `moveShapes` puts the shapes there. The pane shows the credit.
+
+How it is made, for whoever changes it:
+
+- `station-graph.ts` relates the rows: neighbours, directions, ways off a level.
+  A pathway published once per direction is one connection with two rows.
+  `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
+- `diagram-layout.ts` places the nodes in metres around an origin, a row per
+  `level_index`, and groups what walkways join, which is our own construct. Both
+  drawings read it. A level without a node has no plate.
+- The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
+  by `diagram-stack.ts`. The reader is always above, so drawing the plates from
+  the lowest up is right from any side; what stands between two plates is cut at
+  each plate it passes and sorted by nearness in its `data-gap` group. What moves
+  with the orbit is a `Mover`, set on the elements with its `data-mover`, so a
+  drag builds no new drawing; labels are placed again when it ends. What the
+  pointer finds of a shape or a flight shares the mover of its drawing.
+- `diagram-place.ts` is the way back, from a point of the pane and a level to a
+  position.
+- `diagram-pivot.ts` picks what the layers turn around, once for each drag, and
+  that spot stays fixed on the screen: what is under the pointer, else the part
+  of a plate in sight nearest the pane's middle; for the compass and keys the
+  focus, else the station's middle, if in sight. Only buttons and keys move an
+  untouched view to keep all of the station in it, never a drag.
+- `diagram-zoom.ts` zooms as MapLibre does the map: its numbers are MapLibre's
+  own, so check them against `scroll_zoom.ts` there after an update. With
+  `prefers-reduced-motion` each zoom is there in one frame.
+- `diagram-gestures.ts` alone listens to drags, wheel and keys, and tells a
+  `Steered` what to do. `diagram-look.ts` says where a drawing starts and what
+  stays in place when it is made anew.
+- `diagram-flights.ts` draws stairs that are mapped as a line. Steps are square
+  to the way and turn only around a bend, up to the line that halves its angle, so
+  that each is level and ends on the outline. The width is a symbol: a bend
+  without room for it makes all of the stairs narrower. No landing is drawn,
+  since none is published.
+- `station-shapes.ts` reduces an OSM element to a kind, levels and an outline.
+  `osmLevels` is what OSM says, for text only; compare `levels` with
+  `level_index`. `plate-shapes.ts` says which plate a shape is on: equal numbers
+  only. Stairs are a flight between two plates only when OSM names two levels
+  that both have a plate and `incline` says which end is up; else they lie flat.
+- `floor-match.ts` finds the feed's level for each OSM floor: where most of its
+  platforms have a stop, else moved like the nearest floor that was compared, with
+  the street, 0, staying, and never in another order. A reader's choices go over
+  that. The rule comes from ADR 0006 of gtfs-zone-stations.
+- `shape-relations.ts` says which stops lie within a shape, which shapes touch and
+  which of several is meant by a click: the smallest. The feed's nodes and
+  pathways win over all of them. A stop is within an OSM object; never say that
+  the two are the same.
+- In the graph every node is named or counted. A box names the focus and what
+  connects to it and counts the rest in "+N more"; a click on a box lists all of
+  it.
+- Never cut the end of a name, which often tells it from the next one:
+  `diagram-text.ts` wraps, or drops the middle where there is no room. The focus
+  and its neighbours are always named and complete; in the layers any other name
+  that has no room is left out until the reader zooms in.
 
 ## GTFS spec
 
