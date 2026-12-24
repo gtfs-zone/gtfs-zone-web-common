@@ -1,3 +1,12 @@
+## v14.1.0 (2026-12-24)
+
+### Feat
+
+- **ui**: list stations.gtfs.zone as a beta tool
+- **load-modal**: put the search above the rows with appFeedsOnly
+- **load-modal**: leave out Load where appFeedsOnly makes it unusable
+- **load-modal**: add appFeedsOnly to list only app rows and stored feeds
+
 ## v14.0.0 (2026-12-24)
 
 ### BREAKING CHANGE
