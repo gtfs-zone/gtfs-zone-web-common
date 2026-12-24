@@ -501,7 +501,8 @@ in two pages:
   row has a Delete button only when the library gives `onDelete`.
   `options.appFeedsOnly` leaves only the app rows and the stored feeds: no
   custom row, no catalog (it is not fetched), no Refetch, and no Load button
-  unless `options.details` or `options.linkedWith` is given.
+  unless `options.details` or `options.linkedWith` is given. The search then
+  sits above the rows and the modal is as tall as they need.
 - The details page: the schedule and realtime URL fields, proxy toggles and
   zip upload, filled from the pick, with Back and Load. `options.details`
   adds an app block (html, `mount`, `read`) per pick; its value comes back as

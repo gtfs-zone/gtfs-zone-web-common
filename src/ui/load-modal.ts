@@ -263,7 +263,8 @@ export interface LoadModalOptions<T = never> {
   /**
    * List only `sections` and the stored feeds: no custom row, no Refetch, and
    * no catalog, which is not fetched (so `pinned` has no effect). Load is left
-   * out too, unless `details` or `linkedWith` can open the details page.
+   * out too, unless `details` or `linkedWith` can open the details page. The
+   * search sits above the rows, and the modal is only as tall as they need.
    * Default false.
    */
   appFeedsOnly?: boolean;
@@ -1018,16 +1019,10 @@ export async function showLoadModal<T = never>(
         </div>
       </section>`;
 
-  // A fixed-height column, not a stack that grows with its contents, so the
-  // modal is the same size in every app and on both pages. The result list
-  // absorbs the slack on the list page, so there is exactly one scrollbar.
-  const body = `
-    <div class="flex h-full min-h-0 min-w-0 flex-col gap-3">
-      <div id="load-list-page" class="flex min-h-0 flex-1 flex-col gap-3">
-        ${options.notice ? noticeBlock(options.notice) : ''}
-        ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
-        <div id="load-sections" class="${appFeedsOnly ? 'min-h-0' : 'shrink-0 max-h-56'} overflow-y-auto overflow-x-hidden space-y-0.5"></div>
+  const sectionsBox = `
+        <div id="load-sections" class="${appFeedsOnly ? 'min-h-0' : 'shrink-0 max-h-56'} overflow-y-auto overflow-x-hidden space-y-0.5"></div>`;
 
+  const searchRow = `
         <div class="flex shrink-0 items-center gap-3">
           <input type="text" id="load-search" class="input input-bordered input-sm min-w-0 flex-1" placeholder="${escHtml(t(appFeedsOnly ? 'shell.search' : 'load.searchPlaceholder'))}" autofocus />
           ${
@@ -1044,8 +1039,18 @@ export async function showLoadModal<T = never>(
             ${t('load.showAll')} <span id="load-hidden-count" class="opacity-60"></span>
             ${renderTooltipTrigger(t('load.showAllTip'), '<span class="opacity-60">?</span>')}
           </label>
-        </div>
-        <div id="load-results" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
+        </div>`;
+
+  // A fixed-height column, not a stack that grows with its contents, so the
+  // modal is the same size in every app and on both pages. The result list
+  // absorbs the slack on the list page, so there is exactly one scrollbar.
+  const body = `
+    <div class="flex h-full min-h-0 min-w-0 flex-col gap-3">
+      <div id="load-list-page" class="flex min-h-0 flex-1 flex-col gap-3">
+        ${options.notice ? noticeBlock(options.notice) : ''}
+        ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
+        ${appFeedsOnly ? searchRow + sectionsBox : sectionsBox + searchRow}
+        <div id="load-results" class="${appFeedsOnly ? 'empty:hidden' : ''} min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
 
         <p id="load-status" class="shrink-0 text-xs opacity-60 ${appFeedsOnly ? 'hidden' : 'flex'} items-center gap-2">
           <span class="loading loading-spinner loading-xs"></span> ${t('load.loadingFeeds')}
@@ -1169,7 +1174,9 @@ export async function showLoadModal<T = never>(
     // against a definite one, and that is what lets the result list flex. Width
     // is deliberately not set here, so both apps take it from their own
     // `showModal` default and the modal is the same size in each.
-    boxClassName: 'h-[80vh]',
+    // With app rows alone the list is short, so the modal is as tall as its rows.
+    boxClassName: appFeedsOnly ? '' : 'h-[80vh]',
+    bodyScroll: !appFeedsOnly,
     // Back sits in the action bar, shown on the details page only.
     actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
       <p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>`,
@@ -1608,6 +1615,12 @@ export async function showLoadModal<T = never>(
         });
 
       searchInput.addEventListener('input', () => {
+        if (appFeedsOnly) {
+          // The modal is centered: shrinking with the matches would move the
+          // search box while typing.
+          const box = searchInput.closest<HTMLElement>('.modal-box')!;
+          box.style.minHeight ||= `${box.offsetHeight}px`;
+        }
         renderSectionsEl();
         filterAndRender();
       });

@@ -41,6 +41,15 @@ function search(text: string): void {
 const actions = () =>
   [...document.querySelectorAll('button[data-idx]')].map((b) => b.textContent);
 
+/** Whether the search comes before the app rows. */
+const searchIsFirst = () =>
+  Boolean(
+    document
+      .querySelector('#load-search')!
+      .compareDocumentPosition(document.querySelector('#load-sections')!) &
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
+
 function press(
   key: string,
   target: Element = document.querySelector('#load-search')!
@@ -66,6 +75,15 @@ describe('load modal appFeedsOnly', () => {
 
     document.querySelector<HTMLElement>('[data-offer-id="x"]')!.click();
     assert.deepEqual(await result, { kind: 'offer', id: 'x' });
+  });
+
+  it('puts the search above the app rows, and filters them', () => {
+    void open(true);
+    assert.equal(searchIsFirst(), true);
+    search('nothing like it');
+    assert.equal(count('[data-offer-id]'), 0);
+    search('feed x');
+    assert.equal(count('[data-offer-id="x"]'), 1);
   });
 
   it('says so when the search leaves no row', () => {
@@ -102,6 +120,8 @@ describe('load modal appFeedsOnly', () => {
   it('is off by default', () => {
     void open();
     assert.equal(count('[data-custom-url]'), 1);
+    assert.equal(searchIsFirst(), false);
+    assert.equal(count('.modal-box.h-\\[80vh\\]'), 1);
     assert.equal(count('[data-refetch-id="a"]'), 1);
     assert.deepEqual(actions(), ['Load', 'Cancel']);
     assert.equal(loadFeedCatalog.mock.calls.length, 1);
