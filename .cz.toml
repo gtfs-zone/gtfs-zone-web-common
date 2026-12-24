@@ -1,6 +1,6 @@
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "13.2.0"
+version = "14.0.0"
 version_files = [
     "package.json:version"
 ]
