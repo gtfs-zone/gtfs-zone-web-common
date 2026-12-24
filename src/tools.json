@@ -5,5 +5,6 @@
   { "id": "diff", "host": "diff.gtfs.zone", "url": "https://diff.gtfs.zone" },
   { "id": "sites", "host": "globe.gtfs.zone", "url": "https://globe.gtfs.zone" },
   { "id": "accuracy-rt", "host": "accuracy.rt.gtfs.zone", "url": "https://accuracy.rt.gtfs.zone", "status": "beta" },
-  { "id": "manage-rt", "host": "manage.rt.gtfs.zone", "url": "https://manage.rt.gtfs.zone", "status": "beta" }
+  { "id": "manage-rt", "host": "manage.rt.gtfs.zone", "url": "https://manage.rt.gtfs.zone", "status": "beta" },
+  { "id": "stations", "host": "stations.gtfs.zone", "url": "https://stations.gtfs.zone", "status": "beta" }
 ]

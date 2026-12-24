@@ -32,6 +32,7 @@ export const de: Translation<typeof en> = {
   'tool.sites': 'aus GTFS erzeugte Fahrplan-Websites',
   'tool.accuracyRt': 'messen, wie genau Echtzeitprognosen sind',
   'tool.manageRt': 'einen eigenen Echtzeit-Feed betreiben (Konto nötig)',
+  'tool.stations': 'Eingänge, Bahnsteige und Wege in Stationen ansehen',
   'tool.beta': 'Beta',
   'breadcrumb.label': 'Navigationspfad',
 
