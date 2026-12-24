@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /**
  * Holds: `appFeedsOnly` lists the app rows and the stored feeds and nothing
- * else, without fetching the catalog; by default the custom row, the catalog
- * and Refetch are there. Documented on `LoadModalOptions.appFeedsOnly` in
+ * else, without fetching the catalog, and has no Load button unless a details
+ * page can open; by default the custom row, the catalog, Refetch and Load are
+ * there. Documented on `LoadModalOptions.appFeedsOnly` in
  * `src/ui/load-modal.ts` and in README.md (Load modal).
  */
 import { afterEach, describe, it, vi } from 'vitest';
@@ -36,6 +37,19 @@ function search(text: string): void {
   input.dispatchEvent(new Event('input'));
 }
 
+/** The action bar's buttons, in order. */
+const actions = () =>
+  [...document.querySelectorAll('button[data-idx]')].map((b) => b.textContent);
+
+function press(
+  key: string,
+  target: Element = document.querySelector('#load-search')!
+): void {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+  );
+}
+
 afterEach(() => {
   document.body.innerHTML = '';
   loadFeedCatalog.mockClear();
@@ -62,10 +76,34 @@ describe('load modal appFeedsOnly', () => {
     assert.ok(document.querySelector('#load-results p.text-center'));
   });
 
+  it('has no Load button, and Enter does nothing', async () => {
+    const result = open(true);
+    assert.deepEqual(actions(), ['Cancel']);
+    press('Enter');
+    await Promise.resolve();
+    assert.equal(count('.modal'), 1);
+    press('Escape');
+    assert.equal(await result, null);
+    assert.equal(count('.modal'), 0);
+  });
+
+  it('keeps Load when an app row opens the details page', async () => {
+    const result = showLoadModal<string>(null, {
+      appFeedsOnly: true,
+      sections: [{ heading: 'Archive', offers: [{ id: 'x', name: 'Feed X' }] }],
+      details: () => ({ html: '<p></p>', read: () => ({ value: 'v' }) }),
+    });
+    assert.deepEqual(actions(), ['Load', 'Cancel']);
+    document.querySelector<HTMLElement>('[data-offer-id="x"]')!.click();
+    press('Enter', document.querySelector('.modal-box')!);
+    assert.deepEqual(await result, { kind: 'offer', id: 'x', details: 'v' });
+  });
+
   it('is off by default', () => {
     void open();
     assert.equal(count('[data-custom-url]'), 1);
     assert.equal(count('[data-refetch-id="a"]'), 1);
+    assert.deepEqual(actions(), ['Load', 'Cancel']);
     assert.equal(loadFeedCatalog.mock.calls.length, 1);
   });
 });

@@ -262,8 +262,9 @@ export interface LoadModalOptions<T = never> {
   sections?: OfferSection[];
   /**
    * List only `sections` and the stored feeds: no custom row, no Refetch, and
-   * no catalog, which is not fetched (so `pinned` has no effect). Default
-   * false.
+   * no catalog, which is not fetched (so `pinned` has no effect). Load is left
+   * out too, unless `details` or `linkedWith` can open the details page.
+   * Default false.
    */
   appFeedsOnly?: boolean;
   /**
@@ -924,6 +925,8 @@ export async function showLoadModal<T = never>(
 ): Promise<LoadModalResult<T>> {
   const realtime = options.realtime ?? true;
   const appFeedsOnly = options.appFeedsOnly ?? false;
+  const canLoad =
+    !appFeedsOnly || Boolean(options.details || options.linkedWith);
   const realtimeOnlyToggle =
     realtime && !appFeedsOnly && options.realtimeOnly !== undefined;
   const completeness = {
@@ -1143,6 +1146,19 @@ export async function showLoadModal<T = never>(
       : { kind: 'selection', selection: sel, ...extra };
   };
 
+  const loadAction: ModalAction = {
+    label: t('common.load'),
+    className: 'btn-primary',
+    onClick: () => {
+      const out = detailsResult();
+      if (!out) {
+        return true;
+      }
+      result = out;
+      return;
+    },
+  };
+
   await showModal({
     title:
       library.length > 0 || options.linkedWith || sections.length > 0
@@ -1157,20 +1173,12 @@ export async function showLoadModal<T = never>(
     // Back sits in the action bar, shown on the details page only.
     actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
       <p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>`,
-    escapeAction: 1,
+    escapeAction: canLoad ? 1 : 0,
+    // Without Load, Cancel is the only action and would become the default,
+    // so Enter in the search box would close the modal.
+    enterAction: canLoad ? 0 : null,
     actions: [
-      {
-        label: t('common.load'),
-        className: 'btn-primary',
-        onClick: () => {
-          const out = detailsResult();
-          if (!out) {
-            return true;
-          }
-          result = out;
-          return;
-        },
-      },
+      ...(canLoad ? [loadAction] : []),
       { label: t('common.cancel'), onClick: () => {} },
       ...(options.extraActions ?? []),
     ],
@@ -1232,9 +1240,11 @@ export async function showLoadModal<T = never>(
       const backBtn = document.getElementById('load-back')!;
       const statusEl = document.getElementById('load-status')!;
       const notesEl = document.getElementById('load-notes')!;
-      const loadBtn = resultsEl
-        .closest('.modal')!
-        .querySelector<HTMLButtonElement>('button[data-idx="0"]')!;
+      const loadBtn = canLoad
+        ? resultsEl
+            .closest('.modal')!
+            .querySelector<HTMLButtonElement>('button[data-idx="0"]')
+        : null;
 
       const renderResults = () => {
         const query = searchInput.value.trim().toLowerCase();
@@ -1281,6 +1291,9 @@ export async function showLoadModal<T = never>(
 
       /** Load is enabled only on a details page that can load. */
       const revalidate = () => {
+        if (!loadBtn) {
+          return;
+        }
         if (!details) {
           loadBtn.disabled = true;
           loadBtn.title = t('load.pickFirst');
@@ -1351,7 +1364,7 @@ export async function showLoadModal<T = never>(
           unmountBlock = block.mount?.(blockEl, revalidate) ?? undefined;
         }
         revalidate();
-        (sel || !urlsShown() ? loadBtn : input('load-scheduled-url')).focus();
+        (sel || !urlsShown() ? loadBtn : input('load-scheduled-url'))?.focus();
         return true;
       };
 
