@@ -519,7 +519,8 @@ sets no size, colour, zoom or paint value.
   `StopMarker` per row (`kind`, `ring`, `badges`), a station with the lines of
   everything inside it. `stopLine(route)` makes a line from a route with
   resolved colours, `routesAtStops(store)` in `gtfs/store/feed-queries` gives
-  `linesAt`. Without lines the same shapes come in neutral. A station whose
+  `linesAt`. Without lines the same shapes come in neutral, and so does the
+  badge of a line without a colour, which the ring leaves out. A station whose
   lines have different colours is an interchange; `StopMarkerKeys` is the one
   place that decides it.
 - A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's

@@ -9,6 +9,7 @@
 
 import { routeTypeFamily } from 'gtfs-zone-vocab/route-types';
 import { contrastTextColor } from './route-colors';
+import { routeTypeRank } from './route-sort';
 
 /** The `kind` property. Children of a station are `platform` and up. */
 export const STOP_KIND = {
@@ -40,8 +41,9 @@ const MAX_PARENT_HOPS = 5;
 /** A line serving a stop. Colours are `#rrggbb`, resolved by `routeColor`. */
 export interface StopLine {
   label: string;
-  color: string;
-  textColor: string;
+  /** Without one the badge is neutral and the ring leaves the line out. */
+  color?: string;
+  textColor?: string;
   /** GTFS `route_type`, extended types included. */
   type: number;
   /** GTFS `route_sort_order`; Infinity without one. */
@@ -50,7 +52,7 @@ export interface StopLine {
 
 export interface StopMarker {
   readonly kind: StopKind;
-  /** Ring colours joined, `DA291C-80276C`; absent without line data. */
+  /** Ring colours joined, `DA291C-80276C`; absent when no line has one. */
   readonly ring?: string;
   /** Badges joined, `Red~DA291C|77~FFC72C~333333|+2`; the style reads them. */
   readonly badges?: string;
@@ -79,8 +81,8 @@ export function stopLine(route: {
   id: string;
   short_name?: string;
   long_name?: string;
-  color: string;
-  text_color: string;
+  color?: string;
+  text_color?: string;
   type: number;
   /** The `route_sort_order` cell. */
   sort_order?: string;
@@ -102,15 +104,31 @@ function isRapidTransit({ type }: StopLine): boolean {
 
 const byName = new Intl.Collator('en', { numeric: true });
 
-/** Rapid transit goes first, then the order the feed gives, then the label. */
-function byImportance(a: RankedLine, b: RankedLine): number {
+/** The `route_type` of a suburban railway. */
+const SUBURBAN_RAIL = 109;
+
+/** Suburban trains run like rapid transit, so they precede other trains. */
+function modeRank(type: number): number {
+  // `routeTypeRank` warns of an unknown type, here once per comparison.
+  if (routeTypeFamily(type) === undefined) {
+    return 0;
+  }
+  return routeTypeRank(type) + (type === SUBURBAN_RAIL ? 1 : 0);
+}
+
+/**
+ * Sorts lines as the badges have them: rapid transit first, then the order the
+ * feed gives, then the mode, then the label.
+ */
+export function compareStopLines(a: StopLine, b: StopLine): number {
   // Two missing orders are Infinity, whose difference is NaN.
-  const order = a.line.order === b.line.order ? 0 : a.line.order - b.line.order;
+  const order = a.order === b.order ? 0 : a.order - b.order;
   return (
-    Number(b.rapid) - Number(a.rapid) ||
+    Number(isRapidTransit(b)) - Number(isRapidTransit(a)) ||
     order ||
-    byName.compare(a.line.label, b.line.label) ||
-    byName.compare(a.line.color, b.line.color)
+    modeRank(b.type) - modeRank(a.type) ||
+    byName.compare(a.label, b.label) ||
+    byName.compare(a.color ?? '', b.color ?? '')
   );
 }
 
@@ -118,7 +136,7 @@ function byImportance(a: RankedLine, b: RankedLine): number {
 interface RankedLine {
   id: string;
   line: StopLine;
-  rapid: boolean;
+  /** Empty without one. */
   color: string;
   badge: string;
 }
@@ -137,7 +155,11 @@ function badgeLabel(label: string): string {
 }
 
 function badge(line: StopLine): string {
+  if (!line.color) {
+    return badgeLabel(line.label);
+  }
   const text =
+    !line.textColor ||
     line.textColor.toLowerCase() === contrastTextColor(line.color)
       ? ''
       : `~${hex(line.textColor)}`;
@@ -157,10 +179,9 @@ export class StopMarkerKeys {
     this.lines = Array.from(lines, ([id, line]) => ({
       id,
       line,
-      rapid: isRapidTransit(line),
-      color: hex(line.color),
+      color: hex(line.color ?? ''),
       badge: badge(line),
-    })).sort(byImportance);
+    })).sort((a, b) => compareStopLines(a.line, b.line));
     this.lines.forEach(({ id }, i) => this.rank.set(id, i));
   }
 
@@ -237,7 +258,11 @@ function lineProperties(lines: RankedLine[]): Omit<StopMarker, 'kind'> {
     }
     seen.add(line.badge);
     badges.push(line.badge);
-    if (colors.length < MARKER_LINES_MAX && !colors.includes(line.color)) {
+    if (
+      line.color &&
+      colors.length < MARKER_LINES_MAX &&
+      !colors.includes(line.color)
+    ) {
       colors.push(line.color);
       first.push(line.badge);
     }
@@ -249,7 +274,8 @@ function lineProperties(lines: RankedLine[]): Omit<StopMarker, 'kind'> {
     texts = badges.filter((text) => first.includes(text) || spare-- > 0);
     texts.push(`+${more}`);
   }
-  return { ring: colors.join('-'), badges: texts.join('|') };
+  const ring = colors.length ? { ring: colors.join('-') } : {};
+  return { ...ring, badges: texts.join('|') };
 }
 
 /**

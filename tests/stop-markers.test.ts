@@ -120,6 +120,45 @@ describe('stopMarkers', () => {
     assert.match(all.get('S')?.badges ?? '', /\|\+1$/);
   });
 
+  it('keeps a line without a colour neutral and out of the ring', () => {
+    const plain = (id: string): [string, StopLine] => [
+      id,
+      stopLine({ id, type: 900 }),
+    ];
+    const lines = [plain('12'), plain('M5'), line('U5', '#7e5330', 400)];
+    const all = markers(
+      [
+        ['Mixed', 1, '', ['12', 'M5', 'U5']],
+        ['Plain', 1, '', ['12', 'M5']],
+      ],
+      lines
+    );
+    assert.deepEqual(all.get('Mixed'), {
+      kind: STOP_KIND.station,
+      ring: '7E5330',
+      badges: 'U5~7E5330|12|M5',
+    });
+    assert.deepEqual(all.get('Plain'), {
+      kind: STOP_KIND.station,
+      badges: '12|M5',
+    });
+  });
+
+  it('goes by mode where the feed gives no order', () => {
+    const lines = [
+      line('100', '#a5027d', 700),
+      line('RE1', '#e2001a', 106),
+      line('S3', '#0066ad', 109),
+      line('12', '#d10019', 900),
+      line('U5', '#7e5330', 400),
+    ];
+    const all = markers([['S', 1, '', lines.map(([id]) => id)]], lines);
+    assert.equal(
+      all.get('S')?.badges,
+      'U5~7E5330|12~D10019|S3~0066AD|RE1~E2001A|+1'
+    );
+  });
+
   it('keeps separators out of a label and an unusual text colour in', () => {
     const lines = [line('A|B~C', '#ffffff', 3, '', '#ff0000')];
     const all = markers([['S', 0, '', ['A|B~C']]], lines);
