@@ -550,11 +550,14 @@ put other layers under. A second set on one map takes a `prefix`, and
 `fade: 'insides'` or `'never'` if its stops should not wait for their zoom. The
 colours follow the basemap (`mapGround` in `map/basemap-control`), not the page
 theme. Names use the basemap's glyphs; a raster basemap has none, and MapLibre
-draws them with local fonts. The names keep off the markers where they can, and lie over
-them where they cannot. With several sets on a map, call `addMarkers` on each and
-then `addLabels` on each in place of `addTo`, so that no marker of one covers a
-name of another. Images drawn on demand register a prefix with
-`drawMissingImages` from `map/missing-images`, as a map has one resolver.
+draws them with local fonts. Names keep off the markers. Where there is no room
+the name of a stop or an entrance is left out, while from zoom 16, and in an
+open station, a station's name lies over the markers.
+
+With several sets on a map, call `addMarkers` on each and then `addLabels` on
+each in place of `addTo`, so that no marker of one covers a name of another.
+Images drawn on demand register a prefix with `drawMissingImages` from
+`map/missing-images`, as a map has one resolver.
 `RtMapController` does all of this itself.
 
 ## Realtime map marks
