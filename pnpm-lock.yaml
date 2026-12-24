@@ -18,8 +18,8 @@ importers:
         specifier: ^1.0.19
         version: 1.0.19
       '@maplibre/geojson-vt':
-        specifier: ^6.1.1
-        version: 6.3.3
+        specifier: ^7.0.0
+        version: 7.0.1
       '@maplibre/maplibre-gl-style-spec':
         specifier: ^26.11.0
         version: 26.11.0
@@ -574,9 +574,6 @@ packages:
 
   '@mapbox/vector-tile@3.0.0':
     resolution: {integrity: sha512-Qf10S1uIHMk20ri/IVBnpS+esUEkVaR5Hftmz88jTInrpmWgPGJfPe3LVjjlE77trLx8tH6qjTG7uWH9hIq/0Q==}
-
-  '@maplibre/geojson-vt@6.3.3':
-    resolution: {integrity: sha512-sfftN4326foT7uex0aN0jqr+vq/lfgeTfASOd+kvdUd0uMMIgXZDPdntCazKFKKcxPH002NPCy4j396peanWCg==}
 
   '@maplibre/geojson-vt@7.0.1':
     resolution: {integrity: sha512-xq3+TiG4hZtx9lHjq/oZginEBtJLJTJqRVmEIhPDSznlkl231z/p4foorEqASpD233EHO9+GVnnu6GNA4Pl+YQ==}
@@ -2422,10 +2419,6 @@ snapshots:
       '@mapbox/point-geometry': 1.1.0
       '@types/geojson': 7946.0.16
       pbf: 5.2.1
-
-  '@maplibre/geojson-vt@6.3.3':
-    dependencies:
-      kdbush: 4.1.0
 
   '@maplibre/geojson-vt@7.0.1':
     dependencies:
