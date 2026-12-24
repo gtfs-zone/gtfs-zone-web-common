@@ -1,3 +1,23 @@
+## v14.0.0 (2026-12-24)
+
+### BREAKING CHANGE
+
+- map/stop-layer-style and the stop half of map/layer-specs are gone; use StopMarkerLayers, with features from gtfs/stop-markers.
+
+### Feat
+
+- **station**: join surface stairs between plates with a shaft
+- **map**: draw stops and stations in one shared look
+- **gtfs**: add a pane for the station drawings
+- **gtfs**: draw a station as layers and as a graph
+- **gtfs**: relate a station's rows and OSM shapes
+
+### Fix
+
+- **ui**: point the sites tool at globe.gtfs.zone
+- **map**: keep stop names above the markers and buses out of rail rings
+- **gtfs**: keep a line without a color neutral on stop markers
+
 ## v13.2.0 (2026-12-21)
 
 ### Feat
