@@ -32,10 +32,10 @@ This project uses [Conventional Commits](https://www.conventionalcommits.org/) t
 Instead of `git commit`, use:
 
 ```bash
-pnpm commit
+pnpm commit -- -s
 ```
 
-This will prompt you to fill out the commit message following the conventional format. `git commit` also works, as long as the message is valid.
+This will prompt you to fill out the commit message following the conventional format. `git commit -s` also works, as long as the message is valid.
 
 `cz` is the Python [Commitizen](https://commitizen-tools.github.io/commitizen/), not the npm package. Install it with:
 
@@ -82,26 +82,15 @@ docs: update installation instructions
 refactor: simplify the config loader
 ```
 
+### Sign-off
+
+Every commit is signed off (`git commit -s`), certifying the [Developer Certificate of Origin](https://developercertificate.org/) as in other OpenRail Association projects. To sign off commits already on a branch, run `git rebase --signoff main`.
+
 ## Versioning
 
-This project uses [Commitizen](https://commitizen-tools.github.io/commitizen/) (`cz`) for versioning and changelog generation.
+Releases are made with [release-please](https://github.com/googleapis/release-please). On every push to `main` it opens or updates a release PR that bumps the version in `package.json` and `.release-please-manifest.json` from the Conventional Commits since the last release, and adds them to `CHANGELOG.md`.
 
-### Creating Releases
-
-When you're ready to release, run the Release workflow on `main`, from the
-Actions tab or with:
-
-```bash
-gh workflow run release.yml
-```
-
-It runs `cz bump`, which:
-- Bumps the version in `package.json` based on commit history
-- Updates `CHANGELOG.md`
-- Creates a git tag
-
-then pushes the commit and the tag. `main` only takes pull requests, so a
-local `cz bump` cannot be pushed; the workflow bypasses that rule.
+Merging the release PR tags the release (`v13.2.0`) and creates the GitHub release.
 
 There is no deployment. The tag is the release: each consumer pins it in its `package.json` (`gtfs-zone-web-common@github:gtfs-zone/gtfs-zone-web-common#vX.Y.Z`) and picks up the change by bumping that pin.
 
@@ -109,9 +98,9 @@ There is no deployment. The tag is the release: each consumer pins it in its `pa
 
 1. Create a feature branch from `main`
 2. Make your changes
-3. Commit using `pnpm commit` (this ensures proper commit format)
+3. Commit using `pnpm commit -- -s` (see [Sign-off](#sign-off))
 4. Push your branch and create a pull request
-5. After merge to `main`, run the Release workflow when ready
+5. After merge to `main`, merge the release PR when ready to release
 
 ## Git Hooks
 
