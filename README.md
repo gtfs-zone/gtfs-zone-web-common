@@ -86,8 +86,8 @@ Restart the dev server after each switch.
 
 Read from the consumer's Vite env at its build time:
 
-| variable | default | what it does |
-| --- | --- | --- |
+| variable          | default                   | what it does                                                                                |
+| ----------------- | ------------------------- | ------------------------------------------------------------------------------------------- |
 | `VITE_CORS_PROXY` | `https://cors.gtfs.zone/` | prefix put in front of a feed URL fetched through the CORS proxy (`gtfs/feed-selection.ts`) |
 
 ## Localization
@@ -131,14 +131,14 @@ between the apps and the layout this package is moving to.
 `pnpm run check` runs all six, and a pre-commit hook runs them on every
 commit (setup in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-| script | what it does |
-| --- | --- |
-| `typecheck` | `tsc --noEmit` over `src/` and `scripts/` |
-| `lint` | `eslint src/ scripts/ tests/ vitest.config.js --max-warnings 0` |
-| `knip` | reports unused files and dependencies |
-| `check:exports` | reports exports no consumer imports |
-| `test` | unit tests under `tests/`, on Vitest (`src/testing/vitest-preset.js`) |
-| `check-spec` | diffs `src/gtfs/spec/` against the reference snapshots |
+| script          | what it does                                                           |
+| --------------- | ---------------------------------------------------------------------- |
+| `typecheck`     | `tsc --noEmit` over `src/` and `scripts/`                              |
+| `lint`          | `eslint src/ scripts/ tests/ vitest.config.js --max-warnings 0`        |
+| `knip`          | reports unused files and dependencies                                  |
+| `check:exports` | reports exports no consumer imports                                    |
+| `test`          | unit tests under `tests/`, on Vitest (`src/testing/vitest-preset.js`)  |
+| `check-spec`    | diffs `src/gtfs/spec/` against the reference snapshots                 |
 | `check-rt-spec` | diffs `src/gtfs/rt-spec/` against the GTFS-realtime reference snapshot |
 
 `format` runs prettier over the same directories.
@@ -185,11 +185,11 @@ runs the kit installs them itself. The kit loads `@playwright/test` and
 `@argos-ci/playwright` from the working directory (`consumer-peers.js`), so a
 `common:local` checkout does not bring a second copy.
 
-| module | what it gives |
-| --- | --- |
-| `playwright-preset.js` | `playwrightPreset({ port, testDir, webServerCommand, overrides })`: light and dark projects, 1600x1000 at scale 1, `en-US`, `America/New_York`, reduced motion, `pnpm run build` then `vite preview` as the web server, the Argos reporter (uploads only when `CI` is set) |
-| `helpers.js` | `fixturePath` (checks the file against `SHA256SUMS`), `FEEDS`, `mbtaDemoManifest`, `preparePage` (theme of the project, seen help pages, `freezeClock` at `FIXTURE_NOW`, `useFixtureBasemap`), `loadFeedFile` (the shared load modal), `waitForMapIdle(page, 'path.to.map')`, `screenshot` (`argosScreenshot` with animations off, the mouse parked, `VOLATILE_UI` hidden) |
-| `vitest-preset.js` | `vitestPreset(overrides)`: node environment, `tests/**/*.test.ts` and `src/**/*.test.ts`, this package inlined so Vite transforms its TypeScript; merge it over the app's Vite config for the aliases |
+| module                 | what it gives                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playwright-preset.js` | `playwrightPreset({ port, testDir, webServerCommand, overrides })`: light and dark projects, 1600x1000 at scale 1, `en-US`, `America/New_York`, reduced motion, `pnpm run build` then `vite preview` as the web server, the Argos reporter (uploads only when `CI` is set)                                                                                                 |
+| `helpers.js`           | `fixturePath` (checks the file against `SHA256SUMS`), `FEEDS`, `mbtaDemoManifest`, `preparePage` (theme of the project, seen help pages, `freezeClock` at `FIXTURE_NOW`, `useFixtureBasemap`), `loadFeedFile` (the shared load modal), `waitForMapIdle(page, 'path.to.map')`, `screenshot` (`argosScreenshot` with animations off, the mouse parked, `VOLATILE_UI` hidden) |
+| `vitest-preset.js`     | `vitestPreset(overrides)`: node environment, `tests/**/*.test.ts` and `src/**/*.test.ts`, this package inlined so Vite transforms its TypeScript; merge it over the app's Vite config for the aliases                                                                                                                                                                      |
 
 Fixtures, all pinned by sha256 in `fixtures/SHA256SUMS` (`tests/fixtures.test.ts`
 checks every file and that the list is complete):
@@ -396,6 +396,8 @@ How it is made, for whoever changes it:
   `level_index`. `plate-shapes.ts` says which plate a shape is on: equal numbers
   only. Stairs are a flight between two plates only when OSM names two levels
   that both have a plate and `incline` says which end is up; else they lie flat.
+  Stairs that are mapped as a surface never say where their ends are, so a shaft
+  joins their outlines on all plates from the highest to the lowest.
 - `floor-match.ts` finds the feed's level for each OSM floor: where most of its
   platforms have a stop, else moved like the nearest floor that was compared, with
   the street, 0, staying, and never in another order. A reader's choices go over
@@ -528,7 +530,7 @@ sets no size, colour, zoom or paint value.
 - A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's
   properties, and `unlocated: true` where the position is another stop's.
   Tiles made on demand pass them through `stopTileProperties(properties, z,
-  maxzoom)`, which leaves names and badges out of the zooms that do not draw
+maxzoom)`, which leaves names and badges out of the zooms that do not draw
   them.
 - `StopMarkerLayers` from `map/stop-marker-layers` draws a source:
 

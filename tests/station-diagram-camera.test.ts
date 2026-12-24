@@ -141,6 +141,7 @@ function sceneOf(orbit: Orbit | null, wide = -1) {
       renumbered: [],
       reached: row === wide ? [{ x: 900, y: 300 }] : [],
     })),
+    shafts: [],
     flights: [
       {
         id: 'way/1',

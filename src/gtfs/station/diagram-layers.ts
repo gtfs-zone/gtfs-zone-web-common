@@ -54,6 +54,7 @@ import {
   treadAt,
   type Flight,
   type PlateShapes,
+  type Shaft,
 } from './plate-shapes';
 import { SHAPE_LOOKS } from './shape-look';
 import { spotlightOf, type StationFocus } from './spotlight';
@@ -402,6 +403,54 @@ export function layersScene(
     }
   };
   shapes?.flights.forEach(standFlight);
+
+  const standShaft = ({ id, attributes, rings, rows: ends }: Shaft): void => {
+    const focused = id === focusShape;
+    const [first, last] = ends;
+    const joined = [...heights.keys()].slice(first, last + 1);
+    const faint = focusShape === null ? joined.every(isFaint) : !focused;
+    const { color } = SHAPE_LOOKS.stairs;
+    const fixed = 'vector-effect="non-scaling-stroke"';
+    for (const row of joined.slice(0, -1)) {
+      const [above, below] = [heights[row], heights[row + 1]];
+      const upright = ({ x, y }: Point): [Spot, Spot] => [
+        { x, y, z: below },
+        { x, y, z: above },
+      ];
+      const walls = rings.flatMap((ring) =>
+        ring.slice(1).map((to, i) => [upright(ring[i]), upright(to)])
+      );
+      // Filled as one, or walls behind each other would add up.
+      const faces = moving('d', ({ project }) =>
+        walls
+          .map(([a, b]) =>
+            pathOf(sameWay([...a, ...[...b].reverse()].map(project)), true)
+          )
+          .join('')
+      );
+      const corners = moving('d', ({ project }) =>
+        walls.map(([a]) => pathOf(a.map(project))).join('')
+      );
+      (focused ? topHolds : holds[row]).push(
+        ...walls.map(
+          (edges): Hold =>
+            (point, seen) =>
+              spotOnRun({ face: [], edges, steps: [] }, point, seen.project)
+        )
+      );
+      const markup =
+        `<g class="shape-shaft${focused ? ' is-focused' : ''}" ${attributes}${faint ? ' opacity="0.35"' : ''}>` +
+        `<path class="walls" ${faces} fill="${color}" fill-opacity="0.25"/>` +
+        `<path class="rim" ${corners} fill="none" stroke="${color}" stroke-opacity="0.8" stroke-width="1" ${fixed}/></g>`;
+      if (focused) {
+        focusMarks.push(markup);
+      } else {
+        const middle = middleOf(walls.flat(2));
+        standing[row].push({ middle, markup });
+      }
+    }
+  };
+  shapes?.shafts.forEach(standShaft);
 
   const walkways = links.filter(({ mode }) => mode === WALKWAY).length;
   const crossings = links.length - walkways;
