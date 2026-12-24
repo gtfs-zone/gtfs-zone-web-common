@@ -27,14 +27,26 @@ function tripRoutes(store: FeedStore): Map<string, string> {
   return out;
 }
 
-export function feedSummary(store: FeedStore): FeedSummary {
-  const tripsPerRoute: Record<string, number> = {};
-  store.scan('trips', ['route_id'], ([route]) => {
-    tripsPerRoute[route] = (tripsPerRoute[route] ?? 0) + 1;
+/** The routes with a trip at each stop, by stop_times -> trips. */
+export function routesAtStops(store: FeedStore): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  visitStops(store, (stop, routes) => {
+    let all = out.get(stop);
+    if (!all) {
+      out.set(stop, (all = new Set()));
+    }
+    for (const route of routes) {
+      all.add(route);
+    }
   });
+  return out;
+}
 
-  const tripsPerStop: Record<string, number> = {};
-  const routeSets = new Map<string, Set<string>>();
+/** Each stop of each distinct stop list, with the list's routes and trips. */
+function visitStops(
+  store: FeedStore,
+  fn: (stopId: string, routes: Set<string>, trips: number) => void
+): void {
   const routeOf = tripRoutes(store);
   store.forEachStopList((stops, tripIds) => {
     const routes = new Set<string>();
@@ -45,14 +57,27 @@ export function feedSummary(store: FeedStore): FeedSummary {
       }
     }
     for (const stop of new Set(stops.map((s) => s.stop_id))) {
-      tripsPerStop[stop] = (tripsPerStop[stop] ?? 0) + tripIds.length;
-      let set = routeSets.get(stop);
-      if (!set) {
-        routeSets.set(stop, (set = new Set()));
-      }
-      for (const r of routes) {
-        set.add(r);
-      }
+      fn(stop, routes, tripIds.length);
+    }
+  });
+}
+
+export function feedSummary(store: FeedStore): FeedSummary {
+  const tripsPerRoute: Record<string, number> = {};
+  store.scan('trips', ['route_id'], ([route]) => {
+    tripsPerRoute[route] = (tripsPerRoute[route] ?? 0) + 1;
+  });
+
+  const tripsPerStop: Record<string, number> = {};
+  const routeSets = new Map<string, Set<string>>();
+  visitStops(store, (stop, routes, trips) => {
+    tripsPerStop[stop] = (tripsPerStop[stop] ?? 0) + trips;
+    let set = routeSets.get(stop);
+    if (!set) {
+      routeSets.set(stop, (set = new Set()));
+    }
+    for (const r of routes) {
+      set.add(r);
     }
   });
   const routesPerStop: Record<string, string[]> = {};

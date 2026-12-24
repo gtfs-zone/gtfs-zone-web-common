@@ -4,9 +4,8 @@
  * zooming into any station shows its insides; an app that expands one station
  * (the editor, on focus) narrows the layers to it at full opacity.
  *
- * The child stops themselves live in the stop source; their fade is the child
- * band of `stopFadeOpacity` in `layer-specs.ts`, which an app should give the
- * same zooms as this one.
+ * The child stops themselves live in the stop source, and `stop-marker-style.ts`
+ * draws them; its nodes fade in over the same zooms.
  */
 
 import type {
@@ -21,6 +20,10 @@ import {
   type PathwayEdge,
 } from '../gtfs/stop-coords';
 import { ensureMapIcons } from './icons';
+import {
+  STATION_INTERNALS_ZOOM_MAX,
+  STATION_INTERNALS_ZOOM_MIN,
+} from './layer-specs';
 import {
   PATHWAY_CATEGORY_ORDER,
   PATHWAY_CATEGORY_STYLES,
@@ -277,8 +280,8 @@ export function buildStationInternals(
 
 export interface StationInternalsOptions {
   /** Zoom band over which every station's internals fade in. */
-  fadeMin: number;
-  fadeMax: number;
+  fadeMin?: number;
+  fadeMax?: number;
   /** Layer to put the ground blob under. Resolved at each `addLayers`. */
   groundBefore: () => string | undefined;
   /** Layer to put the pathways under. Resolved at each `addLayers`. */
@@ -412,9 +415,9 @@ export class StationInternalsLayers {
       'interpolate',
       ['linear'],
       ['zoom'],
-      this.options.fadeMin,
+      this.options.fadeMin ?? STATION_INTERNALS_ZOOM_MIN,
       0,
-      this.options.fadeMax,
+      this.options.fadeMax ?? STATION_INTERNALS_ZOOM_MAX,
       full,
     ] as unknown as ExpressionSpecification;
   }

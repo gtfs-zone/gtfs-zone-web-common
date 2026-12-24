@@ -14,6 +14,7 @@ import {
   getBasemapStyle,
   type BasemapStyleSource,
 } from './basemap-styles';
+import type { MapGround } from './stop-marker-style';
 
 /** Fired on the map once a basemap swap's new style has loaded. */
 const BASEMAP_CHANGED = 'basemap:changed';
@@ -31,6 +32,22 @@ export function onBasemapChanged(
   listener: () => void
 ): Subscription {
   return (map as unknown as UntypedEvented).on(BASEMAP_CHANGED, listener);
+}
+
+const controls = new WeakMap<MapLibreMap, BasemapControl>();
+
+/**
+ * Whether the basemap shown is a dark one, which is not the page's theme: a
+ * reader can pick either on its own. Imagery counts as dark. A map without a
+ * `BasemapControl` is taken to follow the page.
+ */
+export function mapGround(map: MapLibreMap): MapGround {
+  const basemap = controls.get(map)?.getCurrentBasemap() ?? DEFAULT_BASEMAP;
+  const dark =
+    basemap === DEFAULT_BASEMAP
+      ? pageIsDark()
+      : basemap === 'dark' || basemap === 'satellite';
+  return dark ? 'dark' : 'light';
 }
 
 export interface MapAppearance {
@@ -120,6 +137,7 @@ export class BasemapControl {
 
   constructor(map: MapLibreMap, options: BasemapControlOptions = {}) {
     this.map = map;
+    controls.set(map, this);
     this.currentBasemap = knownBasemap(options.initial?.basemap);
     this.onAppearanceChange = options.onAppearanceChange ?? null;
 

@@ -14,6 +14,7 @@ import type {
 } from 'maplibre-gl';
 
 import { contrastTextColor } from '../gtfs/route-colors';
+import { clearDrawnImages, drawMissingImages } from './missing-images';
 
 export const ROUTE_LABELS_LAYER = 'routes-label';
 
@@ -145,52 +146,31 @@ export function routeLabelFilter(routeIds: string[]): FilterSpecification {
 
 /**
  * Render label images when the map asks for them. `lookup` resolves a route id
- * to its text and colors, or null to leave the image missing. This takes the
- * map's one missing image resolver: a `styleimagemissing` listener cannot
- * supply an image for the request that fired it.
+ * to its text and colors, or null to leave the image missing.
  */
 export function installRouteLabelImages(
   map: MapLibreMap,
   lookup: (routeId: string) => RouteLabel | null
 ): void {
-  map.setMissingStyleImageResolver((id) => {
-    if (map.hasImage(id)) {
-      return;
-    }
-    if (id.startsWith(LABEL_IMAGE)) {
-      const label = lookup(id.slice(LABEL_IMAGE.length));
-      if (label) {
-        map.addImage(
-          id,
-          pillsImage(labelPills(label), LABEL_FONT, LABEL_HEIGHT),
-          {
-            pixelRatio: 2,
-          }
-        );
-      }
-    } else if (id.startsWith(BADGE_IMAGE)) {
-      const label = lookup(id.slice(BADGE_IMAGE.length));
-      if (label) {
-        map.addImage(
-          id,
-          pillsImage(
-            [
-              {
-                text: label.text,
-                color: label.color,
-                textColor: label.textColor,
-              },
-            ],
-            BADGE_FONT,
-            BADGE_HEIGHT
-          ),
-          {
-            pixelRatio: 2,
-          }
-        );
-      }
-    }
-  });
+  const draw = (
+    prefix: string,
+    pills: (label: RouteLabel) => Pill[],
+    font: string,
+    height: number
+  ) =>
+    drawMissingImages(map, prefix, (id) => {
+      const label = lookup(id.slice(prefix.length));
+      return label
+        ? { data: pillsImage(pills(label), font, height), pixelRatio: 2 }
+        : null;
+    });
+  draw(LABEL_IMAGE, labelPills, LABEL_FONT, LABEL_HEIGHT);
+  draw(
+    BADGE_IMAGE,
+    ({ text, color, textColor }) => [{ text, color, textColor }],
+    BADGE_FONT,
+    BADGE_HEIGHT
+  );
 }
 
 /**
@@ -201,14 +181,14 @@ export function clearRouteLabelImages(
   map: MapLibreMap,
   routeIds?: string[]
 ): void {
-  const ids = routeIds
-    ? routeIds.flatMap((id) => [`${LABEL_IMAGE}${id}`, `${BADGE_IMAGE}${id}`])
-    : map
-        .listImages()
-        .filter(
-          (id) => id.startsWith(LABEL_IMAGE) || id.startsWith(BADGE_IMAGE)
-        );
-  for (const id of ids) {
+  if (!routeIds) {
+    clearDrawnImages(map, [LABEL_IMAGE, BADGE_IMAGE]);
+    return;
+  }
+  for (const id of routeIds.flatMap((id) => [
+    `${LABEL_IMAGE}${id}`,
+    `${BADGE_IMAGE}${id}`,
+  ])) {
     if (map.hasImage(id)) {
       map.removeImage(id);
     }

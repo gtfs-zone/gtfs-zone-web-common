@@ -17,7 +17,14 @@ import {
 import { fromGeojsonVt } from '@maplibre/vt-pbf';
 import type { FeedStore } from './feed-store';
 import { buildStopCoordResolver, type PathwayEdge } from '../stop-coords';
-import { routeGeometries } from './feed-queries';
+import {
+  stopMarkers,
+  stopTileProperties,
+  type StopFeatureProperties,
+  type StopLine,
+  type StopMarker,
+} from '../stop-markers';
+import { routeGeometries, routesAtStops } from './feed-queries';
 import { extendBBox, unionBBox, type BBox } from '../../util/bbox';
 
 export type TileLayer = 'routes' | 'stops';
@@ -192,8 +199,10 @@ interface StopGrid {
   x: Float64Array;
   y: Float64Array;
   ids: string[];
-  types: Uint8Array;
-  parents: string[];
+  names: string[];
+  markers: StopMarker[];
+  /** 1 where the position is another stop's. */
+  unlocated: Uint8Array;
 }
 
 export class MapTiles {
@@ -269,12 +278,17 @@ export class MapTiles {
 
   /**
    * Index every stop with a position: its own coordinates, else the nearest
-   * ancestor's along `parent_station`.
+   * ancestor's along `parent_station`. `lines` are the routes to mark the stops
+   * with, by route_id.
    */
-  buildStops(store: FeedStore): StopTilesIndexed {
+  buildStops(
+    store: FeedStore,
+    lines: Record<string, StopLine>
+  ): StopTilesIndexed {
     const t0 = performance.now();
     this.stopGrid = null;
     const ids: string[] = [];
+    const names: string[] = [];
     const types: number[] = [];
     const parents: string[] = [];
     const own = new Map<string, [number, number]>();
@@ -283,8 +297,15 @@ export class MapTiles {
     if (store.hasTable('stops')) {
       store.scan(
         'stops',
-        ['stop_id', 'stop_lon', 'stop_lat', 'location_type', 'parent_station'],
-        ([id, lon, lat, type, parent]) => {
+        [
+          'stop_id',
+          'stop_lon',
+          'stop_lat',
+          'location_type',
+          'parent_station',
+          'stop_name',
+        ],
+        ([id, lon, lat, type, parent, name]) => {
           if (!id) {
             missingId++;
             return;
@@ -297,6 +318,7 @@ export class MapTiles {
             parentOf.set(id, parent);
           }
           ids.push(id);
+          names.push(name);
           types.push(parseInt(type || '0', 10) || 0);
           parents.push(parent);
         }
@@ -317,6 +339,13 @@ export class MapTiles {
     };
 
     const placed = this.placeByPathways(store, ids, parents, own, parentOf);
+
+    const served = routesAtStops(store);
+    const markers = stopMarkers(
+      { ids, types, parents },
+      Object.entries(lines),
+      (id) => served.get(id)
+    );
 
     const drawn: number[] = [];
     const wx: number[] = [];
@@ -341,8 +370,9 @@ export class MapTiles {
       x: new Float64Array(n),
       y: new Float64Array(n),
       ids: new Array<string>(n),
-      types: new Uint8Array(n),
-      parents: new Array<string>(n),
+      names: new Array<string>(n),
+      markers: new Array<StopMarker>(n),
+      unlocated: new Uint8Array(n),
     };
     order.forEach((k, j) => {
       const i = drawn[k];
@@ -350,8 +380,9 @@ export class MapTiles {
       grid.x[j] = wx[k];
       grid.y[j] = wy[k];
       grid.ids[j] = ids[i];
-      grid.types[j] = types[i];
-      grid.parents[j] = parents[i];
+      grid.names[j] = names[i];
+      grid.markers[j] = markers[i];
+      grid.unlocated[j] = own.has(ids[i]) ? 0 : 1;
     });
     this.stopGrid = grid;
     const missingCoords = ids.length - n;
@@ -430,16 +461,28 @@ export class MapTiles {
           out.push({
             type: 1,
             geometry: [[Math.round(fx * EXTENT), Math.round(fy * EXTENT)]],
-            tags: {
-              stop_id: g.ids[i],
-              location_type: g.types[i],
-              parent_station: g.parents[i],
-            },
+            tags: this.stopTags(g, i, z),
           });
         }
       }
     }
     return out;
+  }
+
+  private stopTags(
+    g: StopGrid,
+    i: number,
+    z: number
+  ): GeoJSONVTFeature['tags'] {
+    const properties: StopFeatureProperties = {
+      stop_id: g.ids[i],
+      name: g.names[i],
+      unlocated: g.unlocated[i] ? true : undefined,
+      ...g.markers[i],
+    };
+    return {
+      ...stopTileProperties(properties, z, STOP_TILES_MAXZOOM),
+    } as Record<string, string | number | boolean>;
   }
 
   /** One tile as MVT bytes (layer named after `layer`), or null when empty. */

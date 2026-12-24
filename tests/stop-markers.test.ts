@@ -1,0 +1,191 @@
+/**
+ * Holds the invariants of the stop markers' data: a station shows the lines of
+ * everything inside it, one rule names the interchanges, and the badges stay
+ * few without losing a line's colour. Documented in src/gtfs/stop-markers.ts.
+ */
+import { describe, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { strToU8, zipSync } from 'fflate';
+
+import {
+  STOP_KIND,
+  stopLine,
+  stopMarkers,
+  stopTileProperties,
+  type StopLine,
+} from '../src/gtfs/stop-markers';
+import { streamGtfsZip } from '../src/gtfs/store/csv-stream';
+import { FeedStore } from '../src/gtfs/store/feed-store';
+import { MapTiles } from '../src/gtfs/store/map-tiles';
+
+type Lines = Array<[string, StopLine]>;
+
+function line(
+  id: string,
+  color: string,
+  type: number,
+  order = '',
+  textColor = '#ffffff'
+): [string, StopLine] {
+  return [
+    id,
+    stopLine({
+      id,
+      short_name: id,
+      color,
+      text_color: textColor,
+      type,
+      sort_order: order,
+    }),
+  ];
+}
+
+const RED = '#da291c';
+const GREEN = '#00843d';
+const LINES: Lines = [
+  line('Bus', '#ffc72c', 3, '1', '#000000'),
+  line('B', GREEN, 0, '3'),
+  line('C', GREEN, 0, '4'),
+  line('D', GREEN, 0, '5'),
+  line('E', GREEN, 0, '6'),
+  line('Red', RED, 1, '2'),
+];
+
+/** [id, location_type, parent, lines] per stop. */
+type Stop = [string, number, string, string[]?];
+
+function markers(stops: Stop[], lines: Lines = LINES) {
+  const served = new Map(stops.map(([id, , , at]) => [id, at]));
+  const out = stopMarkers(
+    {
+      ids: stops.map(([id]) => id),
+      types: stops.map(([, type]) => type),
+      parents: stops.map(([, , parent]) => parent),
+    },
+    lines,
+    (id) => served.get(id)
+  );
+  return new Map(stops.map(([id], i) => [id, out[i]]));
+}
+
+describe('stopMarkers', () => {
+  it('gives a station the lines of its platforms and boarding areas', () => {
+    const all = markers([
+      ['S', 1, ''],
+      ['P1', 0, 'S', ['Red']],
+      ['P2', 0, 'S'],
+      ['Area', 4, 'P2', ['B']],
+      ['Exit', 2, 'S'],
+      ['Node', 3, 'S'],
+    ]);
+    assert.deepEqual(all.get('S'), {
+      kind: STOP_KIND.interchange,
+      ring: 'DA291C-00843D',
+      badges: 'Red~DA291C|B~00843D',
+    });
+    assert.deepEqual(all.get('P1'), { kind: STOP_KIND.platform });
+    assert.deepEqual(all.get('Area'), { kind: STOP_KIND.boardingArea });
+    assert.deepEqual(all.get('Exit'), { kind: STOP_KIND.entrance });
+    assert.deepEqual(all.get('Node'), { kind: STOP_KIND.node });
+  });
+
+  it('calls a station an interchange only where colours differ', () => {
+    const all = markers([
+      ['Same', 1, '', ['B', 'C']],
+      ['Two', 1, '', ['B', 'Red']],
+      ['Curb', 0, '', ['B', 'Red']],
+      ['None', 1, ''],
+    ]);
+    assert.equal(all.get('Same')?.kind, STOP_KIND.station);
+    assert.equal(all.get('Two')?.kind, STOP_KIND.interchange);
+    assert.equal(all.get('Curb')?.kind, STOP_KIND.stop);
+    assert.deepEqual(all.get('None'), { kind: STOP_KIND.station });
+  });
+
+  it('shows four badges, rapid transit first and every colour among them', () => {
+    const all = markers([['S', 1, '', ['Bus', 'E', 'D', 'C', 'B', 'Red']]]);
+    assert.equal(
+      all.get('S')?.badges,
+      'Red~DA291C|B~00843D|C~00843D|Bus~FFC72C|+2'
+    );
+  });
+
+  it('keeps to four colours and counts a repeated name once', () => {
+    const lines = ['1', '2', '3', '4', '5'].map((id, i) =>
+      line(id, `#00000${i}`, 3)
+    );
+    lines.push(['1-back', lines[0][1]]);
+    const all = markers([['S', 1, '', lines.map(([id]) => id)]], lines);
+    assert.equal(all.get('S')?.ring?.split('-').length, 4);
+    assert.match(all.get('S')?.badges ?? '', /\|\+1$/);
+  });
+
+  it('keeps separators out of a label and an unusual text colour in', () => {
+    const lines = [line('A|B~C', '#ffffff', 3, '', '#ff0000')];
+    const all = markers([['S', 0, '', ['A|B~C']]], lines);
+    assert.equal(all.get('S')?.badges, 'A/B-C~FFFFFF~FF0000');
+  });
+
+  it('survives a parent that is missing, itself, or in a circle', () => {
+    const all = markers([
+      ['Lost', 0, 'Nowhere', ['Red']],
+      ['Self', 0, 'Self', ['Red']],
+      ['X', 0, 'Y', ['Red']],
+      ['Y', 0, 'X', ['Red']],
+    ]);
+    for (const marker of all.values()) {
+      assert.deepEqual(marker, { kind: STOP_KIND.platform });
+    }
+  });
+});
+
+describe('stopTileProperties', () => {
+  const station = {
+    stop_id: 'S',
+    kind: STOP_KIND.station,
+    name: 'One',
+    ring: 'DA291C',
+    badges: 'Red~DA291C',
+  };
+  it('leaves names and badges out until they are drawn', () => {
+    const keys = (z: number) => Object.keys(stopTileProperties(station, z, 16));
+    assert.deepEqual(keys(11), ['stop_id', 'kind', 'ring']);
+    assert.deepEqual(keys(12), ['stop_id', 'kind', 'ring', 'name']);
+    assert.deepEqual(keys(14), ['stop_id', 'kind', 'ring', 'badges', 'name']);
+  });
+  it('has everything in the deepest tile, which is stretched past its zoom', () => {
+    const exit = { stop_id: 'E', kind: STOP_KIND.entrance, name: 'North' };
+    assert.equal(stopTileProperties(exit, 15, 16).name, undefined);
+    assert.equal(stopTileProperties(exit, 16, 16).name, 'North');
+  });
+});
+
+describe('MapTiles.buildStops', () => {
+  it('marks a station with the routes of the trips at its platforms', async () => {
+    const zip = zipSync(
+      Object.fromEntries(
+        Object.entries({
+          'stops.txt':
+            'stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\nS,Central,0.01,0.01,1,\nP,Platform,,,0,S\n',
+          'routes.txt': 'route_id,route_type\nRed,1\n',
+          'trips.txt': 'route_id,service_id,trip_id\nRed,WK,T\n',
+          'stop_times.txt':
+            'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT,08:00:00,08:00:00,P,1\n',
+        }).map(([name, text]) => [name, strToU8(text)])
+      )
+    );
+    const store = new FeedStore();
+    await streamGtfsZip(new Blob([zip]).stream(), store.sinkFor);
+    store.finish();
+    const tiles = new MapTiles();
+    const built = tiles.buildStops(store, Object.fromEntries(LINES));
+    assert.equal(built.stops, 2);
+    const text = new TextDecoder('latin1').decode(
+      tiles.tile('stops', 14, 8192, 8191)!
+    );
+    for (const part of ['Central', 'DA291C', 'Red~DA291C', 'unlocated']) {
+      assert.ok(text.includes(part), part);
+    }
+    assert.ok(!text.includes('Platform'));
+  });
+});

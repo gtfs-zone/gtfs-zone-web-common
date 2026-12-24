@@ -693,6 +693,7 @@ export const de: Translation<typeof en> = {
   'direction.all': 'Alle Fahrten',
   'focus.noMatch': 'Nichts in diesem Feed passt zum Link.',
   'mapKey.genericNode': 'Allgemeiner Knoten',
+  'mapKey.interchange': 'Umsteigestation',
   'mapKey.stops': 'Haltestellen',
   'mapKey.badge': 'Linie des Fahrzeugs, bei naher Zoomstufe',
   'mapKey.onTime': 'Fahrzeug pünktlich (Ring)',

@@ -10,6 +10,7 @@ import type {
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import type { RtExtras, RtShapeRecord, RtStopRecord } from '../gtfs/rt-types';
+import { plainStopPaint } from './stop-marker-style';
 import {
   extendBBox,
   fittableBounds,
@@ -31,7 +32,6 @@ const LAYERS = [
 ] as const;
 
 const NEUTRAL = '#64748b';
-const STOP_FILL = '#ffffff';
 const CLICK_RADIUS = 15;
 
 const FOCUSED: ExpressionSpecification = ['==', ['get', 'focused'], true];
@@ -75,8 +75,8 @@ export class RtExtrasLayers {
     if (this.map.getLayer(RT_STOPS_CIRCLE_LAYER)) {
       this.map.setPaintProperty(
         RT_STOPS_CIRCLE_LAYER,
-        'circle-color',
-        this.stopColor()
+        'circle-stroke-color',
+        plainStopPaint(this.accent, FOCUSED)['circle-stroke-color']
       );
     }
   }
@@ -130,12 +130,7 @@ export class RtExtrasLayers {
           id: RT_STOPS_CIRCLE_LAYER,
           type: 'circle',
           source: RT_STOPS_SOURCE,
-          paint: {
-            'circle-radius': ['case', FOCUSED, 7, 5],
-            'circle-color': this.stopColor(),
-            'circle-stroke-color': NEUTRAL,
-            'circle-stroke-width': 2,
-          },
+          paint: plainStopPaint(this.accent, FOCUSED),
         },
         before(belowStops)
       );
@@ -168,10 +163,6 @@ export class RtExtrasLayers {
 
   private lineColor(): ExpressionSpecification {
     return ['case', FOCUSED, this.accent, NEUTRAL];
-  }
-
-  private stopColor(): ExpressionSpecification {
-    return ['case', FOCUSED, this.accent, STOP_FILL];
   }
 
   private push(): void {

@@ -18,6 +18,7 @@ import type { VehiclePosition } from './rt-types';
 import type { ServiceWindow } from './store/scheduled-vehicles';
 import type { DayTrip } from './store/feed-queries';
 import type { RouteTileStyle, StopTilesIndexed } from './store/map-tiles';
+import { stopLine, type StopLine } from './stop-markers';
 import { unionBBox, type BBox } from '../util/bbox';
 
 /** Verbatim CSV rows, kept so object pages can dump every column. */
@@ -764,7 +765,12 @@ export class GTFSScheduled extends EventTarget {
   /** Cut the map's route and stop tiles in the worker; keep their bounds. */
   private async indexMapTiles(): Promise<void> {
     const styles: Record<string, RouteTileStyle> = {};
+    const lines: Record<string, StopLine> = {};
     for (const route of this.routes.values()) {
+      lines[route.id] = stopLine({
+        ...route,
+        sort_order: route.raw.route_sort_order,
+      });
       styles[route.id] = {
         color: route.color,
         colorDark: casingColor(route.color),
@@ -776,7 +782,7 @@ export class GTFSScheduled extends EventTarget {
       };
     }
     const routes = await this.store.call('indexRouteTiles', styles);
-    this.stopTiles = await this.store.call('indexStopTiles');
+    this.stopTiles = await this.store.call('indexStopTiles', lines);
     this.routeBounds = new Map(Object.entries(routes.bounds));
     this.mapBounds = unionBBox(routes.bbox, this.stopTiles.bbox);
   }
