@@ -41,6 +41,13 @@ The public surface, the app shell and the four edits a consumer needs are in
   (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
   `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
+- Stops and stations look the same on every map. `gtfs/stop-markers.ts` makes
+  the feature properties, `map/stop-marker-style.ts` holds every size, colour
+  and zoom as plain layer specs, `map/stop-marker-layers.ts` puts them on a map
+  ([README.md](README.md#stop-markers)). No app sets a paint value of its own. A
+  ramp that reads a feature or its state needs whole zooms as its stops, since
+  MapLibre samples it only there (`tests/stop-marker-style.test.ts`). A map has
+  one missing image resolver: register with `map/missing-images.ts`.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 
