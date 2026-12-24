@@ -499,6 +499,8 @@ in two pages:
   that catalog row's look (and the row is not listed twice), badged "open" or
   "last opened" with its download date (`StoredFeedOffer.savedAt`). A stored
   row has a Delete button only when the library gives `onDelete`.
+  `options.appFeedsOnly` leaves only the app rows and the stored feeds: no
+  custom row, no catalog (it is not fetched) and no Refetch.
 - The details page: the schedule and realtime URL fields, proxy toggles and
   zip upload, filled from the pick, with Back and Load. `options.details`
   adds an app block (html, `mount`, `read`) per pick; its value comes back as
