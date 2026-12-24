@@ -16,6 +16,7 @@ const TOOL_IDS = [
   'sites',
   'accuracy-rt',
   'manage-rt',
+  'stations',
 ] as const;
 
 export type ToolId = (typeof TOOL_IDS)[number];
@@ -72,5 +73,7 @@ export function toolDescription(id: ToolId): string {
       return t('tool.accuracyRt');
     case 'manage-rt':
       return t('tool.manageRt');
+    case 'stations':
+      return t('tool.stations');
   }
 }
