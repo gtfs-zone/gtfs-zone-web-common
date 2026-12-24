@@ -68,7 +68,7 @@
     "@argos-ci/playwright": "^7.10.2",
     "@eslint/js": "^10.0.1",
     "@leeoniya/ufuzzy": "^1.0.19",
-    "@maplibre/geojson-vt": "^6.1.1",
+    "@maplibre/geojson-vt": "^7.0.0",
     "@maplibre/maplibre-gl-style-spec": "^26.11.0",
     "@maplibre/vt-pbf": "^4.3.2",
     "@playwright/test": "^1.65.1",
