@@ -19,6 +19,9 @@
  * them by name and subtitle; picking one closes the modal with its id and the
  * app takes over.
  *
+ * `options.appFeedsOnly` drops the custom row, the catalog and Refetch, for an
+ * app that can only load its own rows and the feeds it stored.
+ *
  * `options.pinned` lifts catalog feeds to the top of the list with a note
  * line, e.g. how much of a feed an app has recorded. "Show all" and "Realtime
  * only" never hide them; the search still narrows them.
@@ -257,6 +260,14 @@ export interface LoadModalOptions<T = never> {
   extraActions?: ModalAction[];
   /** App rows listed first, each section under its heading. */
   sections?: OfferSection[];
+  /**
+   * List only `sections` and the stored feeds: no custom row, no Refetch, and
+   * no catalog, which is not fetched (so `pinned` has no effect). Load is left
+   * out too, unless `details` or `linkedWith` can open the details page. The
+   * search sits above the rows, and the modal is only as tall as they need.
+   * Default false.
+   */
+  appFeedsOnly?: boolean;
   /**
    * Catalog feed ids to list first, each with a plain-text note line, in the
    * map's order. Neither "Show all" nor "Realtime only" hides them; the search
@@ -586,6 +597,7 @@ function storedRow(
   match: FeedRow | undefined,
   newer: FeedRow | undefined,
   realtime: boolean,
+  refetch: boolean,
   deletable: boolean
 ): string {
   const id = escHtml(offer.id);
@@ -620,7 +632,11 @@ function storedRow(
         <div class="flex shrink-0 flex-col items-end gap-1.5 px-3 pt-2.5 pb-2">
           ${chips}
           <div class="flex items-center gap-1">
-            <button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'}" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>
+            ${
+              refetch
+                ? `<button type="button" data-refetch-id="${id}" class="btn btn-xs ${newer ? 'btn-info btn-outline' : 'btn-ghost'}" title="${escHtml(refetchTitle)}"${refetchable ? '' : ' disabled'}>${t('load.refetch')}</button>`
+                : ''
+            }
             ${
               deletable
                 ? `<button type="button" data-delete-id="${id}" class="btn btn-ghost btn-xs btn-square" title="${escHtml(t('load.delete'))}" aria-label="${escHtml(t('load.delete'))}">
@@ -645,6 +661,7 @@ function renderLibrary(
   query: string,
   ranked: Set<FeedRow> | null,
   realtime: boolean,
+  refetch: boolean,
   deletable: boolean
 ): string {
   return feeds
@@ -662,7 +679,14 @@ function renderLibrary(
       );
     })
     .map((f) =>
-      storedRow(f, matches.get(f.id), newer.get(f.id), realtime, deletable)
+      storedRow(
+        f,
+        matches.get(f.id),
+        newer.get(f.id),
+        realtime,
+        refetch,
+        deletable
+      )
     )
     .join('');
 }
@@ -901,7 +925,11 @@ export async function showLoadModal<T = never>(
   options: LoadModalOptions<T> = {}
 ): Promise<LoadModalResult<T>> {
   const realtime = options.realtime ?? true;
-  const realtimeOnlyToggle = realtime && options.realtimeOnly !== undefined;
+  const appFeedsOnly = options.appFeedsOnly ?? false;
+  const canLoad =
+    !appFeedsOnly || Boolean(options.details || options.linkedWith);
+  const realtimeOnlyToggle =
+    realtime && !appFeedsOnly && options.realtimeOnly !== undefined;
   const completeness = {
     allowRealtimeOnly: realtime && Boolean(options.allowRealtimeOnly),
   };
@@ -933,8 +961,10 @@ export async function showLoadModal<T = never>(
   // The catalog is already in flight while the modal paints, and is not
   // allowed to keep it shut: stored feeds and the custom page need no list.
   // Rows land when it does.
-  const catalog = catalogFeedRows(realtime);
-  let loading = true;
+  const catalog = appFeedsOnly
+    ? Promise.resolve([])
+    : catalogFeedRows(realtime);
+  let loading = !appFeedsOnly;
   let rows: FeedRow[] = [];
   let matcher = new FeedMatcher([]);
   let visible: FeedRow[] = [];
@@ -989,18 +1019,12 @@ export async function showLoadModal<T = never>(
         </div>
       </section>`;
 
-  // A fixed-height column, not a stack that grows with its contents, so the
-  // modal is the same size in every app and on both pages. The result list
-  // absorbs the slack on the list page, so there is exactly one scrollbar.
-  const body = `
-    <div class="flex h-full min-h-0 min-w-0 flex-col gap-3">
-      <div id="load-list-page" class="flex min-h-0 flex-1 flex-col gap-3">
-        ${options.notice ? noticeBlock(options.notice) : ''}
-        ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
-        <div id="load-sections" class="shrink-0 max-h-56 overflow-y-auto overflow-x-hidden space-y-0.5"></div>
+  const sectionsBox = `
+        <div id="load-sections" class="${appFeedsOnly ? 'min-h-0' : 'shrink-0 max-h-56'} overflow-y-auto overflow-x-hidden space-y-0.5"></div>`;
 
+  const searchRow = `
         <div class="flex shrink-0 items-center gap-3">
-          <input type="text" id="load-search" class="input input-bordered input-sm min-w-0 flex-1" placeholder="${escHtml(t('load.searchPlaceholder'))}" autofocus />
+          <input type="text" id="load-search" class="input input-bordered input-sm min-w-0 flex-1" placeholder="${escHtml(t(appFeedsOnly ? 'shell.search' : 'load.searchPlaceholder'))}" autofocus />
           ${
             realtimeOnlyToggle
               ? `<label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
@@ -1010,19 +1034,29 @@ export async function showLoadModal<T = never>(
           </label>`
               : ''
           }
-          <label class="flex items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
+          <label class="${appFeedsOnly ? 'hidden' : 'flex'} items-center gap-2 text-xs cursor-pointer font-normal shrink-0">
             <input type="checkbox" id="load-show-all" class="toggle toggle-xs" />
             ${t('load.showAll')} <span id="load-hidden-count" class="opacity-60"></span>
             ${renderTooltipTrigger(t('load.showAllTip'), '<span class="opacity-60">?</span>')}
           </label>
-        </div>
-        <div id="load-results" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
+        </div>`;
 
-        <p id="load-status" class="shrink-0 text-xs opacity-60 flex items-center gap-2">
+  // A fixed-height column, not a stack that grows with its contents, so the
+  // modal is the same size in every app and on both pages. The result list
+  // absorbs the slack on the list page, so there is exactly one scrollbar.
+  const body = `
+    <div class="flex h-full min-h-0 min-w-0 flex-col gap-3">
+      <div id="load-list-page" class="flex min-h-0 flex-1 flex-col gap-3">
+        ${options.notice ? noticeBlock(options.notice) : ''}
+        ${options.linkedWith ? linkedCard(options.linkedWith) : ''}
+        ${appFeedsOnly ? searchRow + sectionsBox : sectionsBox + searchRow}
+        <div id="load-results" class="${appFeedsOnly ? 'empty:hidden' : ''} min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden"></div>
+
+        <p id="load-status" class="shrink-0 text-xs opacity-60 ${appFeedsOnly ? 'hidden' : 'flex'} items-center gap-2">
           <span class="loading loading-spinner loading-xs"></span> ${t('load.loadingFeeds')}
         </p>
         <div id="load-notes" class="shrink-0 space-y-1"></div>
-        <p class="shrink-0 text-xs opacity-50">${listCredit()}</p>
+        ${appFeedsOnly ? '' : `<p class="shrink-0 text-xs opacity-50">${listCredit()}</p>`}
       </div>
 
       <div id="load-details-page" class="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden">
@@ -1117,6 +1151,19 @@ export async function showLoadModal<T = never>(
       : { kind: 'selection', selection: sel, ...extra };
   };
 
+  const loadAction: ModalAction = {
+    label: t('common.load'),
+    className: 'btn-primary',
+    onClick: () => {
+      const out = detailsResult();
+      if (!out) {
+        return true;
+      }
+      result = out;
+      return;
+    },
+  };
+
   await showModal({
     title:
       library.length > 0 || options.linkedWith || sections.length > 0
@@ -1127,24 +1174,18 @@ export async function showLoadModal<T = never>(
     // against a definite one, and that is what lets the result list flex. Width
     // is deliberately not set here, so both apps take it from their own
     // `showModal` default and the modal is the same size in each.
-    boxClassName: 'h-[80vh]',
+    // With app rows alone the list is short, so the modal is as tall as its rows.
+    boxClassName: appFeedsOnly ? '' : 'h-[80vh]',
+    bodyScroll: !appFeedsOnly,
     // Back sits in the action bar, shown on the details page only.
     actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
       <p id="load-hint" class="text-xs opacity-60 min-w-0 truncate"></p>`,
-    escapeAction: 1,
+    escapeAction: canLoad ? 1 : 0,
+    // Without Load, Cancel is the only action and would become the default,
+    // so Enter in the search box would close the modal.
+    enterAction: canLoad ? 0 : null,
     actions: [
-      {
-        label: t('common.load'),
-        className: 'btn-primary',
-        onClick: () => {
-          const out = detailsResult();
-          if (!out) {
-            return true;
-          }
-          result = out;
-          return;
-        },
-      },
+      ...(canLoad ? [loadAction] : []),
       { label: t('common.cancel'), onClick: () => {} },
       ...(options.extraActions ?? []),
     ],
@@ -1206,22 +1247,33 @@ export async function showLoadModal<T = never>(
       const backBtn = document.getElementById('load-back')!;
       const statusEl = document.getElementById('load-status')!;
       const notesEl = document.getElementById('load-notes')!;
-      const loadBtn = resultsEl
-        .closest('.modal')!
-        .querySelector<HTMLButtonElement>('button[data-idx="0"]')!;
+      const loadBtn = canLoad
+        ? resultsEl
+            .closest('.modal')!
+            .querySelector<HTMLButtonElement>('button[data-idx="0"]')
+        : null;
 
       const renderResults = () => {
         const query = searchInput.value.trim().toLowerCase();
+        const stored = renderLibrary(
+          library,
+          matches,
+          newer,
+          query,
+          rankedRows,
+          realtime,
+          !appFeedsOnly,
+          Boolean(options.library?.onDelete)
+        );
+        if (appFeedsOnly) {
+          const empty = !stored && sectionsEl.innerHTML.trim() === '';
+          resultsEl.innerHTML = empty
+            ? `<p class="text-sm opacity-40 text-center py-8">${t('load.noResults')}</p>`
+            : stored;
+          return;
+        }
         resultsEl.innerHTML = renderRows(
-          renderLibrary(
-            library,
-            matches,
-            newer,
-            query,
-            rankedRows,
-            realtime,
-            Boolean(options.library?.onDelete)
-          ),
+          stored,
           visiblePinned,
           visible,
           realtime,
@@ -1246,6 +1298,9 @@ export async function showLoadModal<T = never>(
 
       /** Load is enabled only on a details page that can load. */
       const revalidate = () => {
+        if (!loadBtn) {
+          return;
+        }
         if (!details) {
           loadBtn.disabled = true;
           loadBtn.title = t('load.pickFirst');
@@ -1316,7 +1371,7 @@ export async function showLoadModal<T = never>(
           unmountBlock = block.mount?.(blockEl, revalidate) ?? undefined;
         }
         revalidate();
-        (sel || !urlsShown() ? loadBtn : input('load-scheduled-url')).focus();
+        (sel || !urlsShown() ? loadBtn : input('load-scheduled-url'))?.focus();
         return true;
       };
 
@@ -1560,6 +1615,12 @@ export async function showLoadModal<T = never>(
         });
 
       searchInput.addEventListener('input', () => {
+        if (appFeedsOnly) {
+          // The modal is centered: shrinking with the matches would move the
+          // search box while typing.
+          const box = searchInput.closest<HTMLElement>('.modal-box')!;
+          box.style.minHeight ||= `${box.offsetHeight}px`;
+        }
         renderSectionsEl();
         filterAndRender();
       });
