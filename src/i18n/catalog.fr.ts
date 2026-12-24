@@ -692,6 +692,7 @@ export const fr: Translation<typeof en> = {
   'direction.all': 'Toutes les courses',
   'focus.noMatch': 'Rien dans ce flux ne correspond au lien.',
   'mapKey.genericNode': 'Nœud générique',
+  'mapKey.interchange': 'Station de correspondance',
   'mapKey.stops': 'Arrêts',
   'mapKey.badge': 'Ligne du véhicule, en zoom rapproché',
   'mapKey.onTime': "Véhicule à l'heure (anneau)",

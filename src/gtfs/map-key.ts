@@ -5,14 +5,20 @@
 
 import { t } from '../i18n/messages';
 
-/** A circle symbol; `dot` adds the station's black inner dot. */
+/** A circle symbol of `radius` px in a ring `width` px thick. */
 export function mapKeyCircle(
   fill: string,
   stroke: string,
-  dot?: boolean
+  radius = 5,
+  width = 1.5
 ): string {
-  const inner = dot ? `<circle cx="7" cy="7" r="2.5" fill="#000000"/>` : '';
-  return `<svg width="14" height="14" viewBox="0 0 14 14" style="flex-shrink:0"><circle cx="7" cy="7" r="5" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>${inner}</svg>`;
+  return keySwatch(
+    `<circle cx="7" cy="7" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`
+  );
+}
+
+function keySwatch(shapes: string): string {
+  return `<svg width="14" height="14" viewBox="0 0 14 14" style="flex-shrink:0">${shapes}</svg>`;
 }
 
 /** A line symbol, dashed when `dash` is given (in line widths, as on the map). */
@@ -88,19 +94,45 @@ export function mapKeyRow(swatch: string, label: string): string {
   return `<div class="flex items-center gap-2">${swatch}<span>${label}</span></div>`;
 }
 
+/** Two line colours, for the key only. */
+const KEY_LINES = ['#da291c', '#003da5'];
+const KEY_SOFT = '#4f596a';
+const KEY_INK = '#1b1f27';
+
+/** A station where two lines meet: its ring in halves. */
+function mapKeyInterchange(): string {
+  const [left, right] = KEY_LINES;
+  return keySwatch(
+    `<g fill="#ffffff" stroke-width="2.4"><path d="M7 1.8a5.2 5.2 0 0 0 0 10.4" stroke="${left}"/><path d="M7 1.8a5.2 5.2 0 0 1 0 10.4" stroke="${right}"/></g>`
+  );
+}
+
+function mapKeyEntrance(): string {
+  return keySwatch(
+    `<circle cx="7" cy="7" r="5.6" fill="#ffffff" stroke="${KEY_INK}" stroke-width="1.2"/><path d="M4.8 9.2l4.6-4.6M5.9 4.6h3.5v3.5" fill="none" stroke="${KEY_INK}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+}
+
 /**
- * The stop symbols by location_type, matching `stopFillColor` in
- * `map/stop-layer-style.ts`. `unlocatedLabel` names the grey-ringed stop,
- * which each app describes in its own terms.
+ * The stop symbols, as `map/stop-marker-style.ts` draws them. `unlocatedLabel`
+ * names the grey-ringed stop, which each app describes in its own terms.
  */
 function stopRows(unlocatedLabel: string): string {
+  const [line] = KEY_LINES;
   return [
-    mapKeyRow(mapKeyCircle('#ffffff', '#000000'), t('stopType.stop')),
-    mapKeyRow(mapKeyCircle('#ffffff', '#000000', true), t('stopType.station')),
-    mapKeyRow(mapKeyCircle('#f59e0b', '#000000'), t('stopType.entrance')),
-    mapKeyRow(mapKeyCircle('#8b5cf6', '#000000'), t('mapKey.genericNode')),
-    mapKeyRow(mapKeyCircle('#10b981', '#000000'), t('stopType.boardingArea')),
-    mapKeyRow(mapKeyCircle('#ffffff', '#9ca3af'), unlocatedLabel),
+    mapKeyRow(mapKeyCircle('#ffffff', line, 3, 1.4), t('stopType.stop')),
+    mapKeyRow(mapKeyCircle('#ffffff', line, 4.4, 2), t('stopType.station')),
+    mapKeyRow(mapKeyInterchange(), t('mapKey.interchange')),
+    mapKeyRow(mapKeyEntrance(), t('stopType.entrance')),
+    mapKeyRow(
+      mapKeyCircle(KEY_SOFT, KEY_SOFT, 2.4, 1),
+      t('mapKey.genericNode')
+    ),
+    mapKeyRow(
+      mapKeyCircle('#ffffff', KEY_SOFT, 2.6, 1.2),
+      t('stopType.boardingArea')
+    ),
+    mapKeyRow(mapKeyCircle('#ffffff', '#9ca3af', 3.4, 1.6), unlocatedLabel),
   ].join('');
 }
 

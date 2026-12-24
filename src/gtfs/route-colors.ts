@@ -89,7 +89,7 @@ function oklchToHex(lightness: number, chroma: number, hue: number): string {
 }
 
 /** True for the 6-hex-digit, no-`#` form that `routes.txt` specifies. */
-function isGtfsColor(value: string | undefined): value is string {
+export function isGtfsColor(value: string | undefined): value is string {
   return (
     value !== undefined && value.length === 6 && /^[0-9A-Fa-f]+$/.test(value)
   );

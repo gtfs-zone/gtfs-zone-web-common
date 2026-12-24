@@ -36,6 +36,7 @@ import {
 } from './feed-queries';
 import { scheduledVehicles, type ServiceWindow } from './scheduled-vehicles';
 import { MapTiles, type RouteTileStyle, type TileLayer } from './map-tiles';
+import type { StopLine } from '../stop-markers';
 import { splitInnerZipPath } from '../feed-url-resolve';
 import { describeHttpError, describeNetworkError } from '../feed-selection';
 
@@ -204,7 +205,9 @@ const baseApi = {
   /** Index the route line tiles; routes missing from `styles` are not drawn. */
   indexRouteTiles: (styles: Record<string, RouteTileStyle>) =>
     mapTiles.buildRoutes(requireStore(), styles),
-  indexStopTiles: () => mapTiles.buildStops(requireStore()),
+  /** Index the stop tiles; `lines` are the routes to mark the stops with. */
+  indexStopTiles: (lines: Record<string, StopLine>) =>
+    mapTiles.buildStops(requireStore(), lines),
   /** One map tile as MVT bytes, or null when empty. */
   storeTile: (layer: TileLayer, z: number, x: number, y: number) =>
     mapTiles.tile(layer, z, x, y),

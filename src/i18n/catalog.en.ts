@@ -674,6 +674,7 @@ export const en = {
   'direction.all': 'All trips',
   'focus.noMatch': 'Nothing in this feed matches the link.',
   'mapKey.genericNode': 'Generic node',
+  'mapKey.interchange': 'Station where lines meet',
   'mapKey.stops': 'Stops',
   'mapKey.badge': "Vehicle's route, from close zoom",
   'mapKey.onTime': 'Vehicle on time (ring)',

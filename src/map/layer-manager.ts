@@ -6,10 +6,10 @@
  * route and stop spotlight, the feature-state sync with its `sourcedata`
  * retry, and the single map-level hit test.
  *
- * Built on `layer-specs.ts` (filters, fade bands, spotlight expressions) and
- * `stop-layer-style.ts` (how one stop circle looks). The editor's manager is
- * its own: it adds pathways, levels, flex zones, transfers and the editing
- * affordances on top of a different data model.
+ * Built on `layer-specs.ts` (route widths and spotlight expressions) and
+ * `stop-marker-layers.ts` (the stops). The editor's manager is its own: it adds
+ * pathways, levels, flex zones, transfers and the editing affordances on top
+ * of a different data model.
  *
  * `V` is the app's own vehicle shape. `X` is extra data a vehicle hit carries
  * back, written onto each vehicle feature by `VehicleExtra.properties` and
@@ -82,35 +82,15 @@ import {
   ROUTE_CASING_WIDTH_STOPS,
   ROUTE_HIT_WIDTH,
   ROUTE_WIDTH_STOPS,
-  STOPS_BACKGROUND_LAYER,
   STOPS_CLICKAREA_LAYER,
+  STOPS_HALO_LAYER,
   STOPS_SOURCE,
-  STOPS_STATION_DOT_LAYER,
   routeMatch,
   routeSortKeyExpression,
   routeSpotlightOpacity,
-  specialStop,
-  stationDotFilter,
-  stationFadeOpacity,
-  stopClickAreaRadius,
-  stopFadeOpacity,
   zoomWidth,
-  type StopFadeBands,
-  type StopFeatureState,
 } from './layer-specs';
-import {
-  STOP_FOCUS_HALO_LAYER,
-  STOP_FOCUS_RING_LAYER,
-  STOP_FOCUS_TOP_LAYER,
-  focusHaloPaint,
-  focusRingPaint,
-  focusTopPaint,
-  stationDotPaint,
-  stopFillColor,
-  stopsBackgroundLayout,
-  stopsBackgroundPaint,
-  type StopStyleOptions,
-} from './stop-layer-style';
+import { StopMarkerLayers } from './stop-marker-layers';
 import {
   CROWD_LEVELS,
   VEHICLE_ZOOMS,
@@ -156,18 +136,12 @@ const VEHICLES_CLICKAREA_LAYER = 'vehicles-clickarea';
 /** The colored route line. The editor names this layer `routes-background`. */
 const ROUTES_LINE_LAYER = 'routes-line';
 
-/** Layer ids in paint order, bottom first. Used by `clear()` and ordering. */
+/** Layer ids in paint order, bottom first, but for the stops. Used by `clear()`. */
 const LAYER_ORDER = [
   ROUTES_CASING_LAYER,
   ROUTES_LINE_LAYER,
   ROUTES_DIRECTION_LAYER,
   ROUTES_CLICKAREA_LAYER,
-  STOP_FOCUS_HALO_LAYER,
-  STOP_FOCUS_RING_LAYER,
-  STOPS_BACKGROUND_LAYER,
-  STOP_FOCUS_TOP_LAYER,
-  STOPS_STATION_DOT_LAYER,
-  STOPS_CLICKAREA_LAYER,
   ROUTE_LABELS_LAYER,
   VEHICLES_HALO_LAYER,
   VEHICLES_CASING_LAYER,
@@ -180,15 +154,6 @@ const LAYER_ORDER = [
 ] as const;
 
 const SOURCE_IDS = [ROUTES_SOURCE, STOPS_SOURCE, VEHICLES_SOURCE] as const;
-
-const STOP_LAYERS = [
-  STOP_FOCUS_HALO_LAYER,
-  STOP_FOCUS_RING_LAYER,
-  STOPS_BACKGROUND_LAYER,
-  STOP_FOCUS_TOP_LAYER,
-  STOPS_STATION_DOT_LAYER,
-  STOPS_CLICKAREA_LAYER,
-] as const;
 
 /**
  * Click priority, topmost first. A single map-level click handler queries these
@@ -204,44 +169,13 @@ const HIT_LAYERS = [
   ROUTES_CLICKAREA_LAYER,
 ] as const;
 
-const STOP_CLICK_RADIUS = 15;
-
-/**
- * Zoom band over which every station's children, pathways and ground blob
- * fade in. Apps drawing their own stops (the editor) should use the same.
- */
-export const STATION_INTERNALS_ZOOM_MIN = 16;
-export const STATION_INTERNALS_ZOOM_MAX = 17;
-
-/**
- * Zoom ranges over which plain stops and stations fade in. The stop band also
- * drives the click-area radius, so a faded stop is never clickable. The
- * station band sits below the stop band so stations stay legible past the
- * zoom where plain stops turn to mush.
- */
-const FADE_BANDS: StopFadeBands = {
-  stationMin: 7.5,
-  stationMax: 9.5,
-  stopMin: 10.5,
-  stopMax: 12.5,
-  childMin: STATION_INTERNALS_ZOOM_MIN,
-  childMax: STATION_INTERNALS_ZOOM_MAX,
-};
-
-/**
- * Below this many stops the zoom fade is skipped: a small feed has no pile of
- * dots to avoid, and its one nearby stop should show at any zoom.
- */
-const STOP_FADE_MIN_STOPS = 50;
-
 /**
  * Relative change in the vehicles' ground spacing below which their sizes are
  * left as they are.
  */
 const RESCALE_TOLERANCE = 0.05;
 
-/** Opacity of stops, routes and vehicles off the spotlighted route. */
-const SPOTLIGHT_STOP_DIM = 0.15;
+/** Opacity of routes and vehicles off the spotlighted route. */
 const SPOTLIGHT_ROUTE_DIM = 0.2;
 const SPOTLIGHT_VEHICLE_DIM = 0.25;
 /** Width multipliers for the spotlighted route's line and casing. */
@@ -261,26 +195,6 @@ const ROUTE_ARROW_OPACITY = 0.85;
 /** Fill for a vehicle whose trip or route does not resolve in the schedule. */
 export const VEHICLE_UNMATCHED_COLOR = '#94a3b8';
 
-/**
- * Which feature states exempt a stop from the zoom fade here: the clicked stop,
- * the one hovered from the panel's route strip, and every stop on the
- * spotlighted route. Hover counts so pointing at a strip row still shows you
- * the stop when the map is zoomed out past where plain stops have faded. The
- * editor's `kept` state has no counterpart in a viewer.
- */
-const SPECIAL_STATES: readonly StopFeatureState[] = [
-  'focused',
-  'hovered',
-  'onRoute',
-];
-const SPECIAL_STOP = specialStop(SPECIAL_STATES);
-/**
- * Which states exempt a station's child from the child band: the clicked one
- * and the one hovered in the panel, not the spotlighted route's, so a route
- * spotlight does not scatter platforms over a zoomed-out map.
- */
-const CHILD_SPECIAL_STOP = specialStop(['focused', 'hovered']);
-
 const FOCUSED: ExpressionSpecification = [
   'boolean',
   ['feature-state', 'focused'],
@@ -294,17 +208,6 @@ const FOCUSED: ExpressionSpecification = [
  */
 function accentColor(): string {
   return resolveThemeColor('--color-primary', '#3b82f6');
-}
-
-/** Plain-stop colors and sizes the shared paint builders read. */
-function stopStyle(accent: string): StopStyleOptions {
-  return {
-    accent,
-    backgroundColor: '#ffffff',
-    strokeColor: '#37474f',
-    strokeWidth: 2,
-    radius: 5.5,
-  };
 }
 
 /** Outer ring of every vehicle, so a route-colored marker reads on top of its
@@ -569,12 +472,8 @@ export class LayerManager<
   private vehicleWorld: number[] = CROWD_LEVELS.map(() => Infinity);
 
   private focus: FocusTarget = null;
-  /** The stop whose strip row is hovered in the panel, if any. */
-  private hoveredStopId: string | null = null;
-  /** Stops that *should* carry the `onRoute` feature-state on the map. */
-  private wantedRouteStopIds: string[] = [];
-  /** False while the feed is small enough that both zoom fade bands are skipped. */
-  private stopFadeActive = true;
+  /** The stops of the spotlighted route. */
+  private routeStopIds: string[] = [];
   /** Armed while feature state is waiting for a source to finish loading. */
   private retry: (() => void) | null = null;
 
@@ -591,10 +490,10 @@ export class LayerManager<
 
   /** Resolved once per theme; `refreshAccentColor` re-reads it. */
   private accent = accentColor();
-  private stopStyle = stopStyle(this.accent);
   /** Realtime `Shape` and `Stop` entities. */
   private extras: RtExtrasLayers;
   private stationInternals: StationInternalsLayers;
+  private stops: StopMarkerLayers;
   private stopAlerts: StopAlertLayers;
   private alertRecords: AlertRecord[] = [];
   /** Delay in seconds of a vehicle, from the app's trip updates. */
@@ -606,9 +505,11 @@ export class LayerManager<
     this.map = map;
     this.extras = new RtExtrasLayers(map, this.accent);
     this.stopAlerts = new StopAlertLayers(map);
+    this.stops = new StopMarkerLayers(map, {
+      source: STOPS_SOURCE,
+      sourceLayer: STOPS_SOURCE_LAYER,
+    });
     this.stationInternals = new StationInternalsLayers(map, {
-      fadeMin: STATION_INTERNALS_ZOOM_MIN,
-      fadeMax: STATION_INTERNALS_ZOOM_MAX,
       groundBefore: () =>
         this.map.getLayer(ROUTES_CASING_LAYER)
           ? ROUTES_CASING_LAYER
@@ -638,32 +539,20 @@ export class LayerManager<
   refreshAccentColor(): void {
     clearThemeColorCache();
     this.accent = accentColor();
-    this.stopStyle = stopStyle(this.accent);
     this.extras.setAccent(this.accent);
-
-    for (const id of [
-      STOP_FOCUS_HALO_LAYER,
-      STOP_FOCUS_RING_LAYER,
-      VEHICLES_HALO_LAYER,
-    ]) {
-      if (!this.map.getLayer(id)) {
-        continue;
-      }
-      this.map.setPaintProperty(id, 'circle-color', this.accent);
-      this.map.setPaintProperty(id, 'circle-stroke-color', this.accent);
+    this.stops.refreshTheme();
+    if (this.map.getLayer(VEHICLES_HALO_LAYER)) {
+      this.map.setPaintProperty(
+        VEHICLES_HALO_LAYER,
+        'circle-color',
+        this.accent
+      );
+      this.map.setPaintProperty(
+        VEHICLES_HALO_LAYER,
+        'circle-stroke-color',
+        this.accent
+      );
     }
-    // Only the fill reads the accent on these two: the focused circle is
-    // painted in it, everything else in the layer is accent-free.
-    const fill = stopFillColor(this.accent, this.stopStyle.backgroundColor);
-    for (const id of [STOPS_BACKGROUND_LAYER, STOP_FOCUS_TOP_LAYER]) {
-      if (!this.map.getLayer(id)) {
-        continue;
-      }
-      this.map.setPaintProperty(id, 'circle-color', fill);
-    }
-    // stops-background's opacity carries the route spotlight, which the
-    // repaint above leaves untouched but applyStopDim re-derives anyway.
-    this.applyStopDim();
   }
 
   // ── Data in ────────────────────────────────────────────────────────────────
@@ -678,7 +567,8 @@ export class LayerManager<
     if (this.map.style) {
       clearRouteLabelImages(this.map);
     }
-    this.refreshStopFade(feed?.stopTiles.stops ?? 0);
+    this.stops.clearImages();
+    this.stops.setStopCount(feed?.stopTiles.stops ?? 0);
     this.stationInternals.setData(
       buildStationInternals(
         feed ? [...feed.stops.values()].map((stop) => stop.raw) : [],
@@ -688,9 +578,8 @@ export class LayerManager<
     this.setStopAlerts(this.alertRecords);
     // A new feed almost never contains the old focus; AppState clears it
     // separately, but the map's own spotlight and feature state have to go now
-    // either way. setFocus(null) wipes every source's feature state, so a stale
-    // `focused`/`onRoute` cannot survive into the new feed.
-    this.hoveredStopId = null;
+    // either way.
+    this.stops.setHovered([]);
     this.setFocus(null);
   }
 
@@ -786,7 +675,7 @@ export class LayerManager<
 
     this.focusRouteIds = !target && routeIds?.length ? routeIds : null;
     // Route focus spotlights the route and its stops; anything else clears it.
-    this.wantedRouteStopIds =
+    this.routeStopIds =
       target?.kind === 'route'
         ? this.stopIdsForRoute(target.id)
         : [
@@ -799,7 +688,11 @@ export class LayerManager<
           ];
     const dimRouteIds =
       target?.kind === 'route' ? [target.id] : this.focusRouteIds;
-    this.applyStopDim();
+    this.stops.setFocused(target?.kind === 'stop' ? target.id : null);
+    this.stops.setSpotlight(
+      this.routeStopIds.length ? this.routeStopIds : null
+    );
+    this.stopAlerts.setLit(this.routeStopIds.length ? this.routeStopIds : null);
     this.applySpotlight(this.spotlightRouteIds());
     this.applyVehicleDim(dimRouteIds);
     this.syncFeatureState();
@@ -828,28 +721,21 @@ export class LayerManager<
   }
 
   /**
-   * Light the stop whose row is hovered in the panel's route strip. Its own
-   * feature state, so hovering never disturbs the selection, and a stop that is
-   * both still reads as focused.
+   * Light the stop whose row is hovered in the panel's route strip. It never
+   * disturbs the selection, and a stop that is both still reads as focused.
    */
   setHoveredStop(stop_id: string | null): void {
-    if (this.hoveredStopId === stop_id) {
-      return;
-    }
-    this.hoveredStopId = stop_id;
-    this.syncFeatureState();
+    this.stops.setHovered(stop_id === null ? [] : [stop_id]);
   }
 
   /**
-   * Push the wanted feature state onto the sources.
+   * Push the wanted feature state onto the route and vehicle sources.
    *
    * Every pass first wipes *all* feature state on each source with
    * `removeFeatureState({ source })`, then re-applies only what is wanted now.
    * Feature state on a GeoJSON source survives `setData`, so a `focused: true`
-   * or `onRoute: true` left on a feature would otherwise leak across focus
-   * changes and — since a new feed reuses the same source — across feed changes
-   * too. Clearing wholesale removes that entire class of
-   * stale-highlight bug in one call.
+   * left on a feature would otherwise leak across focus changes and, since a
+   * new feed reuses the same source, across feed changes too.
    *
    * `setFeatureState` silently no-ops when the source hasn't loaded its data
    * yet — exactly the case for the first focus restored from a link, and again
@@ -859,7 +745,7 @@ export class LayerManager<
   private syncFeatureState(): void {
     let settled = true;
 
-    for (const source of SOURCE_IDS) {
+    for (const source of [ROUTES_SOURCE, VEHICLES_SOURCE]) {
       if (!this.map.getSource(source)) {
         continue;
       }
@@ -876,21 +762,8 @@ export class LayerManager<
       }
     }
 
-    if (this.sourceReady(STOPS_SOURCE)) {
-      for (const id of this.wantedRouteStopIds) {
-        this.setState('stop', id, { onRoute: true });
-      }
-      // Hover is transient: if the source isn't ready the pointer has almost
-      // certainly moved on, so it never arms the retry.
-      if (this.hoveredStopId !== null) {
-        this.setState('stop', this.hoveredStopId, { hovered: true });
-      }
-    } else if (this.wantedRouteStopIds.length > 0) {
-      settled = false;
-    }
-
     const target = this.focus;
-    if (target) {
+    if (target && target.kind !== 'stop') {
       if (this.sourceReady(sourceFor(target.kind))) {
         this.setState(target.kind, target.id, { focused: true });
       } else {
@@ -925,11 +798,7 @@ export class LayerManager<
     this.retry = null;
   }
 
-  private setState(
-    kind: 'stop' | 'route' | 'vehicle',
-    id: string,
-    state: object
-  ): void {
+  private setState(kind: 'route' | 'vehicle', id: string, state: object): void {
     const source = sourceFor(kind);
     if (!this.map.getSource(source)) {
       return;
@@ -945,94 +814,6 @@ export class LayerManager<
         err
       );
     }
-  }
-
-  /**
-   * Dim every stop that isn't on the spotlighted route. The `onRoute` marks
-   * themselves are applied by `syncFeatureState`; this is only the paint side.
-   */
-  private applyStopDim(): void {
-    const dim = this.wantedRouteStopIds.length > 0 ? SPOTLIGHT_STOP_DIM : null;
-    this.stopAlerts.setLit(dim === null ? null : this.wantedRouteStopIds);
-    if (this.map.getLayer(STOPS_BACKGROUND_LAYER)) {
-      const fade = this.stopFade(dim);
-      this.map.setPaintProperty(STOPS_BACKGROUND_LAYER, 'circle-opacity', fade);
-      this.map.setPaintProperty(
-        STOPS_BACKGROUND_LAYER,
-        'circle-stroke-opacity',
-        fade
-      );
-    }
-    if (this.map.getLayer(STOPS_STATION_DOT_LAYER)) {
-      this.map.setPaintProperty(
-        STOPS_STATION_DOT_LAYER,
-        'circle-opacity',
-        this.stationFade(dim)
-      );
-    }
-    if (this.map.getLayer(STOPS_CLICKAREA_LAYER)) {
-      this.map.setPaintProperty(
-        STOPS_CLICKAREA_LAYER,
-        'circle-radius',
-        this.clickAreaRadius()
-      );
-    }
-  }
-
-  /** The three fade expressions, bound to the fade bands and exemption set. */
-  private stopFade(dim: number | null): ExpressionSpecification {
-    return stopFadeOpacity(
-      SPECIAL_STOP,
-      CHILD_SPECIAL_STOP,
-      FADE_BANDS,
-      this.stopFadeActive,
-      dim
-    );
-  }
-
-  private stationFade(dim: number | null): ExpressionSpecification {
-    return stationFadeOpacity(
-      SPECIAL_STOP,
-      FADE_BANDS,
-      this.stopFadeActive,
-      dim
-    );
-  }
-
-  private clickAreaRadius(): ExpressionSpecification {
-    return stopClickAreaRadius(
-      SPECIAL_STOP,
-      CHILD_SPECIAL_STOP,
-      FADE_BANDS,
-      this.stopFadeActive,
-      STOP_CLICK_RADIUS
-    );
-  }
-
-  /**
-   * Turn the zoom fade off for a feed with only a handful of stops, on again
-   * once it grows. Called whenever the stop data changes.
-   */
-  private refreshStopFade(stopCount: number): void {
-    const active = stopCount >= STOP_FADE_MIN_STOPS;
-    if (active === this.stopFadeActive) {
-      return;
-    }
-    this.stopFadeActive = active;
-    for (const id of STOP_LAYERS) {
-      if (this.map.getLayer(id)) {
-        this.map.setLayerZoomRange(id, this.stopsMinZoom(), 24);
-      }
-    }
-    this.applyStopDim();
-  }
-
-  /**
-   * Stop layers skip the zooms where the fade hides every stop, so a big
-   * feed's stop tiles are never loaded there.
-   */
-  private stopsMinZoom(): number {
-    return this.stopFadeActive ? FADE_BANDS.stationMin : 0;
   }
 
   /**
@@ -1236,7 +1017,6 @@ export class LayerManager<
     // Neither paint overrides nor feature state survive a style swap.
     const routeIds =
       this.focus?.kind === 'route' ? [this.focus.id] : this.focusRouteIds;
-    this.applyStopDim();
     this.applySpotlight(this.spotlightRouteIds());
     this.applyVehicleDim(routeIds);
     this.syncFeatureState();
@@ -1246,6 +1026,7 @@ export class LayerManager<
     this.extras.remove();
     this.stationInternals.remove();
     this.stopAlerts.remove();
+    this.stops.remove();
     for (const id of LAYER_ORDER) {
       if (this.map.getLayer(id)) {
         this.map.removeLayer(id);
@@ -1294,10 +1075,10 @@ export class LayerManager<
 
   private addLayers(): void {
     this.addRouteLayers();
-    this.addStopLayers();
+    this.stops.addTo();
     this.stationInternals.addLayers();
     // Realtime shapes under the schedule's stops, realtime stops above them.
-    this.extras.addTo(STOP_FOCUS_HALO_LAYER, undefined);
+    this.extras.addTo(STOPS_HALO_LAYER, undefined);
     // Above the stops so a label is not hidden under a station, below the
     // vehicles so it never covers one.
     if (!this.map.getLayer(ROUTE_LABELS_LAYER)) {
@@ -1413,90 +1194,9 @@ export class LayerManager<
     });
   }
 
-  /**
-   * Stop paint comes from the shared `stop-layer-style.ts`, the filters and the
-   * fade from `layer-specs.ts`. Order matters: the halo and ring sit under the
-   * circles, the focus redraw sits over them so a neighbouring stop cannot
-   * paint over the selection, and the station dot goes last so a focused
-   * station keeps its center dot.
-   */
   /** The bottom stop layer, which the station internals go under. */
   private firstStopLayer(): string | undefined {
-    return this.map.getLayer(STOP_FOCUS_HALO_LAYER)
-      ? STOP_FOCUS_HALO_LAYER
-      : undefined;
-  }
-
-  private addStopLayers(): void {
-    if (this.map.getLayer(STOPS_BACKGROUND_LAYER)) {
-      return;
-    }
-
-    this.map.addLayer({
-      id: STOP_FOCUS_HALO_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      paint: focusHaloPaint(this.accent),
-    });
-
-    this.map.addLayer({
-      id: STOP_FOCUS_RING_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      paint: focusRingPaint(this.accent),
-    });
-
-    this.map.addLayer({
-      id: STOPS_BACKGROUND_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      layout: stopsBackgroundLayout(),
-      paint: stopsBackgroundPaint(this.stopStyle, this.stopFade(null)),
-    });
-
-    this.map.addLayer({
-      id: STOP_FOCUS_TOP_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      paint: focusTopPaint(this.stopStyle),
-    });
-
-    this.map.addLayer({
-      id: STOPS_STATION_DOT_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      // The viewer never filters its stops, so the station-dot filter needs no
-      // composition.
-      filter: stationDotFilter(null),
-      paint: stationDotPaint(this.stationFade(null)),
-    });
-
-    // The hit radius mirrors the visible layer's fade: it collapses to 0 where
-    // plain stops are fully faded out, so invisible stops are simply not
-    // returned by queryRenderedFeatures: no JS-side visibility predicate to
-    // keep in sync.
-    this.map.addLayer({
-      id: STOPS_CLICKAREA_LAYER,
-      type: 'circle',
-      source: STOPS_SOURCE,
-      'source-layer': STOPS_SOURCE_LAYER,
-      minzoom: this.stopsMinZoom(),
-      paint: {
-        'circle-radius': this.clickAreaRadius(),
-        'circle-color': 'transparent',
-        'circle-opacity': 0,
-      },
-    });
+    return this.map.getLayer(STOPS_HALO_LAYER) ? STOPS_HALO_LAYER : undefined;
   }
 
   /** Resizes the vehicle layers when the crowd in view changes. */
@@ -1920,16 +1620,10 @@ export class LayerManager<
 
 /** The source layer of a vector source, undefined for GeoJSON. */
 function sourceLayerOf(source: string): string | undefined {
-  if (source === ROUTES_SOURCE) {
-    return ROUTES_SOURCE_LAYER;
-  }
-  return source === STOPS_SOURCE ? STOPS_SOURCE_LAYER : undefined;
+  return source === ROUTES_SOURCE ? ROUTES_SOURCE_LAYER : undefined;
 }
 
-/** The source a focus kind's features live in. */
-function sourceFor(kind: 'stop' | 'route' | 'vehicle'): string {
-  if (kind === 'route') {
-    return ROUTES_SOURCE;
-  }
-  return kind === 'stop' ? STOPS_SOURCE : VEHICLES_SOURCE;
+/** The source a route's or a vehicle's features live in. */
+function sourceFor(kind: 'route' | 'vehicle'): string {
+  return kind === 'route' ? ROUTES_SOURCE : VEHICLES_SOURCE;
 }

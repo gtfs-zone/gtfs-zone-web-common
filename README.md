@@ -509,6 +509,57 @@ in two pages:
 the month grid from a text input, `mountCalendar(container, options)` renders
 it open in place and returns `{ value(), update(changes) }`.
 
+## Stop markers
+
+One look for stops and stations on every map. An app gives data and states, and
+sets no size, colour, zoom or paint value.
+
+- `gtfs/stop-markers` turns stops and their lines into feature properties:
+  `stopMarkers({ ids, types, parents }, lines, linesAt)` returns one
+  `StopMarker` per row (`kind`, `ring`, `badges`), a station with the lines of
+  everything inside it. `stopLine(route)` makes a line from a route with
+  resolved colours, `routesAtStops(store)` in `gtfs/store/feed-queries` gives
+  `linesAt`. Without lines the same shapes come in neutral, and so does the
+  badge of a line without a colour, which the ring leaves out. A station whose
+  lines have different colours is an interchange; `StopMarkerKeys` is the one
+  place that decides it. Beside any other line, buses give the ring no colour,
+  and their badges come last. `stopNames` leaves out names that repeat the
+  station's.
+- A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's
+  properties, and `unlocated: true` where the position is another stop's.
+  Tiles made on demand pass them through `stopTileProperties(properties, z,
+  maxzoom)`, which leaves names and badges out of the zooms that do not draw
+  them.
+- `StopMarkerLayers` from `map/stop-marker-layers` draws a source:
+
+```ts
+const stops = new StopMarkerLayers(map, { source: 'stops', sourceLayer });
+stops.addTo(beforeId); // again after every basemap change
+stops.setStopCount(n); // a small feed shows its stops at any zoom
+stops.setFocused(id); // halo, and above the others
+stops.setHovered(ids); // fainter halo, costs no tile layout
+stops.setSpotlight(ids); // dims the others; null ends it
+stops.setKept(ids); // drawn whatever the zoom and the spotlight
+stops.setFilter(filter);
+stops.refreshTheme(); // from the theme controller
+stops.clearImages(); // when the feed or its route colours change
+```
+
+`stops.clickLayer` is the layer to hit test and `stops.bottomLayer` the one to
+put other layers under. A second set on one map takes a `prefix`, and
+`fade: 'insides'` or `'never'` if its stops should not wait for their zoom. The
+colours follow the basemap (`mapGround` in `map/basemap-control`), not the page
+theme. Names use the basemap's glyphs; a raster basemap has none, and MapLibre
+draws them with local fonts. Names keep off the markers. Where there is no room
+the name of a stop or an entrance is left out, while from zoom 16, and in an
+open station, a station's name lies over the markers.
+
+With several sets on a map, call `addMarkers` on each and then `addLabels` on
+each in place of `addTo`, so that no marker of one covers a name of another.
+Images drawn on demand register a prefix with `drawMissingImages` from
+`map/missing-images`, as a map has one resolver.
+`RtMapController` does all of this itself.
+
 ## Realtime map marks
 
 `RtMapController` draws three marks beyond the vehicles themselves:
