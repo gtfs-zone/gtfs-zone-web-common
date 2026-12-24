@@ -23,6 +23,7 @@ import {
   stopMarkerImage,
   stopMarkerLayers,
   type StopFade,
+  type StopMarkerStacks,
 } from './stop-marker-style';
 
 /**
@@ -91,8 +92,8 @@ export class StopMarkerLayers {
     spotlit: new Set(),
     kept: new Set(),
   };
-  /** The layers on the map, as last set. */
-  private drawn: LayerSpecification[] = [];
+  /** The layers on the map by id, as last set. */
+  private readonly drawn = new Map<string, LayerSpecification>();
 
   constructor(
     private readonly map: MapLibreMap,
@@ -110,13 +111,23 @@ export class StopMarkerLayers {
    * after a basemap change, which drops both.
    */
   addTo(beforeId?: string): void {
+    this.addMarkers(beforeId);
+    this.addLabels(beforeId);
+  }
+
+  /**
+   * The two halves of `addTo`, for a map with several sets: the markers of all
+   * of them first, then the labels, so that no marker covers a name.
+   */
+  addLabels(beforeId?: string): void {
+    this.add('labels', beforeId);
+  }
+
+  addMarkers(beforeId?: string): void {
     if (this.map.getLayer(this.bottomLayer)) {
       return;
     }
-    this.drawn = this.specs();
-    for (const layer of this.drawn) {
-      this.map.addLayer(layer, beforeId);
-    }
+    this.add('markers', beforeId);
     const { source, sourceLayer } = this.options;
     this.map.removeFeatureState({ source, sourceLayer });
     for (const [state, ids] of Object.entries(this.held)) {
@@ -126,13 +137,22 @@ export class StopMarkerLayers {
     }
   }
 
+  private add(stack: keyof StopMarkerStacks, beforeId?: string): void {
+    for (const layer of this.specs()[stack]) {
+      if (!this.map.getLayer(layer.id)) {
+        this.map.addLayer(layer, beforeId);
+        this.drawn.set(layer.id, layer);
+      }
+    }
+  }
+
   remove(): void {
-    for (const { id } of [...this.drawn].reverse()) {
+    for (const id of [...this.drawn.keys()].reverse()) {
       if (this.map.getLayer(id)) {
         this.map.removeLayer(id);
       }
     }
-    this.drawn = [];
+    this.drawn.clear();
   }
 
   /** The selected stop, in a halo and above the others. */
@@ -184,7 +204,7 @@ export class StopMarkerLayers {
     }
   }
 
-  private specs(): LayerSpecification[] {
+  private specs(): StopMarkerStacks {
     const [focused = null] = this.held.focused;
     return stopMarkerLayers({
       prefix: this.prefix,
@@ -203,7 +223,7 @@ export class StopMarkerLayers {
     const next = new Set(stopIds);
     const before = this.held[state];
     this.held[state] = next;
-    if (!this.drawn.length || !this.map.getSource(this.options.source)) {
+    if (!this.drawn.size || !this.map.getSource(this.options.source)) {
       return;
     }
     for (const id of before) {
@@ -231,13 +251,14 @@ export class StopMarkerLayers {
     if (!this.map.getLayer(this.bottomLayer)) {
       return;
     }
-    const next = this.specs();
-    next.forEach((layer, i) => {
-      const was = this.drawn[i];
-      if (!('source' in layer) || !('source' in was)) {
-        return;
+    const { map } = this;
+    const { markers, labels } = this.specs();
+    for (const layer of [...markers, ...labels]) {
+      const was = this.drawn.get(layer.id);
+      if (!was || !('source' in layer) || !('source' in was)) {
+        continue;
       }
-      const { map } = this;
+      this.drawn.set(layer.id, layer);
       if (!same(was.filter, layer.filter)) {
         map.setFilter(layer.id, layer.filter ?? null);
       }
@@ -269,7 +290,6 @@ export class StopMarkerLayers {
           );
         }
       }
-    });
-    this.drawn = next;
+    }
   }
 }

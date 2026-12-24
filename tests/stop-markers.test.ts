@@ -11,6 +11,7 @@ import {
   STOP_KIND,
   stopLine,
   stopMarkers,
+  stopNames,
   stopTileProperties,
   type StopLine,
 } from '../src/gtfs/stop-markers';
@@ -102,11 +103,39 @@ describe('stopMarkers', () => {
     assert.deepEqual(all.get('None'), { kind: STOP_KIND.station });
   });
 
-  it('shows four badges, rapid transit first and every colour among them', () => {
+  it('shows four badges, rapid transit first and buses last', () => {
     const all = markers([['S', 1, '', ['Bus', 'E', 'D', 'C', 'B', 'Red']]]);
     assert.equal(
       all.get('S')?.badges,
-      'Red~DA291C|B~00843D|C~00843D|Bus~FFC72C|+2'
+      'Red~DA291C|B~00843D|C~00843D|D~00843D|+2'
+    );
+  });
+
+  it('gives buses a colour in the ring only where nothing else calls', () => {
+    for (const type of [3, 11, 200, 299, 700, 799, 800, 899]) {
+      const bus = line('9', '#ffc72c', type, '', '#000000');
+      const all = markers(
+        [
+          ['Rail', 1, '', ['9', 'Red']],
+          ['Buses', 1, '', ['9']],
+        ],
+        [...LINES, bus]
+      );
+      assert.deepEqual(all.get('Rail'), {
+        kind: STOP_KIND.station,
+        ring: 'DA291C',
+        badges: 'Red~DA291C|9~FFC72C',
+      });
+      assert.equal(all.get('Buses')?.ring, 'FFC72C');
+    }
+  });
+
+  it('gives every other colour a badge before a second of one', () => {
+    const lines = [...LINES, line('Ferry', '#008eaa', 4)];
+    const at = ['Bus', 'E', 'D', 'C', 'B', 'Red', 'Ferry'];
+    assert.equal(
+      markers([['S', 1, '', at]], lines).get('S')?.badges,
+      'Red~DA291C|B~00843D|C~00843D|Ferry~008EAA|+3'
     );
   });
 
@@ -175,6 +204,23 @@ describe('stopMarkers', () => {
     for (const marker of all.values()) {
       assert.deepEqual(marker, { kind: STOP_KIND.platform });
     }
+  });
+});
+
+describe('stopNames', () => {
+  it('leaves out a name inside a station that is the name of the station', () => {
+    const stops = {
+      ids: ['S', 'Same', 'Own', 'Alone', 'Unnamed'],
+      types: [1, 2, 2, 0, 2],
+      parents: ['', 'S', 'S', '', 'S'],
+    };
+    assert.deepEqual(stopNames(stops, ['Alex', 'Alex ', 'North', 'Alex', '']), [
+      'Alex',
+      undefined,
+      'North',
+      'Alex',
+      undefined,
+    ]);
   });
 });
 

@@ -19,6 +19,7 @@ import type { FeedStore } from './feed-store';
 import { buildStopCoordResolver, type PathwayEdge } from '../stop-coords';
 import {
   stopMarkers,
+  stopNames,
   stopTileProperties,
   type StopFeatureProperties,
   type StopLine,
@@ -199,7 +200,7 @@ interface StopGrid {
   x: Float64Array;
   y: Float64Array;
   ids: string[];
-  names: string[];
+  names: Array<string | undefined>;
   markers: StopMarker[];
   /** 1 where the position is another stop's. */
   unlocated: Uint8Array;
@@ -341,10 +342,10 @@ export class MapTiles {
     const placed = this.placeByPathways(store, ids, parents, own, parentOf);
 
     const served = routesAtStops(store);
-    const markers = stopMarkers(
-      { ids, types, parents },
-      Object.entries(lines),
-      (id) => served.get(id)
+    const columns = { ids, types, parents };
+    const shownNames = stopNames(columns, names);
+    const markers = stopMarkers(columns, Object.entries(lines), (id) =>
+      served.get(id)
     );
 
     const drawn: number[] = [];
@@ -370,7 +371,7 @@ export class MapTiles {
       x: new Float64Array(n),
       y: new Float64Array(n),
       ids: new Array<string>(n),
-      names: new Array<string>(n),
+      names: new Array<string | undefined>(n),
       markers: new Array<StopMarker>(n),
       unlocated: new Uint8Array(n),
     };
@@ -380,7 +381,7 @@ export class MapTiles {
       grid.x[j] = wx[k];
       grid.y[j] = wy[k];
       grid.ids[j] = ids[i];
-      grid.names[j] = names[i];
+      grid.names[j] = shownNames[i];
       grid.markers[j] = markers[i];
       grid.unlocated[j] = own.has(ids[i]) ? 0 : 1;
     });

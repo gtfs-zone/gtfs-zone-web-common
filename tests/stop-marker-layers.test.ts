@@ -69,7 +69,12 @@ describe('StopMarkerLayers', () => {
     assert.deepEqual(lit('hovered'), ['A']);
     assert.deepEqual(calls, []);
     stops.setFocused('A');
-    assert.deepEqual(calls, ['filter stops-names', 'filter stops-focus']);
+    assert.deepEqual(calls, [
+      'filter stops-focus',
+      'filter stops-inner-names',
+      'filter stops-names',
+      'filter stops-focus-name',
+    ]);
     calls.splice(0);
     stops.setSpotlight(['A']);
     assert.ok(calls.length > 0);
@@ -92,5 +97,25 @@ describe('StopMarkerLayers', () => {
     assert.equal(layers.size, before * 2);
     inside.remove();
     assert.equal(layers.size, before);
+  });
+
+  it('lets a host put the labels of every set over all markers', () => {
+    const { map, layers } = fakeMap();
+    const sets = ['all', 'open'].map(
+      (prefix) => new StopMarkerLayers(map, { source: prefix, prefix })
+    );
+    for (const set of sets) {
+      set.addMarkers();
+    }
+    const markers = layers.size;
+    sets[0].setFocused('A');
+    for (const set of sets) {
+      set.addLabels();
+    }
+    const isLabel = (id: string) => /-(names|focus-name|room)$/.test(id);
+    [...layers.keys()].forEach((id, i) =>
+      assert.equal(isLabel(id), i >= markers, id)
+    );
+    assert.match(JSON.stringify(layers.get('all-focus-name')), /"A"/);
   });
 });

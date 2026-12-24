@@ -102,6 +102,16 @@ function isRapidTransit({ type }: StopLine): boolean {
   return family === 'metro' || family === 'tram';
 }
 
+/** Buses in basic and extended types, trolleybuses and coaches included. */
+function isBus({ type }: StopLine): boolean {
+  return (
+    type === 3 ||
+    type === 11 ||
+    (type >= 200 && type < 300) ||
+    (type >= 700 && type < 900)
+  );
+}
+
 const byName = new Intl.Collator('en', { numeric: true });
 
 /** The `route_type` of a suburban railway. */
@@ -117,14 +127,15 @@ function modeRank(type: number): number {
 }
 
 /**
- * Sorts lines as the badges have them: rapid transit first, then the order the
- * feed gives, then the mode, then the label.
+ * Sorts lines as the badges have them: rapid transit first and buses last, then
+ * the order the feed gives, then the mode, then the label.
  */
 export function compareStopLines(a: StopLine, b: StopLine): number {
   // Two missing orders are Infinity, whose difference is NaN.
   const order = a.order === b.order ? 0 : a.order - b.order;
   return (
     Number(isRapidTransit(b)) - Number(isRapidTransit(a)) ||
+    Number(isBus(a)) - Number(isBus(b)) ||
     order ||
     modeRank(b.type) - modeRank(a.type) ||
     byName.compare(a.label, b.label) ||
@@ -138,6 +149,7 @@ interface RankedLine {
   line: StopLine;
   /** Empty without one. */
   color: string;
+  bus: boolean;
   badge: string;
 }
 
@@ -180,6 +192,7 @@ export class StopMarkerKeys {
       id,
       line,
       color: hex(line.color ?? ''),
+      bus: isBus(line),
       badge: badge(line),
     })).sort((a, b) => compareStopLines(a.line, b.line));
     this.lines.forEach(({ id }, i) => this.rank.set(id, i));
@@ -243,15 +256,17 @@ function childKind(locationType: number, isChild: boolean): StopKind | null {
 }
 
 /**
- * Ring and badges of `lines`, which are in order. Every colour gets a badge
- * before any colour gets a second one, so the branches of one line cannot push
- * out another line.
+ * Ring and badges of `lines`, which are in order. Beside any other line, buses
+ * give the ring no colour: they call at most rail stations. Every colour of the
+ * ring gets a badge before any gets a second one, so the branches of one line
+ * cannot push out another line.
  */
 function lineProperties(lines: RankedLine[]): Omit<StopMarker, 'kind'> {
   const badges: string[] = [];
   const colors: string[] = [];
   const first: string[] = [];
   const seen = new Set<string>();
+  const onlyBuses = lines.every(({ bus }) => bus);
   for (const line of lines) {
     if (seen.has(line.badge)) {
       continue;
@@ -260,6 +275,7 @@ function lineProperties(lines: RankedLine[]): Omit<StopMarker, 'kind'> {
     badges.push(line.badge);
     if (
       line.color &&
+      (onlyBuses || !line.bus) &&
       colors.length < MARKER_LINES_MAX &&
       !colors.includes(line.color)
     ) {
@@ -326,6 +342,27 @@ export function stopMarkers(
     );
   }
   return out;
+}
+
+/**
+ * The `name` property of every row: none for the inside of a station that is
+ * named as the station is, whose own label says it already.
+ */
+export function stopNames(
+  { ids, types, parents }: StopColumns,
+  names: ArrayLike<string | undefined>
+): Array<string | undefined> {
+  const stations = new Map<string, string | undefined>();
+  for (let i = 0; i < ids.length; i++) {
+    if (types[i] === 1) {
+      stations.set(ids[i], names[i]?.trim());
+    }
+  }
+  return Array.from(ids, (_, i) => {
+    const name = names[i]?.trim();
+    const repeats = types[i] !== 1 && name === stations.get(parents[i]);
+    return (!repeats && name) || undefined;
+  });
 }
 
 /**

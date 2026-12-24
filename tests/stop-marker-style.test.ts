@@ -18,7 +18,7 @@ import type { LayerSpecification } from 'maplibre-gl';
 import { STOP_KIND } from '../src/gtfs/stop-markers';
 import {
   stopMarkerImage,
-  stopMarkerLayers,
+  stopMarkerLayers as stacks,
   type StopMarkerLayerOptions,
 } from '../src/map/stop-marker-style';
 
@@ -50,6 +50,11 @@ const VARIANTS: StopMarkerLayerOptions[] = (
     }))
   )
 );
+
+const stopMarkerLayers = (options: StopMarkerLayerOptions) => {
+  const { markers, labels } = stacks(options);
+  return [...markers, ...labels];
+};
 
 type Values = Record<string, unknown>;
 
@@ -216,9 +221,12 @@ describe('stopMarkerLayers', () => {
   it('asks only for pictures there are', () => {
     const kinds = Object.values(STOP_KIND);
     for (const options of VARIANTS) {
-      for (const id of ['stops-rings', 'stops-exits', 'stops-focus']) {
+      for (const id of ['stops-rings', 'stops-focus']) {
         for (const kind of kinds) {
           for (const zoom of [9, 11, 14, 17]) {
+            if (id === 'stops-rings' && kind !== STOP_KIND.interchange) {
+              continue;
+            }
             const image = String(
               evaluate(options, id, 'icon-image', zoom, {
                 kind,
@@ -233,6 +241,8 @@ describe('stopMarkerLayers', () => {
         }
       }
     }
+    assert.ok(stopMarkerImage('stop-marker|light|exit', () => 10));
+    assert.ok(stopMarkerImage('stop-marker|light|room', () => 10));
     assert.ok(stopMarkerImage('stop-marker|dark|badges|A~DA291C|+2', () => 10));
     assert.equal(
       stopMarkerImage('route-label|7', () => 10),

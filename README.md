@@ -522,7 +522,9 @@ sets no size, colour, zoom or paint value.
   `linesAt`. Without lines the same shapes come in neutral, and so does the
   badge of a line without a colour, which the ring leaves out. A station whose
   lines have different colours is an interchange; `StopMarkerKeys` is the one
-  place that decides it.
+  place that decides it. Beside any other line, buses give the ring no colour,
+  and their badges come last. `stopNames` leaves out names that repeat the
+  station's.
 - A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's
   properties, and `unlocated: true` where the position is another stop's.
   Tiles made on demand pass them through `stopTileProperties(properties, z,
@@ -548,7 +550,10 @@ put other layers under. A second set on one map takes a `prefix`, and
 `fade: 'insides'` or `'never'` if its stops should not wait for their zoom. The
 colours follow the basemap (`mapGround` in `map/basemap-control`), not the page
 theme. Names use the basemap's glyphs; a raster basemap has none, and MapLibre
-draws them with local fonts. Images drawn on demand register a prefix with
+draws them with local fonts. The names keep off the markers where they can, and lie over
+them where they cannot. With several sets on a map, call `addMarkers` on each and
+then `addLabels` on each in place of `addTo`, so that no marker of one covers a
+name of another. Images drawn on demand register a prefix with
 `drawMissingImages` from `map/missing-images`, as a map has one resolver.
 `RtMapController` does all of this itself.
 

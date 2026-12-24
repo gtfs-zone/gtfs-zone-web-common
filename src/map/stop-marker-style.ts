@@ -1,5 +1,6 @@
 /**
- * How a stop or station looks on every map: the layers as plain specs, and the
+ * How a stop or station looks on every map: the layers as plain specs, the
+ * markers apart from the labels that go over all of them, and the
  * pictures they ask for as painters of a 2D context. No map handle and no DOM.
  * The features carry `StopFeatureProperties` (`gtfs/stop-markers.ts`).
  *
@@ -111,6 +112,8 @@ const NODE_FADE: [number, number] = [
 
 /** From here the invisible room around a station keeps labels off it. */
 const ROOM_ZOOM = 11;
+/** From here every other stop has such a room too. */
+const INNER_ROOM_ZOOM = 16;
 const LARGE_RING_ZOOM = 13;
 
 const HIT_RADIUS: Array<[number, number]> = [
@@ -457,22 +460,31 @@ function namePaint(ground: MapGround) {
 type StopMarkerLayer =
   | 'halo'
   | 'exits'
-  | 'names'
   | 'rim'
   | 'marker'
   | 'rings'
   | 'far'
   | 'focus'
-  | 'clickarea';
+  | 'clickarea'
+  | 'inner-names'
+  | 'names'
+  | 'focus-name'
+  | 'room';
 
 export function stopLayerId(prefix: string, layer: StopMarkerLayer): string {
   return `${prefix}-${layer}`;
 }
 
-/** The layers, bottom first. */
+/** Two stacks of layers, each bottom first. */
+export interface StopMarkerStacks {
+  markers: LayerSpecification[];
+  /** Go over the markers of every source on the map. */
+  labels: LayerSpecification[];
+}
+
 export function stopMarkerLayers(
   options: StopMarkerLayerOptions
-): LayerSpecification[] {
+): StopMarkerStacks {
   const { prefix, source, sourceLayer, ground, accent, fade, dimmed, focused } =
     options;
   const { edge } = GROUNDS[ground];
@@ -516,13 +528,7 @@ export function stopMarkerLayers(
     ]
   );
   const exit = imageId(ground, 'exit');
-  const ring = (size: string, otherwise: unknown) => [
-    'case',
-    IS_HUB,
-    imageId(ground, size, ['get', 'ring']),
-    otherwise,
-  ];
-  const room = imageId(ground, 'room');
+  const ring = (size: string) => imageId(ground, size, ['get', 'ring']);
   const own = (image: unknown) => ['case', IS_ENTRANCE, exit, image];
   /** Stops that are in the band at full strength; the others skip the dot. */
   const inBand = [
@@ -553,10 +559,13 @@ export function stopMarkerLayers(
     { 8: 9, 11: 13, 16: 25, 19: 38 }[zoom],
     0,
   ]);
-  const notFocused = ['!=', ['get', 'stop_id'], focused ?? ''];
+  const isFocused = ['==', ['get', 'stop_id'], focused ?? ''];
+  const others = focused === null ? [] : [['!', isFocused]];
   const names = nameLayout(ground);
+  const nameOpacity = dimmed ? expr(['case', LIT, 1, DIMMED_NAME]) : 1;
+  const open = fade === 'never';
 
-  return [
+  const markers: LayerSpecification[] = [
     {
       ...base('halo'),
       type: 'circle',
@@ -569,8 +578,6 @@ export function stopMarkerLayers(
         'circle-stroke-opacity': expr(['case', FOCUSED, 1, HOVERED, 0.6, 0]),
       },
     },
-    /* Under the names, which MapLibre places from the top layer down, so an
-       exit cannot push away the name of its station. */
     {
       ...base('exits', IS_ENTRANCE),
       type: 'symbol',
@@ -583,39 +590,6 @@ export function stopMarkerLayers(
       },
       paint: {
         'icon-opacity': ramp(FADE_ZOOMS, (zoom) => shownAt(zoom, options)),
-      },
-    },
-    {
-      ...base(
-        'names',
-        [
-          'any',
-          IS_STATION,
-          ['all', IS_STOP, ['>=', ['zoom'], STOP_NAME_ZOOM]],
-          ['all', IS_ENTRANCE, ['>=', ['zoom'], ENTRANCE_NAME_ZOOM]],
-        ],
-        ['has', 'name'],
-        ...(focused === null ? [] : [notFocused])
-      ),
-      type: 'symbol',
-      minzoom: STATION_NAME_ZOOM,
-      layout: {
-        ...names,
-        'symbol-sort-key': expr([
-          'match',
-          KIND,
-          STOP_KIND.interchange,
-          ['-', 0, ['length', ['coalesce', ['get', 'ring'], '']]],
-          STOP_KIND.station,
-          -1,
-          STOP_KIND.stop,
-          0,
-          1,
-        ]),
-      },
-      paint: {
-        ...namePaint(ground),
-        'text-opacity': dimmed ? expr(['case', LIT, 1, DIMMED_NAME]) : 1,
       },
     },
     {
@@ -644,30 +618,20 @@ export function stopMarkerLayers(
       },
     },
     {
-      ...base('rings', [
-        'any',
-        IS_HUB,
-        ['all', isKind(STOP_KIND.station), ['>=', ['zoom'], ROOM_ZOOM]],
-      ]),
+      ...base('rings', IS_HUB),
       type: 'symbol',
       minzoom: FAR_ZOOM,
       layout: {
         'icon-image': expr([
           'step',
           ['zoom'],
-          ring('small', room),
+          ring('small'),
           LARGE_RING_ZOOM,
-          ring('large', room),
+          ring('large'),
         ]),
         'icon-size': iconSize,
         'icon-allow-overlap': true,
-        'icon-ignore-placement': expr([
-          'step',
-          ['zoom'],
-          true,
-          ROOM_ZOOM,
-          false,
-        ]),
+        'icon-ignore-placement': true,
         'icon-padding': 0,
         'symbol-sort-key': order,
       },
@@ -694,11 +658,9 @@ export function stopMarkerLayers(
       },
     },
     {
-      ...base('focus', ['==', ['get', 'stop_id'], focused ?? '']),
+      ...base('focus', isFocused),
       type: 'symbol',
       layout: {
-        ...names,
-        'text-allow-overlap': true,
         'icon-image': expr([
           'step',
           ['zoom'],
@@ -710,9 +672,9 @@ export function stopMarkerLayers(
         ]),
         'icon-size': iconSize,
         'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
         'icon-padding': 0,
       },
-      paint: namePaint(ground),
     },
     {
       ...base('clickarea'),
@@ -724,6 +686,78 @@ export function stopMarkerLayers(
       },
     },
   ];
+
+  /* MapLibre places symbols from the top layer down: the rooms of the markers
+     first, then the names by importance, which go where there is room left. */
+  const labels: LayerSpecification[] = [
+    {
+      ...base(
+        'inner-names',
+        [
+          'any',
+          IS_STOP,
+          ['all', IS_ENTRANCE, ['>=', ['zoom'], ENTRANCE_NAME_ZOOM]],
+        ],
+        ['has', 'name'],
+        ...others
+      ),
+      type: 'symbol',
+      minzoom: STOP_NAME_ZOOM,
+      layout: {
+        ...names,
+        'symbol-sort-key': expr(['case', IS_STOP, 0, 1]),
+      },
+      paint: { ...namePaint(ground), 'text-opacity': nameOpacity },
+    },
+    {
+      ...base('names', IS_STATION, ['has', 'name'], ...others),
+      type: 'symbol',
+      minzoom: STATION_NAME_ZOOM,
+      layout: {
+        ...names,
+        // Over the markers inside the station rather than not at all.
+        'text-allow-overlap': open
+          ? true
+          : expr(['step', ['zoom'], false, INNER_ROOM_ZOOM, true]),
+        'symbol-sort-key': expr([
+          'case',
+          IS_HUB,
+          ['-', 0, ['length', ['coalesce', ['get', 'ring'], '']]],
+          -1,
+        ]),
+      },
+      paint: { ...namePaint(ground), 'text-opacity': nameOpacity },
+    },
+    {
+      ...base('focus-name', isFocused),
+      type: 'symbol',
+      layout: { ...names, 'text-allow-overlap': true },
+      paint: namePaint(ground),
+    },
+    {
+      ...base(
+        'room',
+        ...(open
+          ? []
+          : [['any', IS_STATION, ['>=', ['zoom'], INNER_ROOM_ZOOM]]])
+      ),
+      type: 'symbol',
+      minzoom: ROOM_ZOOM,
+      layout: {
+        'icon-image': imageId(ground, 'room') as string,
+        'icon-size': ramp([11, 12, 13, 14, 15, 16, 17, 19], (zoom) => [
+          'case',
+          IS_ENTRANCE,
+          round((lerp(EXIT_SCALE, zoom) * EXIT_IMAGE) / RING_IMAGE),
+          perKind(zoom, (radius) => (radius * 2) / RING_IMAGE),
+        ]),
+        'icon-allow-overlap': true,
+        'icon-padding': 0,
+      },
+      paint: { 'icon-opacity': 0 },
+    },
+  ];
+  return { markers, labels };
 }
 
 /**
@@ -787,7 +821,6 @@ const BADGE_FONT = '700 10px system-ui, sans-serif';
 const BADGE_HEIGHT = 14;
 const BADGE_GAP = 2;
 const EXIT_IMAGE = 15;
-const ROOM_IMAGE = 22;
 
 function brightness(hexColor: string): number {
   const n = parseInt(hexColor, 16);
@@ -932,8 +965,8 @@ export function stopMarkerImage(
       return exitImage(look.edge);
     case 'room':
       return {
-        width: ROOM_IMAGE,
-        height: ROOM_IMAGE,
+        width: RING_IMAGE,
+        height: RING_IMAGE,
         density: 1,
         draw: () => undefined,
       };
