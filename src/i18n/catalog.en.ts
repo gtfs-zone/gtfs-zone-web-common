@@ -11,6 +11,8 @@ export const en = {
   'nav.github': 'Source code on GitHub',
   'nav.alerts': 'Service alerts',
   'nav.theme': 'Toggle theme',
+  'nav.showLabels': 'Show button labels',
+  'nav.hideLabels': 'Hide button labels',
   'shortcut.focusSearch': 'Focus map search',
   'shortcut.clearSearch': 'Clear the search',
   'shortcut.showGuide': 'Show the guide',

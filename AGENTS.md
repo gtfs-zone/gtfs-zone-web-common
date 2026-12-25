@@ -84,6 +84,11 @@ These apply here and in every consumer:
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
   `setIssueNavbarBadge` (`ui/issue-list`) for a Check count: compact text,
   full count in the tooltip, never a raw `textContent`.
+- Navbar labels are opt-in: give an action a `shortLabel` (one or two words,
+  `ui/navbar-actions`) and it shows under the icon from `md` up. Give one to
+  every icon, link, toggle and locale action or to none. The row then wraps
+  instead of running into the brand, and ends in a chevron that hides the
+  labels; the choice is kept in `localStorage` (`navbar-labels`).
 - Enter in a modal runs its primary action (`showModal`: the first
   `btn-primary`, else Close where that is the only action); a destructive
   action runs on Enter only through an explicit `enterAction`. A control

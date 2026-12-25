@@ -248,6 +248,10 @@ The layout every app shares, in four parts that go together:
   auto-zoom toggle, the resizable right panel with `#panel-content`, and an
   optional mobile dock. Its element ids are what `search-controller`,
   `bottom-sheet`, `panel-resizer` and `navbar-actions` bind to.
+- `renderNavbarActions(container, actions)` fills the navbar. Actions with a
+  `shortLabel` show it under their icon, and the row gets a chevron that hides
+  and shows the labels (kept in `localStorage`). An app that sets none has the
+  plain icon row.
 - The navbar brand (logo and host) is the tool switcher, a daisyUI
   `dropdown-hover` (hover on desktop, tap or focus on touch and keyboard). It
   lists every tool in `src/tools.json`, read through `ui/tools.ts`, with the

@@ -14,6 +14,8 @@ export const de: Translation<typeof en> = {
   'nav.github': 'Quellcode auf GitHub',
   'nav.alerts': 'Betriebsmeldungen',
   'nav.theme': 'Design wechseln',
+  'nav.showLabels': 'Schaltflächentexte anzeigen',
+  'nav.hideLabels': 'Schaltflächentexte ausblenden',
   'shortcut.focusSearch': 'Zur Kartensuche springen',
   'shortcut.clearSearch': 'Suche leeren',
   'shortcut.showGuide': 'Anleitung anzeigen',
