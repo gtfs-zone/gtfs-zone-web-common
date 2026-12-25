@@ -165,9 +165,9 @@ export const en = {
   'load.kb': '{size} KB',
   'load.mb': '{size} MB',
   'load.catalogUnavailable': 'Feed catalogs unavailable - {reason}',
-  'load.customTitle': 'Custom feed URLs',
+  'load.customTitle': 'Upload a feed or specify a URL',
   'load.customRealtime': 'Type or paste your own scheduled and realtime URLs',
-  'load.customScheduled': 'Type or paste your own feed URL, or upload a zip',
+  'load.customScheduled': 'A GTFS zip from your computer or the web',
   'load.showAllTip':
     'Catalog feeds are listed when a schedule answered the last daily check, or a realtime endpoint did for a feed with no schedule. Show all lists the rest too; some hosts refuse a bare check but answer the CORS proxy.',
   'load.corsTip':

@@ -168,11 +168,10 @@ export const fr: Translation<typeof en> = {
   'load.kb': '{size} Ko',
   'load.mb': '{size} Mo',
   'load.catalogUnavailable': 'Catalogues de flux indisponibles - {reason}',
-  'load.customTitle': 'URL de flux personnalisées',
+  'load.customTitle': 'Importer un flux ou indiquer une URL',
   'load.customRealtime':
     'Saisissez ou collez vos propres URL théoriques et temps réel',
-  'load.customScheduled':
-    'Saisissez ou collez votre propre URL de flux, ou importez un zip',
+  'load.customScheduled': 'Un zip GTFS depuis votre ordinateur ou le web',
   'load.showAllTip':
     'Les flux du catalogue sont listés quand un horaire théorique a répondu au dernier contrôle quotidien, ou une source temps réel pour un flux sans horaire théorique. Tout afficher liste aussi les autres ; certains hôtes refusent un contrôle direct mais répondent via le proxy CORS.',
   'load.corsTip':
