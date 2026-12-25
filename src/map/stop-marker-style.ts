@@ -562,7 +562,9 @@ export function stopMarkerLayers(
   const isFocused = ['==', ['get', 'stop_id'], focused ?? ''];
   const others = focused === null ? [] : [['!', isFocused]];
   const names = nameLayout(ground);
-  const nameOpacity = dimmed ? expr(['case', LIT, 1, DIMMED_NAME]) : 1;
+  // An expression either way: MapLibre can throw while a drawn layer goes from
+  // a value per feature to a constant.
+  const nameOpacity = expr(['case', LIT, 1, dimmed ? DIMMED_NAME : 1]);
   const open = fade === 'never';
 
   const markers: LayerSpecification[] = [
