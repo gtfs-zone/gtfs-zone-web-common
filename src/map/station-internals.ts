@@ -21,15 +21,19 @@ import {
 } from '../gtfs/stop-coords';
 import { ensureMapIcons } from './icons';
 import {
+  PATHWAY_ICONS_CLEAR_ZOOM,
+  fanPathways,
+  type FanEdge,
+  type FanPath,
+} from './pathway-fan';
+import {
   STATION_INTERNALS_ZOOM_MAX,
   STATION_INTERNALS_ZOOM_MIN,
 } from './layer-specs';
 import {
-  PATHWAY_CATEGORY_ORDER,
   PATHWAY_CATEGORY_STYLES,
   PATHWAY_MODE_STYLES,
-  modesInCategory,
-  type PathwayCategory,
+  type PathwayModeStyle,
 } from './pathway-style';
 import { roundedHull } from './station-hull';
 
@@ -44,15 +48,15 @@ export const PATHWAYS_CLICKAREA_LAYER = 'pathways-clickarea';
 type FadedProperty =
   'fill-opacity' | 'line-opacity' | 'icon-opacity' | 'line-width';
 
-const casingLayer = (c: PathwayCategory) => `pathways-casing-${c}`;
-const coreLayer = (c: PathwayCategory) => `pathways-core-${c}`;
+const PATHWAYS_CASING_LAYER = 'pathways-casing';
+const PATHWAYS_CORE_LAYER = 'pathways-core';
 
 /** Every layer this module adds, bottom first. */
 export const STATION_INTERNALS_LAYERS: readonly string[] = [
   STATION_GROUND_FILL_LAYER,
   STATION_GROUND_LINE_LAYER,
-  ...PATHWAY_CATEGORY_ORDER.map(casingLayer),
-  ...PATHWAY_CATEGORY_ORDER.map(coreLayer),
+  PATHWAYS_CASING_LAYER,
+  PATHWAYS_CORE_LAYER,
   PATHWAYS_ICONS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
 ];
@@ -63,50 +67,22 @@ const GROUND_COLOR = '#8ea3bd';
 const GROUND_FILL_OPACITY = 0.22;
 const GROUND_LINE_OPACITY = 0.45;
 
-/** Perpendicular spacing between parallel pathways sharing an endpoint pair. */
-const PATHWAY_PARALLEL_OFFSET_M = 2;
-/** Below this length a pathway is a blob rather than a line. */
-const PATHWAY_STUB_LENGTH_M = 4;
-/** Pathway line weights. The casing dash scale is derived from the ratio. */
-const PATHWAY_CORE_WIDTH_PX = 3;
-const PATHWAY_FOCUSED_WIDTH_PX = 6;
-const PATHWAY_CASING_EXTRA_PX = 3.5;
-const PATHWAY_CASING_WIDTH_PX = PATHWAY_CORE_WIDTH_PX + PATHWAY_CASING_EXTRA_PX;
-const PATHWAY_CASING_OPACITY = 0.8;
+const PATHWAY_WIDTH_PX = 2.5;
+const PATHWAY_FOCUSED_WIDTH_PX = 5;
+const PATHWAY_CASING_EXTRA_PX = 2;
+const PATHWAY_CASING_COLOR = '#0f172a';
+const PATHWAY_CASING_OPACITY = 0.6;
 const PATHWAY_HIT_WIDTH_PX = 16;
 
-const METERS_PER_DEG_LAT = 110540;
-const METERS_PER_DEG_LNG_EQUATOR = 111320;
+/**
+ * In tile units, the most MapLibre takes. A line cut at the edge of a tile has
+ * its icon at the centre of what is left, off its place in the fan and twice.
+ */
+const PATHWAYS_TILE_BUFFER = 512;
+
 const MAX_PARENT_HOPS = 5;
 
 type Coord = [number, number];
-type Segment = [Coord, Coord];
-
-const metersPerDegLng = (lat: number): number =>
-  METERS_PER_DEG_LNG_EQUATOR * Math.cos((lat * Math.PI) / 180);
-
-function segmentLengthM([a, b]: Segment): number {
-  const dx = (b[0] - a[0]) * metersPerDegLng(a[1]);
-  const dy = (b[1] - a[1]) * METERS_PER_DEG_LAT;
-  return Math.hypot(dx, dy);
-}
-
-/** Shift a segment sideways by `meters` (signed) along its own normal. */
-function offsetSegment([a, b]: Segment, meters: number): Segment {
-  const mPerDegLng = metersPerDegLng(a[1]);
-  const dx = (b[0] - a[0]) * mPerDegLng;
-  const dy = (b[1] - a[1]) * METERS_PER_DEG_LAT;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-6) {
-    return [a, b];
-  }
-  const ox = ((-dy / len) * meters) / mPerDegLng;
-  const oy = ((dx / len) * meters) / METERS_PER_DEG_LAT;
-  return [
-    [a[0] + ox, a[1] + oy],
-    [b[0] + ox, b[1] + oy],
-  ];
-}
 
 /** The stops.txt columns the internals read. */
 export interface InternalsStop extends CoordStop {
@@ -212,70 +188,73 @@ export function buildStationInternals(
     }
   }
 
-  // Group by unordered endpoint pair: parallel edges (a walkway, some stairs
-  // and a lift between the same two nodes) would otherwise be drawn exactly on
-  // top of each other, leaving only the last one visible.
-  const groups = new Map<string, InternalsPathway[]>();
+  const drawn: InternalsPathway[] = [];
+  const edges = new Map<string, FanEdge[]>();
+  const edgeOf = new Map<InternalsPathway, FanEdge>();
   for (const pw of pathways) {
-    const from = String(pw.from_stop_id ?? '');
-    const to = String(pw.to_stop_id ?? '');
-    const station = stationOf(from);
-    if (!station || station !== stationOf(to)) {
+    const fromId = String(pw.from_stop_id ?? '');
+    const toId = String(pw.to_stop_id ?? '');
+    const station = stationOf(fromId);
+    if (!station || station !== stationOf(toId)) {
       continue;
     }
-    const key = [from, to].sort().join('\u0000');
-    const group = groups.get(key);
-    if (group) {
-      group.push(pw);
+    const from = resolveCoord(fromId);
+    const to = resolveCoord(toId);
+    if (!from || !to) {
+      continue;
+    }
+    const edge = { id: String(pw.pathway_id ?? ''), from, to };
+    drawn.push(pw);
+    edgeOf.set(pw, edge);
+    const list = edges.get(station);
+    if (list) {
+      list.push(edge);
     } else {
-      groups.set(key, [pw]);
+      edges.set(station, [edge]);
     }
   }
-
-  const lines: GeoJSON.Feature[] = [];
-  for (const group of groups.values()) {
-    group.forEach((pw, index) => {
-      const fromId = String(pw.from_stop_id);
-      const toId = String(pw.to_stop_id);
-      const from = resolveCoord(fromId);
-      const to = resolveCoord(toId);
-      if (!from || !to) {
-        return;
-      }
-      let coords: Coord[] = [from, to];
-      const offsetInGroup =
-        (index - (group.length - 1) / 2) * PATHWAY_PARALLEL_OFFSET_M;
-      // Offsets are relative to the group's canonical direction, otherwise a
-      // reverse-direction pathway flips its normal and lands on the same side
-      // as its sibling.
-      const offset = fromId < toId ? offsetInGroup : -offsetInGroup;
-      if (offset !== 0) {
-        const [offsetFrom, offsetTo] = offsetSegment([from, to], offset);
-        // Endpoints stay at their nodes; only the middle run is separated.
-        coords = [from, offsetFrom, offsetTo, to];
-      }
-      lines.push({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: coords },
-        properties: {
-          pathway_id: String(pw.pathway_id),
-          station_id: stationOf(fromId),
-          from_stop_id: fromId,
-          to_stop_id: toId,
-          pathway_mode: Number(pw.pathway_mode) || 1,
-          is_bidirectional: pw.is_bidirectional,
-          // Elevators between two nodes at nearly the same coordinates
-          // collapse to a blob; too small to carry an icon.
-          is_stub: segmentLengthM([from, to]) < PATHWAY_STUB_LENGTH_M,
-        },
-      });
-    });
+  const pathOf = new Map<FanEdge, FanPath>();
+  for (const list of edges.values()) {
+    fanPathways(list).forEach((path, index) => pathOf.set(list[index], path));
   }
+
+  const lines = drawn.map((pw): GeoJSON.Feature => {
+    const { coords, stub } = pathOf.get(edgeOf.get(pw)!)!;
+    const fromId = String(pw.from_stop_id);
+    return {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: coords },
+      properties: {
+        pathway_id: String(pw.pathway_id),
+        station_id: stationOf(fromId),
+        from_stop_id: fromId,
+        to_stop_id: String(pw.to_stop_id),
+        pathway_mode: Number(pw.pathway_mode) || 1,
+        is_bidirectional: pw.is_bidirectional,
+        is_stub: stub,
+      },
+    };
+  });
 
   return {
     ground: { type: 'FeatureCollection', features: ground },
     pathways: { type: 'FeatureCollection', features: lines },
   };
+}
+
+/** A value per `pathway_mode`; an unknown mode gets that of a walkway. */
+function byMode(
+  value: (style: PathwayModeStyle) => string
+): ExpressionSpecification {
+  return [
+    'match',
+    ['get', 'pathway_mode'],
+    ...Object.entries(PATHWAY_MODE_STYLES).flatMap(([mode, style]) => [
+      Number(mode),
+      value(style),
+    ]),
+    value(PATHWAY_MODE_STYLES[1]),
+  ] as unknown as ExpressionSpecification;
 }
 
 export interface StationInternalsOptions {
@@ -334,6 +313,7 @@ export class StationInternalsLayers {
         type: 'geojson',
         data: this.data.pathways,
         promoteId: 'pathway_id',
+        buffer: PATHWAYS_TILE_BUFFER,
       });
       fresh = true;
     }
@@ -442,18 +422,6 @@ export class StationInternalsLayers {
     if (layerId === PATHWAYS_ICONS_LAYER) {
       return ['!=', ['get', 'is_stub'], true] as FilterSpecification;
     }
-    for (const category of PATHWAY_CATEGORY_ORDER) {
-      if (
-        layerId === casingLayer(category) ||
-        layerId === coreLayer(category)
-      ) {
-        return [
-          'in',
-          ['get', 'pathway_mode'],
-          ['literal', modesInCategory(category)],
-        ] as unknown as FilterSpecification;
-      }
-    }
     return null;
   }
 
@@ -462,16 +430,8 @@ export class StationInternalsLayers {
     return [
       [STATION_GROUND_FILL_LAYER, 'fill-opacity', GROUND_FILL_OPACITY],
       [STATION_GROUND_LINE_LAYER, 'line-opacity', GROUND_LINE_OPACITY],
-      ...PATHWAY_CATEGORY_ORDER.map((c): [string, FadedProperty, number] => [
-        casingLayer(c),
-        'line-opacity',
-        PATHWAY_CASING_OPACITY,
-      ]),
-      ...PATHWAY_CATEGORY_ORDER.map((c): [string, FadedProperty, number] => [
-        coreLayer(c),
-        'line-opacity',
-        1,
-      ]),
+      [PATHWAYS_CASING_LAYER, 'line-opacity', PATHWAY_CASING_OPACITY],
+      [PATHWAYS_CORE_LAYER, 'line-opacity', 1],
       [PATHWAYS_ICONS_LAYER, 'icon-opacity', 1],
       [PATHWAYS_CLICKAREA_LAYER, 'line-width', PATHWAY_HIT_WIDTH_PX],
     ];
@@ -528,99 +488,78 @@ export class StationInternalsLayers {
   }
 
   /**
-   * One casing and one core layer per category, since line-dasharray is not
-   * data-driven. All casings go in first so a neighbour's casing can never
-   * paint over an already drawn core.
+   * All casings are under all cores, so a neighbour's casing never paints over
+   * a line. An unknown mode is drawn as a walkway.
    */
   private addPathwayLineLayers(): void {
+    if (this.map.getLayer(PATHWAYS_CORE_LAYER)) {
+      return;
+    }
     const before = this.options.pathwaysBefore();
-    const coreWidth = [
+    const width = [
       'case',
       ['boolean', ['feature-state', 'focused'], false],
       PATHWAY_FOCUSED_WIDTH_PX,
-      PATHWAY_CORE_WIDTH_PX,
+      PATHWAY_WIDTH_PX,
     ] as unknown as ExpressionSpecification;
     const layout = {
       'line-cap': 'round',
       'line-join': 'round',
     } as const;
-
-    for (const category of PATHWAY_CATEGORY_ORDER) {
-      const id = casingLayer(category);
-      if (this.map.getLayer(id)) {
-        continue;
-      }
-      const { dash } = PATHWAY_CATEGORY_STYLES[category];
-      this.map.addLayer(
-        {
-          id,
-          type: 'line',
-          source: PATHWAYS_SOURCE,
-          ...this.withFilter(id),
-          layout,
-          paint: {
-            'line-color': '#0f172a',
-            'line-width': [
-              '+',
-              coreWidth,
-              PATHWAY_CASING_EXTRA_PX,
-            ] as unknown as ExpressionSpecification,
-            'line-opacity': this.fade(PATHWAY_CASING_OPACITY),
-            // dasharray is measured in line widths, so the casing needs the
-            // pattern scaled by the width ratio to line up with the core. A
-            // solid casing under a dashed core would fill the gaps back in.
-            ...(dash
-              ? {
-                  'line-dasharray': dash.map(
-                    (d) => (d * PATHWAY_CORE_WIDTH_PX) / PATHWAY_CASING_WIDTH_PX
-                  ),
-                }
-              : {}),
-          },
+    this.map.addLayer(
+      {
+        id: PATHWAYS_CASING_LAYER,
+        type: 'line',
+        source: PATHWAYS_SOURCE,
+        ...this.withFilter(PATHWAYS_CASING_LAYER),
+        layout,
+        paint: {
+          'line-color': PATHWAY_CASING_COLOR,
+          'line-width': [
+            '+',
+            width,
+            PATHWAY_CASING_EXTRA_PX,
+          ] as unknown as ExpressionSpecification,
+          'line-opacity': this.fade(PATHWAY_CASING_OPACITY),
         },
-        before
-      );
-    }
-
-    for (const category of PATHWAY_CATEGORY_ORDER) {
-      const id = coreLayer(category);
-      if (this.map.getLayer(id)) {
-        continue;
-      }
-      const { color, dash } = PATHWAY_CATEGORY_STYLES[category];
-      this.map.addLayer(
-        {
-          id,
-          type: 'line',
-          source: PATHWAYS_SOURCE,
-          ...this.withFilter(id),
-          layout,
-          paint: {
-            'line-color': color,
-            'line-width': coreWidth,
-            'line-opacity': this.fade(1),
-            ...(dash ? { 'line-dasharray': dash } : {}),
-          },
+      },
+      before
+    );
+    this.map.addLayer(
+      {
+        id: PATHWAYS_CORE_LAYER,
+        type: 'line',
+        source: PATHWAYS_SOURCE,
+        ...this.withFilter(PATHWAYS_CORE_LAYER),
+        layout,
+        paint: {
+          'line-color': byMode(
+            ({ category }) => PATHWAY_CATEGORY_STYLES[category].color
+          ),
+          'line-width': width,
+          'line-opacity': this.fade(1),
         },
-        before
-      );
-    }
+      },
+      before
+    );
   }
 
   /**
-   * Mode glyph at the center of each pathway. This is what names the mode:
-   * the line color only says which category it belongs to.
+   * Mode glyph at the center of each pathway, the outermost point of a curve.
+   * This is what names the mode: the line color only says which category it
+   * belongs to.
    */
   private addPathwayIconLayer(): void {
     if (this.map.getLayer(PATHWAYS_ICONS_LAYER)) {
       return;
     }
-    const cases: unknown[] = ['case'];
-    for (const [mode, style] of Object.entries(PATHWAY_MODE_STYLES)) {
-      cases.push(['==', ['get', 'pathway_mode'], Number(mode)], style.icon);
-    }
-    cases.push('');
-
+    const clear = [
+      'step',
+      ['zoom'],
+      false,
+      PATHWAY_ICONS_CLEAR_ZOOM,
+      true,
+    ] as unknown as ExpressionSpecification;
     this.map.addLayer(
       {
         id: PATHWAYS_ICONS_LAYER,
@@ -628,19 +567,24 @@ export class StationInternalsLayers {
         source: PATHWAYS_SOURCE,
         ...this.withFilter(PATHWAYS_ICONS_LAYER),
         layout: {
-          'icon-image': cases as unknown as ExpressionSpecification,
+          'icon-image': byMode(({ icon }) => icon),
           'symbol-placement': 'line-center',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
+          // Below this zoom the curves of a short fan are closer together than
+          // their icons are wide: draw those that have room.
+          'icon-allow-overlap': clear,
+          'icon-ignore-placement': clear,
+          'icon-padding': 0,
           'icon-rotation-alignment': 'viewport',
           'icon-size': [
             'interpolate',
             ['linear'],
             ['zoom'],
             16,
-            0.55,
-            19,
-            1,
+            0.7,
+            18,
+            1.1,
+            20,
+            1.7,
           ] as unknown as ExpressionSpecification,
         },
         paint: { 'icon-opacity': this.fade(1) },

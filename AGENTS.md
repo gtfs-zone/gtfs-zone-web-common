@@ -48,6 +48,10 @@ The public surface, the app shell and the four edits a consumer needs are in
   ramp that reads a feature or its state needs whole zooms as its stops, since
   MapLibre samples it only there (`tests/stop-marker-style.test.ts`). A map has
   one missing image resolver: register with `map/missing-images.ts`.
+- Pathways look the same on the map and in the station diagram: solid lines in
+  the colour of their category, the mode named by the icon alone
+  (`map/pathway-style.ts`). On the map, pathways on the same path fan out
+  (`map/pathway-fan.ts`), symmetric and in the order of their ids.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 

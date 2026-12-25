@@ -2,17 +2,15 @@
  * How pathway modes are drawn. Labels are each app's own copy.
  *
  * Hue encodes the category (what kind of transition it is) rather than the
- * exact mode, and the dash pattern is redundant with the hue. The exact mode
- * is carried by the icon drawn at the center of each line, which is why seven
- * competing hues are not needed.
+ * exact mode. The exact mode is carried by the icon drawn at the center of each
+ * line, which is why seven competing hues are not needed.
  */
 
 export type PathwayCategory = 'horizontal' | 'vertical' | 'access';
 
 export interface PathwayCategoryStyle {
+  /** Of the line and of the disc behind its icon. */
   color: string;
-  /** null renders a solid line. */
-  dash: number[] | null;
 }
 
 export const PATHWAY_CATEGORY_ORDER: PathwayCategory[] = [
@@ -25,9 +23,9 @@ export const PATHWAY_CATEGORY_STYLES: Record<
   PathwayCategory,
   PathwayCategoryStyle
 > = {
-  horizontal: { color: '#94a3b8', dash: null },
-  vertical: { color: '#5eaea8', dash: [2, 1.6] },
-  access: { color: '#d6a15c', dash: [3, 1.1, 0.5, 1.1] },
+  horizontal: { color: '#94a3b8' },
+  vertical: { color: '#5eaea8' },
+  access: { color: '#d6a15c' },
 };
 
 export interface PathwayModeStyle {
@@ -35,6 +33,9 @@ export interface PathwayModeStyle {
   /** Image name registered by `ensureMapIcons` in `icons.ts`. */
   icon: string;
 }
+
+/** The glyph on that disc, and the ring around it. */
+export const PATHWAY_ICON_INK = '#0f172a';
 
 /** Keyed by `pathway_mode`. */
 export const PATHWAY_MODE_STYLES: Record<number, PathwayModeStyle> = {

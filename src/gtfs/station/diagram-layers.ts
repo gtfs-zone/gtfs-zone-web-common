@@ -30,7 +30,6 @@ import {
   isOneWay,
   locationType,
   modeColor,
-  modeDash,
   modeIcon,
   nodeAttributes,
   nodeMark,
@@ -565,7 +564,7 @@ export function layersScene(
         middle,
         markup:
           `<g fill="none" opacity="${opacity}"${pathwayAttributes(link)}>` +
-          `${casing}<path ${d} stroke="${color}" stroke-width="${line}"${modeDash(mode, line)} ${fixed}/>` +
+          `${casing}<path ${d} stroke="${color}" stroke-width="${line}" ${fixed}/>` +
           `<path ${d} stroke="#000" stroke-opacity="0" stroke-width="11" ${fixed}/>` +
           `${hasArrow && arrowAt >= start && arrowAt < end ? arrow() : ''}</g>`,
       };

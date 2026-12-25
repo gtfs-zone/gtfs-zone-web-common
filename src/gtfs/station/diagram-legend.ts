@@ -10,7 +10,6 @@ import type { DiagramKind, StationLayout } from './diagram-layout';
 import {
   locationType,
   modeColor,
-  modeDash,
   modeIcon,
   nodeMark,
   type Palette,
@@ -81,7 +80,7 @@ export function legendMarkup(
   }
   const lines = modes.map((mode) =>
     item(
-      `<svg class="h-5 w-10 shrink-0" viewBox="-20 -10 40 20" aria-hidden="true"><path d="M-20 0H20" stroke="${modeColor(mode)}" stroke-width="2.5"${modeDash(mode, 2.5)}/>${modeIcon(mode, 15)}</svg>`,
+      `<svg class="h-5 w-10 shrink-0" viewBox="-20 -10 40 20" aria-hidden="true"><path d="M-20 0H20" stroke="${modeColor(mode)}" stroke-width="2.5"/>${modeIcon(mode, 15)}</svg>`,
       modeName(mode)
     )
   );

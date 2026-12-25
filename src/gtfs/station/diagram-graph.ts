@@ -20,7 +20,6 @@ import {
   isOneWay,
   locationType,
   modeColor,
-  modeDash,
   modeIcon,
   nodeAttributes,
   nodeMark,
@@ -729,7 +728,7 @@ export function graphScene(
         : '';
     return (
       `<g fill="none" stroke-linejoin="round" opacity="${shown ? 0.95 : 0.22}"${pathwayAttributes(link, count)}>` +
-      `${focused ? casing(route.d, size) : ''}<path d="${route.d}" stroke="${modeColor(link.mode)}" stroke-width="${f(size)}"${modeDash(link.mode, size)}/>` +
+      `${focused ? casing(route.d, size) : ''}<path d="${route.d}" stroke="${modeColor(link.mode)}" stroke-width="${f(size)}"/>` +
       `${catcher(route.d)}${arrow}</g>`
     );
   };
@@ -762,7 +761,7 @@ export function graphScene(
       : '';
     return (
       `<g fill="none" stroke-linejoin="round"${pathwayAttributes(link)}>${focused ? casing(d, size) : ''}` +
-      `<path d="${d}" stroke="${modeColor(mode)}" stroke-width="${size}"${modeDash(mode, size)}/>${catcher(d)}${arrow}</g>`
+      `<path d="${d}" stroke="${modeColor(mode)}" stroke-width="${size}"/>${catcher(d)}${arrow}</g>`
     );
   };
 

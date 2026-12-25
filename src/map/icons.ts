@@ -1,4 +1,9 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import {
+  PATHWAY_CATEGORY_STYLES,
+  PATHWAY_ICON_INK,
+  PATHWAY_MODE_STYLES,
+} from './pathway-style';
 
 /**
  * Pathway mode glyphs, drawn on a canvas at load time rather than shipped as
@@ -9,15 +14,18 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
  * idempotent.
  */
 
+/** The box the glyphs are drawn in. */
 const SIZE = 30;
-const PIXEL_RATIO = 2.4;
+/** Pixels per unit of the box: layers show the icons larger than their size. */
+const SCALE = 2;
+const PIXEL_RATIO = 2.4 * SCALE;
 
 type Draw = (ctx: CanvasRenderingContext2D, s: number) => void;
 
 interface Glyph {
   draw: Draw;
-  /** Draw the dark chip disc behind the glyph. */
-  chip: boolean;
+  /** Color of the disc behind the glyph; null draws the glyph alone. */
+  disc: string | null;
 }
 
 const PATHWAY_DRAWS: Record<string, Draw> = {
@@ -132,13 +140,16 @@ const drawChevron: Draw = (ctx, s) => {
 
 const GLYPHS: Record<string, Glyph> = {
   ...Object.fromEntries(
-    Object.entries(PATHWAY_DRAWS).map(([name, draw]) => [
-      name,
-      { draw, chip: true },
+    Object.values(PATHWAY_MODE_STYLES).map(({ icon, category }) => [
+      icon,
+      {
+        draw: PATHWAY_DRAWS[icon],
+        disc: PATHWAY_CATEGORY_STYLES[category].color,
+      },
     ])
   ),
   'route-arrow': {
-    chip: false,
+    disc: null,
     draw: (ctx, s) => {
       // Dark outline underneath so the chevron survives a light route color.
       ctx.strokeStyle = 'rgba(15,23,42,0.55)';
@@ -151,35 +162,35 @@ const GLYPHS: Record<string, Glyph> = {
   },
 };
 
-function render(draw: Draw, chip: boolean): ImageData | null {
+function render({ draw, disc }: Glyph): ImageData | null {
   const canvas = document.createElement('canvas');
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = SIZE * SCALE;
+  canvas.height = SIZE * SCALE;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
     return null;
   }
 
-  // Dark chip behind the pathway glyphs so they stay legible over any basemap
-  // and match the dark casing under the pathway lines.
-  if (chip) {
-    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+  ctx.scale(SCALE, SCALE);
+
+  if (disc) {
+    ctx.fillStyle = disc;
+    ctx.strokeStyle = PATHWAY_ICON_INK;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = 1.4;
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#ffffff';
-  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = disc ? PATHWAY_ICON_INK : '#ffffff';
+  ctx.fillStyle = ctx.strokeStyle;
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   draw(ctx, SIZE);
 
-  return ctx.getImageData(0, 0, SIZE, SIZE);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 export function ensureMapIcons(map: MapLibreMap): void {
@@ -187,7 +198,7 @@ export function ensureMapIcons(map: MapLibreMap): void {
     if (map.hasImage(name)) {
       continue;
     }
-    const image = render(glyph.draw, glyph.chip);
+    const image = render(glyph);
     if (!image) {
       console.warn(`[map/icons] Could not render ${name}`);
       continue;

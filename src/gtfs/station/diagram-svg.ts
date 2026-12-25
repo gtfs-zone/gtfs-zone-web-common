@@ -2,6 +2,7 @@
 
 import {
   PATHWAY_CATEGORY_STYLES,
+  PATHWAY_ICON_INK,
   PATHWAY_MODE_STYLES,
 } from '../../map/pathway-style';
 import { escapeHtml } from '../../util/escape-html';
@@ -78,17 +79,17 @@ const GLYPHS: Record<string, { stroke?: string; fill?: string }> = {
   },
 };
 
-/** The mode's icon on its dark chip, centred on 0, 0. */
+/** The mode's icon on a disc in its category's colour, centred on 0, 0. */
 export function modeIcon(mode: string, size = 16): string {
   const glyph = GLYPHS[PATHWAY_MODE_STYLES[Number(mode)]?.icon];
   const { stroke, fill } = glyph ?? {};
   return (
     `<g transform="scale(${size}) scale(0.0333) translate(-15 -15)">` +
-    '<circle cx="15" cy="15" r="14.5" fill="#0f172a" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1.6"/>' +
+    `<circle cx="15" cy="15" r="14" fill="${modeColor(mode)}" stroke="${PATHWAY_ICON_INK}" stroke-width="1.8"/>` +
     (stroke
-      ? `<path d="${stroke}" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
+      ? `<path d="${stroke}" fill="none" stroke="${PATHWAY_ICON_INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
       : '') +
-    (fill ? `<path d="${fill}" fill="#ffffff"/>` : '') +
+    (fill ? `<path d="${fill}" fill="${PATHWAY_ICON_INK}"/>` : '') +
     '</g>'
   );
 }
@@ -98,17 +99,6 @@ export function modeColor(mode: string): string {
     category: 'horizontal' as const,
   };
   return PATHWAY_CATEGORY_STYLES[category].color;
-}
-
-/** `stroke-dasharray` for a line of this width; empty for a solid one. */
-export function modeDash(mode: string, width: number): string {
-  const { category } = PATHWAY_MODE_STYLES[Number(mode)] ?? {
-    category: 'horizontal' as const,
-  };
-  const { dash } = PATHWAY_CATEGORY_STYLES[category];
-  return dash
-    ? ` stroke-dasharray="${dash.map((part) => f(part * width)).join(' ')}"`
-    : '';
 }
 
 export const isOneWay = ({ connection: { row, back } }: LayoutLink): boolean =>
