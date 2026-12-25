@@ -58,6 +58,8 @@ These apply here and in every consumer:
 - No `cursor-help` (the question-mark pointer), on tooltip triggers or anywhere.
 - The browser's own tooltip never shows: a `title` is drawn by the shared
   tooltip (`util/tooltip-position`, started by `initFieldTooltipPortal()`).
+  It draws in one permanent host in `body`, so opening one does not restyle
+  an open modal.
   No daisyUI `tooltip` / `data-tip`. A disabled control gets no pointer
   events, so its `title` goes on a wrapper.
 - An on/off setting is a daisyUI `toggle`, never a `checkbox`. The hidden
