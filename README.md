@@ -486,6 +486,23 @@ state and role chips. The modal lists the feeds the host app can use by default
 newest schedule first, with a "show all" toggle. Nothing is baked into a
 consumer's `public/`.
 
+## Published stations
+
+`gtfs/station/station-catalog.ts` reads the station dataset that
+gtfs-zone-stations publishes at `https://stations-data.gtfs.zone`:
+
+```ts
+const catalog = new StationCatalog('https://stations-data.gtfs.zone/');
+const index = await catalog.loadIndex();
+const [nearest] = stationsNear(index, 46.949, 7.44, 300); // metres, nearest first
+const bundle = await catalog.loadBundle(nearest); // stops, levels, pathways
+const shapes = await catalog.loadShapes(nearest); // from OSM, or null
+```
+
+`stationsNear` includes the radius itself and leaves out stations without a
+position. A missing file or another `schemaVersion` throws. `license` of a bundle
+is its source's and `license` of its shapes is OSM's: credit each.
+
 ## Load modal
 
 `showLoadModal(options)` from `ui/load-modal` is every app's way into a feed,
