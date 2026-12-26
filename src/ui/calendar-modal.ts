@@ -54,6 +54,8 @@ export interface CalendarModalHandle {
 
 export interface CalendarModalOptions {
   title: string;
+  /** Size classes of the dialog. */
+  boxClassName?: string;
   codec: DateCodec;
   /** 0 for Sunday through 6 for Saturday. */
   weekStart: number;
@@ -252,7 +254,7 @@ export async function showCalendarModal(
     actions: [{ label: t('common.close'), onClick: () => {} }],
     enterAction: 0,
     escapeAction: 0,
-    boxClassName: 'max-w-5xl w-full',
+    boxClassName: options.boxClassName ?? 'max-w-5xl w-full',
     onMount: (close) => {
       root = document.querySelector<HTMLElement>('[data-calendar-root]');
       if (!root) {

@@ -15,6 +15,9 @@
  * stop wired between two pinned stops lands on the midpoint; a chain spreads
  * evenly along the line between its endpoints.
  *
+ * A laid out stop that lands close to another one is put on it: how far apart
+ * they are is a guess either way, and a map can draw one place well.
+ *
  * Fallback rules:
  *  - Coord-less stop with no pathway edges: stacked at the ancestor's coords.
  *  - Coord-less stop whose pathway component never reaches a pinned stop
@@ -37,6 +40,35 @@ export interface PathwayEdge {
 
 const MAX_PARENT_HOPS = 5;
 const TUTTE_ITERATIONS = 50;
+const METERS_PER_DEG_LAT = 110540;
+/** About the length from which the map gives a pathway an icon. */
+const SNAP_M = 5;
+
+/** Move every laid out position onto the nearest fixed or earlier one. */
+function snap(
+  positions: Map<string, [number, number]>,
+  fixed: Array<[number, number]>
+): void {
+  const spots = [...fixed];
+  for (const [id, at] of positions) {
+    const lngScale = Math.cos((at[1] * Math.PI) / 180);
+    let nearest = at;
+    let best = SNAP_M;
+    for (const spot of spots) {
+      const distance =
+        METERS_PER_DEG_LAT *
+        Math.hypot((spot[0] - at[0]) * lngScale, spot[1] - at[1]);
+      if (distance < best) {
+        best = distance;
+        nearest = spot;
+      }
+    }
+    if (nearest === at) {
+      spots.push(at);
+    }
+    positions.set(id, nearest);
+  }
+}
 
 /**
  * True iff the stop has finite numeric coords. Filters out '', null, undefined,
@@ -291,6 +323,10 @@ export function buildStopCoordResolver(
       }
     }
 
+    snap(
+      positions,
+      [...pinned].map((id) => neighborPos(id)!)
+    );
     for (const [id, pos] of positions) {
       cache.set(id, pos);
     }

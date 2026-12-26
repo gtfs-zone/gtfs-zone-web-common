@@ -34,6 +34,7 @@ const LABEL_MAX = 13;
 export const STATION_NAME_ZOOM = 12;
 export const STATION_BADGES_ZOOM = 14;
 export const STOP_NAME_ZOOM = 16;
+/** Also of platforms, and of any other node while it is selected. */
 export const ENTRANCE_NAME_ZOOM = 17;
 
 const MAX_PARENT_HOPS = 5;
@@ -345,24 +346,39 @@ export function stopMarkers(
 }
 
 /**
- * The `name` property of every row: none for the inside of a station that is
- * named as the station is, whose own label says it already.
+ * What a stop is called in a drawing, on the map as in the station's layers, as
+ * the feed has it: the platform of a station by its `platform_code`, all else by
+ * its `stop_name`. None for the inside of a station that is named as the station
+ * is, whose own label says it already.
  */
+export function stopLabel(
+  stop: { type: number; name?: string; platform_code?: string },
+  station: { name?: string } | null
+): string | undefined {
+  const code = station && stop.type === 0 ? stop.platform_code?.trim() : '';
+  const name = stop.name?.trim();
+  const repeats = station && stop.type !== 1 && name === station.name?.trim();
+  return code || (!repeats && name) || undefined;
+}
+
+/** The `name` property of every row, see `stopLabel`. */
 export function stopNames(
   { ids, types, parents }: StopColumns,
-  names: ArrayLike<string | undefined>
+  names: ArrayLike<string | undefined>,
+  platformCodes: ArrayLike<string | undefined> = []
 ): Array<string | undefined> {
   const stations = new Map<string, string | undefined>();
   for (let i = 0; i < ids.length; i++) {
     if (types[i] === 1) {
-      stations.set(ids[i], names[i]?.trim());
+      stations.set(ids[i], names[i]);
     }
   }
-  return Array.from(ids, (_, i) => {
-    const name = names[i]?.trim();
-    const repeats = types[i] !== 1 && name === stations.get(parents[i]);
-    return (!repeats && name) || undefined;
-  });
+  return Array.from(ids, (_, i) =>
+    stopLabel(
+      { type: types[i], name: names[i], platform_code: platformCodes[i] },
+      parents[i] ? { name: stations.get(parents[i]) } : null
+    )
+  );
 }
 
 /**
@@ -383,9 +399,7 @@ export function stopTileProperties(
     ? STATION_NAME_ZOOM
     : kind === STOP_KIND.stop
       ? STOP_NAME_ZOOM
-      : kind === STOP_KIND.entrance
-        ? ENTRANCE_NAME_ZOOM
-        : null;
+      : ENTRANCE_NAME_ZOOM;
   const badgesFrom = isStation ? STATION_BADGES_ZOOM : STOP_NAME_ZOOM;
   const out: {
     -readonly [K in keyof StopFeatureProperties]: StopFeatureProperties[K];
@@ -396,7 +410,7 @@ export function stopTileProperties(
   if (badges && drawn >= badgesFrom) {
     out.badges = badges;
   }
-  if (name && nameFrom !== null && drawn >= nameFrom) {
+  if (name && drawn >= nameFrom) {
     out.name = name;
   }
   if (unlocated) {

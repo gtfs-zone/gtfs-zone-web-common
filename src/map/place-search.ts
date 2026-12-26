@@ -9,8 +9,9 @@ import {
   type Map as MapLibreMap,
   type PaddingOptions,
 } from 'maplibre-gl';
-import { neutralMarker, type SearchEntry } from '../ui/search-controller';
-import { resolveThemeColor } from '../util/theme-color';
+import { objectIcon } from '../marks/svg';
+import type { SearchEntry } from '../ui/search-controller';
+import { mapAccent } from './basemap-control';
 import { fittableBounds, fittablePoint } from '../util/bbox';
 
 const PHOTON_URL = 'https://photon.komoot.io/api/';
@@ -102,7 +103,7 @@ export async function searchPlaces(
           : undefined,
         name,
       },
-      icon: neutralMarker(),
+      icon: objectIcon('place'),
       primary: name,
       secondary: [kind, where].filter(Boolean).join(', ') || undefined,
       haystack: name,
@@ -189,7 +190,7 @@ export class SearchPlaceMarker {
         },
       });
     }
-    const accent = resolveThemeColor('--color-primary', '#3b82f6');
+    const accent = mapAccent(this.map);
     this.map.addSource(PLACE_SOURCE, {
       type: 'geojson',
       data: { type: 'FeatureCollection', features },

@@ -72,6 +72,68 @@ body {
   }
 }
 
+/* Labels under the navbar's icons, for an app whose actions carry a
+   `shortLabel` (`navbar-actions.ts` sets `data-nav-labels`). The brand keeps
+   its width and the actions wrap in what is left, whether expanded or not.
+   Outside of any layer, to win over the daisyUI button's own size. */
+.nav-short-label {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .navbar:has(#navbar-actions[data-nav-labels]) .navbar-start {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .navbar:has(#navbar-actions[data-nav-labels]) .navbar-end {
+    width: auto;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .navbar-end > :has(> #navbar-actions[data-nav-labels]) {
+    min-width: 0;
+  }
+
+  #navbar-actions[data-nav-labels] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 0.25rem;
+  }
+
+  #navbar-actions[data-nav-labels='collapsed'] #navbar-labels-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  #navbar-actions[data-nav-labels='expanded'] {
+    gap: 0.125rem;
+    /* Badges sit by their icon, not at the corner of the wider button. */
+    --indicator-t: 0.375rem;
+    --indicator-s: calc(50% + 0.375rem);
+    --indicator-e: auto;
+    --indicator-x: 0;
+
+    .btn:has(> .nav-short-label) {
+      flex-direction: column;
+      gap: 0.125rem;
+      width: auto;
+      min-width: 2.5rem;
+      height: auto;
+      padding: 0.25rem 0.3125rem;
+    }
+
+    .nav-short-label {
+      display: block;
+      font-size: 0.625rem;
+      font-weight: 400;
+      line-height: 1;
+      white-space: nowrap;
+    }
+  }
+}
+
 @layer components {
   /* A .scroll-host (modal body, sidebar-modal pane, #panel-content) holding
      a .scroll-rows region stops scrolling as a whole: it and every element

@@ -14,7 +14,9 @@ import {
   getBasemapStyle,
   type BasemapStyleSource,
 } from './basemap-styles';
-import type { MapGround } from './stop-marker-style';
+import { onGround } from '../marks/contrast';
+import type { MapGround } from '../marks/tokens';
+import { resolveThemeColor } from '../util/theme-color';
 
 /** Fired on the map once a basemap swap's new style has loaded. */
 const BASEMAP_CHANGED = 'basemap:changed';
@@ -37,18 +39,25 @@ export function onBasemapChanged(
 const controls = new WeakMap<MapLibreMap, BasemapControl>();
 
 /**
- * Whether the basemap shown is a dark one, which is not the page's theme: a
- * reader can pick either on its own. Imagery counts as dark. A map without a
- * `BasemapControl` is taken to follow the page.
+ * The ground the basemap shown is, which is not the page's theme: a reader can
+ * pick either on its own. A map without a `BasemapControl` is taken to follow
+ * the page.
  */
 export function mapGround(map: MapLibreMap): MapGround {
   const basemap = controls.get(map)?.getCurrentBasemap() ?? DEFAULT_BASEMAP;
-  const dark =
-    basemap === DEFAULT_BASEMAP
-      ? pageIsDark()
-      : basemap === 'dark' || basemap === 'satellite';
+  if (basemap === 'satellite') {
+    return 'satellite';
+  }
+  const dark = basemap === DEFAULT_BASEMAP ? pageIsDark() : basemap === 'dark';
   return dark ? 'dark' : 'light';
 }
+
+/**
+ * The theme's selection colour, moved until it holds on the basemap: the two
+ * can disagree. Red is reserved for errors.
+ */
+export const mapAccent = (map: MapLibreMap): string =>
+  onGround(resolveThemeColor('--color-primary', '#3b82f6'), mapGround(map));
 
 export interface MapAppearance {
   basemap: string;

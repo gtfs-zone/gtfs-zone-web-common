@@ -34,7 +34,7 @@ export const VEHICLE_SIZE: Record<
     full: [8, 11, 14, 17, 18, 23],
     floor: [10, 9, 12, 10, 15, 13, 18, 20],
   },
-  hit: { full: [8, 12, 14, 15, 18, 20], floor: [10, 10, 15, 14, 18, 20] },
+  hit: { full: [8, 12, 14, 15, 18, 20], floor: [10, 12, 15, 14, 18, 20] },
 };
 
 /** Zoom step between generated stops, fine enough to follow 2^z. */

@@ -155,13 +155,14 @@ are absent. Unused exports warn; `--strict` makes them fatal.
 
 ## Layout
 
-Four peers, organised by domain rather than by the `modules/utils/types` split
+Five peers, organised by domain rather than by the `modules/utils/types` split
 the apps use:
 
 ```
 src/ui/     chrome that knows nothing about GTFS
 src/gtfs/   the transit domain, including its own rendering
 src/map/    everything that imports maplibre-gl
+src/marks/  how stops, pathways and lines look, for the map and the page
 src/util/   pure, domain-free
 src/testing/  Playwright and Vitest presets and helpers (plain JS, see Test kit)
 fixtures/   feeds and basemap the test kit serves, pinned in SHA256SUMS
@@ -248,6 +249,10 @@ The layout every app shares, in four parts that go together:
   auto-zoom toggle, the resizable right panel with `#panel-content`, and an
   optional mobile dock. Its element ids are what `search-controller`,
   `bottom-sheet`, `panel-resizer` and `navbar-actions` bind to.
+- `renderNavbarActions(container, actions)` fills the navbar. Actions with a
+  `shortLabel` show it under their icon, and the row gets a chevron that hides
+  and shows the labels (kept in `localStorage`). An app that sets none has the
+  plain icon row.
 - The navbar brand (logo and host) is the tool switcher, a daisyUI
   `dropdown-hover` (hover on desktop, tap or focus on touch and keyboard). It
   lists every tool in `src/tools.json`, read through `ui/tools.ts`, with the
@@ -330,10 +335,14 @@ turned, or as a graph. `DiagramView` is the pane:
 
 ```ts
 const view = new DiagramView(element, {
-  onSelect: (focus) => {}, // what was clicked; null for empty space
+  onSelect: (focus, pathway_ids) => {}, // what was clicked; null for empty space
+  onSelectLevel: (level_id) => {}, // optional: levels are buttons with it only
+  onHover: (focus, pathway_ids) => {}, // optional: what is pointed at, or null
+  hasTips: true, // false for a host whose map has no tooltips
   top: 0, // pixels at the top that the host's own controls cover
 });
-view.show({ kind, rows, key, focus, shapes, notice });
+view.show({ kind, rows, key, focus, ring, shapes, notice });
+view.setHovered(focus); // what is pointed at elsewhere; null ends it
 view.placeAt({ x, y }, levelRow); // { lon, lat } on that level, or null
 ```
 
@@ -350,6 +359,9 @@ and `hidden` and `flex` on it.
 - `focus` is a `StationFocus`: the station, or a node, pathway, level or shape by
   its id. A click changes nothing in the pane; the host answers `onSelect` with
   another `show`.
+- A line or an icon can stand for several pathways: `pathway_ids` has every row in
+  it, both directions of a way included. `ring` is the colours of the station's
+  lines, as on its marker on the map.
 - While `key` stays the same (the station's `stop_id` unless given; two feeds can
   share one), other rows leave the camera, the zoom, the opened boxes and the
   origin of the plan's metres as they are. A focus that is out of sight still
@@ -360,6 +372,14 @@ and `hidden` and `flex` on it.
 
 How it is made, for whoever changes it:
 
+- The layers show the same objects as the map, so nodes, pathways, icons, names
+  and their selected, hovered and faded states come from `marks/` too, in the
+  sizes the map has at zoom 18 (`diagram-svg.ts`). The rules are shared code, so
+  that neither view can have its own: `drawnLines` in `gtfs/pathway-connections`
+  (what is one line), `touchedBy` in `touching.ts` (what stays at full strength
+  while something is open) and `stopLabel` in `gtfs/stop-markers` (what a stop is
+  called, and which have a name). The graph names every node, so there a node
+  without a label falls back to `stopName`.
 - `station-graph.ts` relates the rows: neighbours, directions, ways off a level.
   A pathway published once per direction is one connection with two rows.
   `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
@@ -410,9 +430,9 @@ How it is made, for whoever changes it:
   connects to it and counts the rest in "+N more"; a click on a box lists all of
   it.
 - Never cut the end of a name, which often tells it from the next one:
-  `diagram-text.ts` wraps, or drops the middle where there is no room. The focus
-  and its neighbours are always named and complete; in the layers any other name
-  that has no room is left out until the reader zooms in.
+  `diagram-text.ts` wraps. In the layers the focus is always named; any other name
+  that has no room is left out until the reader zooms in, as on the map. The name
+  of a level stays in the pane, at its left edge if need be.
 
 ## GTFS spec
 
@@ -515,6 +535,42 @@ in two pages:
 the month grid from a text input, `mountCalendar(container, options)` renders
 it open in place and returns `{ value(), update(changes) }`.
 
+## Marks
+
+`src/marks/` is the one source of how a stop, a pathway and a line look, on the
+map, in lists and keys and in the station diagram. It imports neither MapLibre
+nor the DOM.
+
+- A mark is, from outside in: a pale edge, an ink outline, a flat inside, an ink
+  glyph. A place is round. A pathway is a rounded square on its line, and wider
+  with the number of connections. A generic node is a plain dot, a boarding area
+  is half filled, and a stop without a location of its own has a dashed outline.
+- A line is a core in a casing of a pixel a side, both at full opacity. A dashed
+  line has no casing, and a colour that holds by itself.
+- No state is told by colour alone: added, changed and removed have a sign.
+- Colours follow the ground of the basemap (`MapGround`), not the page theme.
+
+Every mark holds on every ground: 3:1 against each area of both vector basemaps,
+4.5:1 for text (WCAG 2.2). `tests/marks-contrast.test.ts` checks it against
+`fixtures/basemap-grounds.json`, which `pnpm fixtures:grounds` reads from the
+styles in `fixtures/basemap/`. What is faded on purpose (`FADED`) is exempt.
+
+| module                | what it gives                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `marks/tokens`        | colours by ground, sizes by role and zoom, widths, `FADED`, `HIT_PX`                                                                   |
+| `marks/contrast`      | `casingFor(color, ground)` for a line, `onGround(color, ground)` for a colour without a casing, `textOn(fill)`                         |
+| `marks/glyphs`        | the glyph paths, and the mark of a `location_type` and a `pathway_mode`                                                                |
+| `marks/shapes`        | a mark as shapes on a 24 unit grid                                                                                                     |
+| `marks/svg`           | `stopIcon(location_type, { located, ring })`, `pathwayIcon(mode, count)`, `signIcon(state)`, `objectIcon(kind)`: icons with equal room |
+| `marks/canvas`        | `paintShapes(context, shapes)`                                                                                                         |
+| `map/basemap-control` | `mapGround(map)`, and `mapAccent(map)`, the theme's colour where it holds on the basemap                                               |
+
+On a map with a `StopMarkerLayers`, `stopImageId` and `signImageId` from
+`map/stop-marker-style` name the pictures of single marks, in any state.
+`pathwayKeyRows()` from `gtfs/map-key` gives the key rows of the pathways. A route
+feature carries `routeCasings(color)`, and `routeCasingColor(ground)` from
+`map/layer-specs` picks the one to draw.
+
 ## Stop markers
 
 One look for stops and stations on every map. An app gives data and states, and
@@ -529,8 +585,9 @@ sets no size, colour, zoom or paint value.
   badge of a line without a colour, which the ring leaves out. A station whose
   lines have different colours is an interchange; `StopMarkerKeys` is the one
   place that decides it. Beside any other line, buses give the ring no colour,
-  and their badges come last. `stopNames` leaves out names that repeat the
-  station's.
+  and their badges come last. `stopNames(columns, names, platformCodes)` calls
+  a platform in a station by its `platform_code`, and leaves out names that repeat
+  the station's.
 - A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's
   properties, and `unlocated: true` where the position is another stop's.
   Tiles made on demand pass them through `stopTileProperties(properties, z,
@@ -542,9 +599,9 @@ maxzoom)`, which leaves names and badges out of the zooms that do not draw
 const stops = new StopMarkerLayers(map, { source: 'stops', sourceLayer });
 stops.addTo(beforeId); // again after every basemap change
 stops.setStopCount(n); // a small feed shows its stops at any zoom
-stops.setFocused(id); // halo, and above the others
-stops.setHovered(ids); // fainter halo, costs no tile layout
-stops.setSpotlight(ids); // dims the others; null ends it
+stops.setFocused(id); // a filled ring around it, and above the others
+stops.setHovered(ids); // a thin ring, costs no tile layout
+stops.setSpotlight(ids); // fades the others; null ends it
 stops.setKept(ids); // drawn whatever the zoom and the spotlight
 stops.setFilter(filter);
 stops.refreshTheme(); // from the theme controller
@@ -557,7 +614,7 @@ put other layers under. A second set on one map takes a `prefix`, and
 colours follow the basemap (`mapGround` in `map/basemap-control`), not the page
 theme. Names use the basemap's glyphs; a raster basemap has none, and MapLibre
 draws them with local fonts. Names keep off the markers. Where there is no room
-the name of a stop or an entrance is left out, while from zoom 16, and in an
+the name of a stop, a platform or an entrance is left out, while from zoom 16, and in an
 open station, a station's name lies over the markers.
 
 With several sets on a map, call `addMarkers` on each and then `addLabels` on
@@ -572,7 +629,8 @@ Images drawn on demand register a prefix with `drawMissingImages` from
 
 - Route badge: the route's short name in a pill of the route colour against
   each vehicle, from zoom 15. No wiring.
-- Delay ring: the vehicle's outer ring in the `formatDelay` colours.
+- Delay ring: the vehicle's outer ring in the `formatDelay` colours, in a thin
+  outline.
   `setVehicleDelaySource(fn)` gives each vehicle's delay in seconds (the
   viewer passes `RtIndex.delayForVehicle`); without it the ring stays dark.
 - Stop alerts: a square marker over each drawn stop an active alert names,

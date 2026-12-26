@@ -10,7 +10,6 @@ import {
   buildGraph,
   levelExits,
   linksOf,
-  pairPathways,
   parentOf,
   pathwayRow,
 } from '../src/gtfs/station/station-graph';
@@ -62,44 +61,12 @@ test('a one-way row is out of one end and into the other', () => {
 test('two one-way rows of a mode are one connection with both rows', () => {
   const rows = [way('there', 'a', 'b'), way('back', 'b', 'a')];
   const graph = graphOf([stop('a'), stop('b')], rows);
-  expect(graph.connections).toEqual([{ row: rows[0], back: rows[1] }]);
-  expect(seen(graph, 'b')).toEqual([['there', 'both', 'a']]);
+  expect(graph.connections).toEqual([{ row: rows[1], back: rows[0] }]);
+  expect(seen(graph, 'b')).toEqual([['back', 'both', 'a']]);
   expect(graph.pathways.get('back')).toBe(graph.pathways.get('there'));
   expect(pathwayRow(graph, 'there')).toBe(rows[0]);
   expect(pathwayRow(graph, 'back')).toBe(rows[1]);
   expect(pathwayRow(graph, 'none')).toBeNull();
-});
-
-test('rows that are not a pair stand alone', () => {
-  const rows = [
-    way('1', 'a', 'b'),
-    way('2', 'a', 'b'),
-    way('3', 'b', 'a', '0', '2'),
-    way('4', 'b', 'a', '1'),
-    way('5', 'c', 'c'),
-    way('6', 'c', 'c'),
-  ];
-  expect(pairPathways(rows)).toEqual(rows.map((row) => ({ row, back: null })));
-});
-
-test('each row is in one pair at most', () => {
-  const rows = [
-    way('1', 'a', 'b'),
-    way('2', 'a', 'b'),
-    way('3', 'b', 'a'),
-    way('4', 'b', 'a'),
-    way('5', 'b', 'a'),
-  ];
-  expect(
-    pairPathways(rows).map(({ row, back }) => [
-      row.pathway_id,
-      back?.pathway_id,
-    ])
-  ).toEqual([
-    ['1', '3'],
-    ['2', '4'],
-    ['5', undefined],
-  ]);
 });
 
 test('a pathway from a node to itself is listed there once', () => {

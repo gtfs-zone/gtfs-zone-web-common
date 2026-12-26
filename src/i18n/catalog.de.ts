@@ -14,6 +14,8 @@ export const de: Translation<typeof en> = {
   'nav.github': 'Quellcode auf GitHub',
   'nav.alerts': 'Betriebsmeldungen',
   'nav.theme': 'Design wechseln',
+  'nav.showLabels': 'Schaltflächentexte anzeigen',
+  'nav.hideLabels': 'Schaltflächentexte ausblenden',
   'shortcut.focusSearch': 'Zur Kartensuche springen',
   'shortcut.clearSearch': 'Suche leeren',
   'shortcut.showGuide': 'Anleitung anzeigen',
@@ -166,11 +168,10 @@ export const de: Translation<typeof en> = {
   'load.kb': '{size} KB',
   'load.mb': '{size} MB',
   'load.catalogUnavailable': 'Feed-Kataloge nicht verfügbar - {reason}',
-  'load.customTitle': 'Eigene Feed-URLs',
+  'load.customTitle': 'Feed hochladen oder URL angeben',
   'load.customRealtime':
     'Geben Sie Ihre eigenen Fahrplan- und Echtzeit-URLs ein oder fügen Sie sie ein',
-  'load.customScheduled':
-    'Geben Sie Ihre eigene Feed-URL ein oder laden Sie eine ZIP-Datei hoch',
+  'load.customScheduled': 'Eine GTFS-ZIP-Datei vom Computer oder aus dem Web',
   'load.showAllTip':
     'Katalog-Feeds werden angezeigt, wenn ein Fahrplan bei der letzten täglichen Prüfung geantwortet hat, oder bei einem Feed ohne Fahrplan eine Echtzeit-Quelle. Alle anzeigen listet auch die übrigen; manche Server lehnen eine direkte Prüfung ab, antworten aber über den CORS-Proxy.',
   'load.corsTip':

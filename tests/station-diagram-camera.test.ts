@@ -159,7 +159,17 @@ function sceneOf(orbit: Orbit | null, wide = -1) {
     graph,
     layout,
     { type: 'station' },
-    { width: 800, height: 600, top: 0, orbit, gap: 1, zoom: 1, shapes, palette }
+    {
+      width: 800,
+      height: 600,
+      top: 0,
+      orbit,
+      gap: 1,
+      zoom: 1,
+      shapes,
+      hasLevelButtons: true,
+      palette,
+    }
   );
 }
 

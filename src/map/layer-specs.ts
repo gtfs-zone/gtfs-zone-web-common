@@ -10,6 +10,8 @@
  */
 
 import type { ExpressionSpecification } from 'maplibre-gl';
+import type { RouteCasings } from '../gtfs/route-colors';
+import { CASING_PX, HIT_PX, type MapGround } from '../marks/tokens';
 
 /** The stop source, and the bottom and the hit test layer drawn from it. */
 export const STOPS_SOURCE = 'stops';
@@ -30,9 +32,9 @@ export const ROUTES_BACKGROUND_LAYER = 'routes-background';
 export const ROUTES_DIRECTION_LAYER = 'routes-direction';
 export const ROUTES_CLICKAREA_LAYER = 'routes-clickarea';
 
-// Zoom-interpolated line widths for the cased route look. The casing is a
-// darker outline drawn underneath the colored line so routes read as crisp
-// ribbons over the basemap at any zoom.
+// Zoom-interpolated line widths for the cased route look. The casing is an
+// outline drawn underneath the colored line so routes read as crisp ribbons
+// over the basemap at any zoom.
 //
 // Selection uses a "spotlight" treatment instead of extra highlight layers:
 // non-selected routes dim to low opacity and the selected route gets a width
@@ -43,11 +45,20 @@ export const ROUTE_WIDTH_STOPS: Array<[number, number]> = [
   [16, 7.5],
 ];
 /** Width in px of a route's invisible click area, at any zoom. */
-export const ROUTE_HIT_WIDTH = 15;
-export const ROUTE_CASING_WIDTH_STOPS: Array<[number, number]> = [
-  [10, 3],
-  [13, 5.5],
-  [16, 10.5],
+export const ROUTE_HIT_WIDTH = HIT_PX;
+export const ROUTE_CASING_WIDTH_STOPS: Array<[number, number]> =
+  ROUTE_WIDTH_STOPS.map(([zoom, width]) => [zoom, width + CASING_PX]);
+/** What the spotlight multiplies the width of a line and its casing by. */
+export const ROUTE_SPOTLIGHT_BUMP = 1.35;
+
+/** The `line-color` of a layer of route casings. */
+export const routeCasingColor = (
+  ground: MapGround
+): ExpressionSpecification => [
+  'get',
+  (ground === 'light'
+    ? 'casingLight'
+    : 'casingDark') satisfies keyof RouteCasings,
 ];
 
 /**
