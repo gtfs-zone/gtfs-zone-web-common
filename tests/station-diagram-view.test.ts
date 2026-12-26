@@ -256,6 +256,44 @@ test('in the graph too, whichever part is pointed at', () => {
   ).toEqual(['deep-red']);
 });
 
+test.each(['layers', 'graph'] as const)(
+  'only what a click opens has the pointer cursor, also once it moved away: %s',
+  (kind) => {
+    pointable();
+    show({ kind, rows: { ...DEEP, pathways: [] } });
+    const svg = root.querySelector('svg[role="group"]')!;
+    const isOver = () => svg.classList.contains('is-over');
+    const blank = { x: 990, y: 10 };
+    const node = '[data-node="deep-red"]';
+    const at = kind === 'layers' ? middleOf('deep-red') : blank;
+    document.elementFromPoint = () => svg;
+    send('pointermove', blank);
+    expect(isOver()).toBe(false);
+    send('pointermove', at, kind === 'layers' ? 'svg' : node);
+    expect(isOver()).toBe(true);
+    // The pointer rests while the drawing moves away under it.
+    press('[data-act="in"]');
+    press('[data-act="in"]');
+    expect(isOver()).toBe(false);
+    expect(onHover).toHaveBeenLastCalledWith(null, []);
+  }
+);
+
+test('a plate that no click opens has the cursor of empty space', () => {
+  show({ rows: { ...DEEP, pathways: [] } });
+  const { x, y } = middleOf('deep-entrance');
+  const at = { x: x - 16, y };
+  send('pointermove', at);
+  const svg = () => root.querySelector('svg[role="group"]')!;
+  expect(svg().classList.contains('is-over')).toBe(false);
+  root = document.createElement('div');
+  document.body.replaceChildren(root);
+  view = new DiagramView(root, { onSelect, onSelectLevel: () => {} });
+  show({ rows: { ...DEEP, pathways: [] } });
+  send('pointermove', at);
+  expect(svg().classList.contains('is-over')).toBe(true);
+});
+
 test('the compass lets a click through to a node under it', () => {
   show();
   const compass = '[data-part="orbit"]';

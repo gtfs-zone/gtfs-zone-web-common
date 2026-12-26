@@ -127,6 +127,8 @@ const TURN_STEP = Math.PI / 6;
 /** Side of the compass in pixels, within its border. */
 const COMPASS = 78;
 
+type At = Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>;
+
 /** A part of the drawing that is pointed at or has the focus. */
 interface Target {
   thing: Thing;
@@ -207,6 +209,8 @@ export class DiagramView {
   /** What the tip is about. */
   private tipped: Target | null = null;
   private hovered: Thing | null = null;
+  /** Where the pointer rests, on the page; null while it is elsewhere. */
+  private pointer: Point | null = null;
   /** What the keyboard is on. */
   private focused: Thing | null = null;
   /** What the host says is pointed at. */
@@ -514,6 +518,7 @@ export class DiagramView {
         .find((element) => isSame(thingOf(element), focused.thing))
         ?.focus({ preventScroll: true });
     }
+    this.hoverAt();
   }
 
   /** The drawing as it is looked at now, with what goes along with it. */
@@ -672,6 +677,7 @@ export class DiagramView {
       turn: (change) => this.turn(change),
       release: () => {
         this.pivot = null;
+        this.hoverAt();
       },
     };
   }
@@ -734,6 +740,8 @@ export class DiagramView {
       this.place();
       if (motion.isBusy) {
         this.moved();
+      } else {
+        this.hoverAt();
       }
     });
     window.clearTimeout(this.settling);
@@ -882,8 +890,8 @@ export class DiagramView {
   }
 
   /** What is meant at the pointer, also below the compass. */
-  private under({ target, clientX, clientY }: MouseEvent): Target | null {
-    const own = this.targetOf(target as Element);
+  private under({ target, clientX, clientY }: At): Target | null {
+    const own = target && this.targetOf(target as Element);
     const seen = own ? null : this.sight();
     if (!seen) {
       return own;
@@ -894,12 +902,27 @@ export class DiagramView {
     return piece && this.targetOfPiece(piece);
   }
 
+  /** @param on the element at the pointer, found anew where the drawing moved */
+  private hoverAt(on?: Element | null): void {
+    const { pointer } = this;
+    if (!pointer || this.gestures.isHeld) {
+      return;
+    }
+    const { x: clientX, y: clientY } = pointer;
+    const target = on ?? document.elementFromPoint(clientX, clientY);
+    const isOnCompass = this.orbitControl.contains(target);
+    const at = { target, clientX, clientY };
+    this.hover(isOnCompass ? this.overCompass(at) : this.under(at));
+  }
+
   private hover(target: Target | null): void {
     const thing = target?.thing.kind ? target.thing : null;
     const before = this.hovered;
     if (before !== thing && !(before && thing && isSame(before, thing))) {
       this.hovered = thing;
-      this.svg.classList.toggle('is-over', thing !== null);
+      for (const pane of [this.svg, this.orbitControl]) {
+        pane.classList.toggle('is-over', thing !== null);
+      }
       this.showHovered();
       const { focus, pathway_ids } = this.meantBy(thing);
       this.options.onHover?.(focus, pathway_ids);
@@ -956,24 +979,22 @@ export class DiagramView {
 
   private listenToTips(): void {
     const { svg } = this;
-    const over = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch' && !this.gestures.isPressed) {
-        this.hover(this.under(event));
-      }
-    };
-    svg.addEventListener('pointerover', over);
-    // A node under a shape is reached without leaving the shape.
-    svg.addEventListener('pointermove', over);
-    svg.addEventListener('pointerleave', () => this.hover(null));
     const { orbitControl } = this;
-    orbitControl.addEventListener('pointermove', (event) => {
-      if (event.pointerType !== 'touch' && !this.gestures.isHeld) {
-        const under = this.overCompass(event);
-        orbitControl.classList.toggle('is-over', under !== null);
-        this.hover(under);
-      }
-    });
-    orbitControl.addEventListener('pointerleave', () => this.hover(null));
+    for (const pane of [svg, orbitControl] as HTMLElement[]) {
+      const over = (event: PointerEvent) => {
+        if (event.pointerType !== 'touch') {
+          this.pointer = { x: event.clientX, y: event.clientY };
+          this.hoverAt(event.target as Element);
+        }
+      };
+      pane.addEventListener('pointerover', over);
+      // What is painted is reached without leaving the element.
+      pane.addEventListener('pointermove', over);
+      pane.addEventListener('pointerleave', () => {
+        this.pointer = null;
+        this.hover(null);
+      });
+    }
     svg.addEventListener('focusin', (event) => {
       const target = event.target as Element;
       if (target.matches(':focus-visible')) {
@@ -1001,7 +1022,7 @@ export class DiagramView {
   }
 
   /** A node or a pathway below the compass, which it lets a click through to. */
-  private overCompass(event: MouseEvent): Target | null {
+  private overCompass(event: At): Target | null {
     const under = this.under(event);
     const { kind } = under?.thing ?? {};
     return kind === 'node' || kind === 'pathway' ? under : null;

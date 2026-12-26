@@ -129,7 +129,7 @@ export class CanvasPen implements Pen {
 
   line(
     lines: ReadonlyArray<readonly Point[]>,
-    { color, width, alpha = 1, dash = [], cap = 'butt' }: LineStyle
+    { color, width, alpha = 1, dash, cap = 'butt' }: LineStyle
   ): void {
     const { c } = this;
     this.trace(lines);
@@ -137,8 +137,13 @@ export class CanvasPen implements Pen {
     c.strokeStyle = color;
     c.lineWidth = width;
     c.lineCap = cap;
-    c.setLineDash(dash);
+    if (dash) {
+      c.setLineDash(dash);
+    }
     c.stroke();
+    if (dash) {
+      c.setLineDash([]);
+    }
   }
 
   area(
@@ -220,7 +225,6 @@ export class CanvasPen implements Pen {
       c.globalAlpha = halo.alpha ?? 1;
       c.strokeStyle = halo.color;
       c.lineWidth = halo.width;
-      c.setLineDash([]);
       lines.forEach((line, i) => c.strokeText(line, x, y + i * step));
     }
     c.globalAlpha = alpha;

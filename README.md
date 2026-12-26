@@ -400,6 +400,9 @@ How it is made, for whoever changes it:
   no element for a pathway or a shape. The graph is SVG.
 - A pathway is one `Thing` (`diagram-thing.ts`): its line, its icon or number and
   its arrow light up together, whichever is pointed at, here and on the map.
+- The cursor is the pointer only on what a click opens, by the same `Thing` as the
+  click and `onHover`, and that of the map elsewhere. It is found again when the
+  drawing moves under a pointer that rests.
 - `diagram-place.ts` is the way back, from a point of the pane and a level to a
   position.
 - `diagram-pivot.ts` picks what the layers turn around, once for each drag, and

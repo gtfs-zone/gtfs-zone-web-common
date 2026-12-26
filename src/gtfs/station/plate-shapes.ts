@@ -322,7 +322,7 @@ function drawPath(
     pen.line(on(lines, plane), {
       color: shapeLineColor(kind, pen.inks.theme),
       width: width * thick,
-      dash: kind === 'corridor' ? CORRIDOR_DASH : [],
+      dash: kind === 'corridor' ? CORRIDOR_DASH : undefined,
     });
 }
 

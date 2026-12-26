@@ -1,15 +1,12 @@
 /* Imported from the app's stylesheet, beside ui/app-shell.css. */
 
-.station-diagram :is([data-node], [data-pathway], [data-level], [data-box]) {
-  cursor: pointer;
-}
-
 /* The colours that the marks on the canvas have: black for those of the light
    theme. */
 .station-diagram canvas {
   color: light-dark(#000, #fff);
 }
 
+/* On what a click opens; elsewhere it is the cursor of the map. */
 .station-diagram .is-over:not(:active) {
   cursor: pointer;
 }
