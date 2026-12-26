@@ -36,12 +36,17 @@ The public surface, the app shell and the four edits a consumer needs are in
   goes there with a `tool.*` string in every catalog. `status` is `"stable"`
   (default) or `"beta"`; a tool that is not public yet is left out.
 - `src/gtfs/station/` draws one station from its GTFS rows, as layers in 3D or
-  as a graph. The host owns rows, focus and shapes; nothing there may import an
+  as a graph. The host owns rows, focus and shapes; no drawing may import an
   app's state, routing or fetching, or take a published station id for granted.
   Rows can be half finished in any way and must not throw
   (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
   `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
+- `src/gtfs/station/station-catalog.ts` is the client of the dataset that
+  gtfs-zone-stations publishes. It stays free of DOM and imports only types, so
+  that any tool can take it. The files' contract is `schema/` in that repo: a
+  change to it needs a change here
+  ([README.md](README.md#published-stations)).
 - `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
   pathways and lines, for the map, lists, keys and the station diagram
   ([README.md](README.md#marks)). No other module draws its own copy or has a hex
