@@ -8,7 +8,6 @@
  * shaft. No DOM.
  */
 
-import { escapeHtml } from '../../util/escape-html';
 import {
   flatSteps,
   STAIR_WIDTH,
@@ -16,14 +15,17 @@ import {
   withoutStubs,
 } from './diagram-flights';
 import type { Point, StationLayout } from './diagram-layout';
-import { f, tip } from './diagram-svg';
+import { isInRings, isOnLine } from './diagram-hit';
+import type { Pen } from './diagram-pen';
+import { around } from './diagram-svg';
+import { thing, type Thing } from './diagram-thing';
 import { floorsOn } from './floor-match';
 import { shapeTip } from './station-labels';
 import {
   CORRIDOR_DASH,
   MARK_PX,
   SHAPE_LOOKS,
-  shapePageColor,
+  shapeLineColor,
 } from './shape-look';
 import { bySize } from './shape-relations';
 import {
@@ -38,17 +40,17 @@ import {
 interface PlatePath {
   kind: ShapeKind;
   form: ShapeForm;
-  /** Path data in metres, y to the north. */
-  d: string;
+  /** In metres, y to the north; the ring of an area is closed. */
+  lines: Point[][];
   /** Stairs that are mapped as a line, which are drawn step by step. */
   ways: Point[][];
 }
 
 /** One shape on one plate, for the pointer and the focus. */
 interface PlateHit {
-  id: string;
-  /** The attributes of its path, which no look changes. */
-  attributes: string;
+  thing: Thing;
+  form: ShapeForm;
+  lines: Point[][];
   /** Where it is, without what goes on past the edge of the plate. */
   spots: Point[];
 }
@@ -65,9 +67,7 @@ export interface Plate {
 
 /** Stairs from one plate to another. */
 export interface Flight {
-  id: string;
-  /** What the pointer reads of it. */
-  attributes: string;
+  thing: Thing;
   /** From one end to the other, in metres. */
   line: Point[];
   /** Rows of its first and its last point. */
@@ -76,9 +76,7 @@ export interface Flight {
 
 /** The walls between the outlines of a surface on several plates. */
 export interface Shaft {
-  id: string;
-  /** What the pointer reads of it. */
-  attributes: string;
+  thing: Thing;
   /** Its outline and those of its holes, closed, in metres. */
   rings: Point[][];
   /** Rows of the highest and the lowest plate it is on. */
@@ -103,22 +101,8 @@ export interface PlateShapes {
 const REACH = 0.25;
 const LEAST_REACH = 20;
 
-/** Long enough to have caps in every renderer, too short to see. */
-const DOT = 'h.01';
-
-function pathOf(lines: Point[][], form: ShapeForm): string {
-  return lines
-    .map((line) => {
-      const points = form === 'area' ? line.slice(0, -1) : line;
-      const start = `M${points.map(({ x, y }) => `${f(x)} ${f(y)}`).join('L')}`;
-      return start + { area: 'Z', line: '', point: DOT }[form];
-    })
-    .join('');
-}
-
-/** What the pointer reads of a shape. */
-const thingAttributes = (shape: StationShape): string =>
-  `data-shape="${escapeHtml(shape.id)}"${tip(...shapeTip(shape))}`;
+const thingOfShape = (shape: StationShape): Thing =>
+  thing('shape', shape.id, shapeTip(shape));
 
 export function shapesOnPlates(
   { rows, nodes, extent, toMetres }: StationLayout,
@@ -152,7 +136,7 @@ export function shapesOnPlates(
   const kinds = new Set<ShapeKind>();
   const drawn = new Set<number>();
   const put = (shape: StationShape): void => {
-    const { id, kind, form, osmLevels, levels, ends, geometry } = shape;
+    const { kind, form, osmLevels, levels, ends, geometry } = shape;
     const on = rows.flatMap(({ index }, row) =>
       index !== null && levels.includes(index) ? [row] : []
     );
@@ -172,28 +156,26 @@ export function shapesOnPlates(
       plates[first].reached.push(line[0]);
       plates[last].reached.push(line[line.length - 1]);
       result.flights.push({
-        id,
-        attributes: thingAttributes(shape),
+        thing: thingOfShape(shape),
         line,
         rows: [first, last],
       });
       return;
     }
-    const d = pathOf(lines, form);
     const points = lines.flat();
     const joins = kind === 'stairs' && form === 'area' && on.length > 1;
     if (joins) {
       result.shafts.push({
-        id,
-        attributes: thingAttributes(shape),
+        thing: thingOfShape(shape),
         rings: lines,
         rows: [on[0], on[on.length - 1]],
       });
     }
     const near = joins || kind === 'platform' ? points : points.filter(isNear);
     const hit: PlateHit = {
-      id,
-      attributes: `${thingAttributes(shape)} data-form="${form}" d="${d}"`,
+      thing: thingOfShape(shape),
+      form,
+      lines,
       spots: near.length ? near : points,
     };
     for (const row of on) {
@@ -202,10 +184,15 @@ export function shapesOnPlates(
       const ways =
         kind === 'stairs' && form === 'line' ? lines.map(withoutStubs) : [];
       if (path) {
-        path.d += d;
+        path.lines.push(...lines);
         path.ways.push(...ways);
       } else {
-        groups[row].set(key, { kind, form, d, ways: [...ways] });
+        groups[row].set(key, {
+          kind,
+          form,
+          lines: [...lines],
+          ways: [...ways],
+        });
       }
       plates[row].hits.push(hit);
       for (const point of near) {
@@ -227,25 +214,14 @@ export function shapesOnPlates(
   const order = new Map(largestFirst.map(({ id }, i) => [id, i]));
   plates.forEach((plate, row) => {
     plate.paths = [...groups[row].values()];
-    plate.hits.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    plate.hits.sort((a, b) => order.get(a.thing.id)! - order.get(b.thing.id)!);
   });
   result.kinds = [...kinds];
   return result;
 }
 
-/** The hatch of stairs that are mapped as a surface; its unit is a metre. */
-export function hatchPattern(id: string, tread: number): string {
-  return `<defs><pattern id="${id}" width="${tread * 2}" height="${tread * 2}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 ${tread / 2}H${tread * 2}" style="stroke:${shapePageColor('stairs')}" stroke-width="${tread}"/></pattern></defs>`;
-}
-
-export interface PlateLook {
-  /** Pixels on the screen that a metre takes. */
-  scale: number;
-  hatch: string;
-  /** Width of a stair's tread, in metres. */
-  tread: number;
-  surface: string;
-}
+/** From metres on a plate to pixels of the pane. */
+type Plane = (point: Point) => Point;
 
 /** Metres that a tread takes, wide enough to be seen at this scale. */
 export const treadAt = (scale: number): number =>
@@ -255,73 +231,140 @@ export const treadAt = (scale: number): number =>
 export const stairWidthAt = (scale: number, path: readonly Point[]): number =>
   widthOnPath(path, Math.max(STAIR_WIDTH, 4 / scale), 0.6);
 
-const metres = (value: number) => Math.round(value * 1e3) / 1e3;
+/** A line on the plate as an area, `width` metres across. */
+function stripe([a, b]: readonly Point[], width: number): Point[] {
+  const half = width / 2 / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  const [x, y] = [(b.y - a.y) * half, (a.x - b.x) * half];
+  return [
+    { x: a.x + x, y: a.y + y },
+    { x: b.x + x, y: b.y + y },
+    { x: b.x - x, y: b.y - y },
+    { x: a.x - x, y: a.y - y },
+  ];
+}
 
-const FIXED = 'vector-effect="non-scaling-stroke"';
+/** Stripes from south west to north east over all of the lines. */
+function hatchOver(lines: readonly Point[][], tread: number): Point[][] {
+  const { x, y, w, h } = around(lines.flat())!;
+  const step = 2 * Math.SQRT2 * tread;
+  const first = Math.floor((y - x - w) / step);
+  const last = Math.ceil((y + h - x) / step);
+  return Array.from({ length: last - first + 1 }, (_, i) => {
+    const rise = (first + i) * step;
+    return stripe(
+      [
+        { x, y: x + rise },
+        { x: x + w, y: x + w + rise },
+      ],
+      tread
+    );
+  });
+}
+
+/** Too short to see, and long enough to have caps. */
+const dotAt = ({ x, y }: Point): Point[] => [
+  { x, y },
+  { x: x + 0.01, y },
+];
+
+export interface PlateLook {
+  /** Pixels on the screen that a metre takes. */
+  scale: number;
+  /** Width of a stair's tread, in metres. */
+  tread: number;
+}
+
+type DrawOnPlate = (pen: Pen, plane: Plane) => void;
 
 function drawPath(
-  { kind, form, d, ways }: PlatePath,
-  { scale, hatch, tread, surface }: PlateLook
-): string {
+  { kind, form, lines, ways }: PlatePath,
+  { scale, tread }: PlateLook
+): DrawOnPlate {
   const { color, fill, width } = SHAPE_LOOKS[kind];
-  const line = shapePageColor(kind);
-  const path = `<path d="${d}"`;
+  const on = (some: readonly Point[][], plane: Plane) =>
+    some.map((line) => line.map(plane));
   if (form === 'point') {
-    const mark = (size: number, paint: string) =>
-      `${path} style="stroke:${paint}" stroke-width="${size}" stroke-linecap="square" ${FIXED}/>`;
-    const [outer, inner] =
-      kind === 'entrance' ? [line, surface] : [surface, line];
-    return mark(MARK_PX, outer) + mark(MARK_PX - 3, inner);
+    const dots = lines.flat().map(dotAt);
+    return (pen, plane) => {
+      const line = shapeLineColor(kind, pen.inks.theme);
+      const { surface } = pen.inks;
+      const [outer, inner] =
+        kind === 'entrance' ? [line, surface] : [surface, line];
+      const drawn = on(dots, plane);
+      pen.line(drawn, { color: outer, width: MARK_PX, cap: 'square' });
+      pen.line(drawn, { color: inner, width: MARK_PX - 3, cap: 'square' });
+    };
   }
   if (form === 'area') {
-    const over = kind === 'stairs' ? `${path} fill="url(#${hatch})"/>` : '';
-    return `${path} fill="${color}" fill-opacity="${fill}" style="stroke:${line}" stroke-width="${width}" ${FIXED}/>${over}`;
+    const hatch = kind === 'stairs' ? hatchOver(lines, tread) : [];
+    return (pen, plane) => {
+      const line = shapeLineColor(kind, pen.inks.theme);
+      const rings = on(lines, plane);
+      pen.area(rings, { color, alpha: fill });
+      pen.line(rings, { color: line, width });
+      if (hatch.length) {
+        pen.within(rings, () => pen.area(on(hatch, plane), { color: line }));
+      }
+    };
   }
   if (kind === 'stairs') {
+    // In metres, so that the treads lie on the plate.
     const steps = ways
       .flatMap((way) => flatSteps(way, stairWidthAt(scale, way), tread))
-      .map(
-        ([a, b]) =>
-          `M${metres(a.x)} ${metres(a.y)}L${metres(b.x)} ${metres(b.y)}`
-      );
-    // In metres, so that the treads lie on the plate.
-    return `<path d="${steps.join('')}" style="stroke:${line}" stroke-width="${tread}"/>`;
+      .map((step) => stripe(step, tread));
+    return (pen, plane) =>
+      pen.area(on(steps, plane), {
+        color: shapeLineColor(kind, pen.inks.theme),
+      });
   }
   const thick = kind === 'platform' ? 2 : 1;
-  const dash =
-    kind === 'corridor' ? ` stroke-dasharray="${CORRIDOR_DASH.join(' ')}"` : '';
-  return `${path} style="stroke:${line}" stroke-width="${width * thick}"${dash} ${FIXED}/>`;
+  return (pen, plane) =>
+    pen.line(on(lines, plane), {
+      color: shapeLineColor(kind, pen.inks.theme),
+      width: width * thick,
+      dash: kind === 'corridor' ? CORRIDOR_DASH : undefined,
+    });
 }
 
-/** @param plane puts metres on the plate: the group's `transform` */
-export function plateMarkup(
-  { paths }: Plate,
-  look: PlateLook,
-  plane: string
-): string {
+export function drawingOf({ paths }: Plate, look: PlateLook): DrawOnPlate {
   const drawn = paths.map((path) => drawPath(path, look));
-  return `<g fill="none" pointer-events="none" ${plane}>${drawn.join('')}</g>`;
+  return (pen, plane) => drawn.forEach((draw) => draw(pen, plane));
 }
 
-/** What the pointer finds of the shapes; diagram-view.css has the look. */
-export function hitMarkup({ hits }: Plate, plane: string): string {
-  const paths = hits.map(
-    ({ attributes }) => `<path class="shape-hit" ${attributes} ${FIXED}/>`
-  );
-  return `<g ${plane}>${paths.join('')}</g>`;
+/** Pixels across what marks a shape, and what the pointer finds of it. */
+const HIT_WIDTH = { area: 2.5, line: 11, point: 17 };
+
+/** Marks a shape that is pointed at or in focus. */
+export function markHit(
+  { form, lines }: PlateHit,
+  pen: Pen,
+  plane: Plane,
+  isFocused: boolean
+): void {
+  const color = pen.inks.accent;
+  const [fill, edge] = isFocused ? [0.35, 0.9] : [0.25, 0.6];
+  const some = form === 'point' ? lines.flat().map(dotAt) : lines;
+  const drawn = some.map((line) => line.map(plane));
+  if (form === 'area') {
+    pen.area(drawn, { color, alpha: fill, rule: 'evenodd' });
+  }
+  pen.line(drawn, {
+    color,
+    width: HIT_WIDTH[form],
+    alpha: edge,
+    cap: form === 'area' ? 'butt' : 'square',
+  });
 }
 
-/** Marks the focused shape, over whatever is above its plate. */
-export function focusMarkup(
-  { hits }: Plate,
-  focused: string,
-  plane: string
-): string {
-  const paths = hits
-    .filter(({ id }) => id === focused)
-    .map(
-      ({ attributes }) =>
-        `<path class="shape-hit is-focused" ${attributes} ${FIXED}/>`
-    );
-  return paths.length ? `<g ${plane}>${paths.join('')}</g>` : '';
+export function isOnHit(
+  { form, lines }: PlateHit,
+  at: Point,
+  plane: Plane
+): boolean {
+  const drawn = lines.map((line) => line.map(plane));
+  const reach = HIT_WIDTH[form] / 2;
+  return form === 'point'
+    ? drawn.flat().some(({ x, y }) => Math.hypot(at.x - x, at.y - y) <= reach)
+    : (form === 'area' && isInRings(drawn, at)) ||
+        drawn.some((line) => isOnLine(line, at, reach));
 }

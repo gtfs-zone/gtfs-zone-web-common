@@ -74,6 +74,7 @@ export const STATION_STACKS_SOURCE = 'station-stacks';
 export const STATION_GROUND_FILL_LAYER = 'station-ground-fill';
 export const STATION_GROUND_LINE_LAYER = 'station-ground-line';
 export const PATHWAYS_ICONS_LAYER = 'pathways-icons';
+export const PATHWAYS_ARROWS_LAYER = 'pathways-arrows';
 export const PATHWAYS_CLICKAREA_LAYER = 'pathways-clickarea';
 /** Drawn over the stops, and its own hit test layer. */
 export const STATION_STACKS_LAYER = 'station-stacks';
@@ -85,7 +86,6 @@ type FadedProperty =
 const PATHWAYS_FOCUS_LAYER = 'pathways-focus';
 const PATHWAYS_CASING_LAYER = 'pathways-casing';
 const PATHWAYS_CORE_LAYER = 'pathways-core';
-const PATHWAYS_ARROWS_LAYER = 'pathways-arrows';
 
 /** Every layer this module adds, bottom first. */
 export const STATION_INTERNALS_LAYERS: readonly string[] = [

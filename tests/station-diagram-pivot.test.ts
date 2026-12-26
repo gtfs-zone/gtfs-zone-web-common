@@ -44,9 +44,8 @@ const sceneOf = (
     ...pane,
     orbit,
     gap: 1,
-    zoom,
+    look: { zoom, x: 0, y: 0 },
     shapes: null,
-    palette: { surface: '', ground: '', text: '', accent: '', onAccent: '' },
   });
 const { pose } = sceneOf();
 

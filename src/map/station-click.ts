@@ -10,6 +10,7 @@ import type { StationTarget } from '../gtfs/station/station-views';
 import { stopMarkPx } from '../gtfs/stop-mark';
 import type { StopKind } from '../gtfs/stop-markers';
 import {
+  PATHWAYS_ARROWS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
   PATHWAYS_ICONS_LAYER,
   STATION_STACKS_LAYER,
@@ -218,6 +219,7 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
   const [icon] = [
     ...hits(map, point, overlay?.icons),
     ...hits(map, point, PATHWAYS_ICONS_LAYER),
+    ...hits(map, point, PATHWAYS_ARROWS_LAYER),
   ];
   const lines = icon
     ? [{ feature: icon, distance: 0 }]

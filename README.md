@@ -389,10 +389,20 @@ How it is made, for whoever changes it:
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from
   the lowest up is right from any side; what stands between two plates is cut at
-  each plate it passes and sorted by nearness in its `data-gap` group. What moves
-  with the orbit is a `Mover`, set on the elements with its `data-mover`, so a
-  drag builds no new drawing; labels are placed again when it ends. What the
-  pointer finds of a shape or a flight shares the mover of its drawing.
+  each plate it passes and sorted by nearness.
+- The layers are painted on one canvas, at rest as in motion (`diagram-pen.ts`,
+  `diagram-marks.ts`), since a turn moves every mark and elements for them are
+  many times slower. `layersScene` makes the pieces, bottom first, each with how it
+  is painted, what it holds and the `Thing` it stands for, so a drag builds no new
+  drawing; labels are placed again when it ends. `pieceAt` in `diagram-hit.ts`
+  finds what is at a point. The svg over the canvas takes the pointer and has a
+  `rect` for each node and level name, for the keyboard and readers only: there is
+  no element for a pathway or a shape. The graph is SVG.
+- A pathway is one `Thing` (`diagram-thing.ts`): its line, its icon or number and
+  its arrow light up together, whichever is pointed at, here and on the map.
+- The cursor is the pointer only on what a click opens, by the same `Thing` as the
+  click and `onHover`, and that of the map elsewhere. It is found again when the
+  drawing moves under a pointer that rests.
 - `diagram-place.ts` is the way back, from a point of the pane and a level to a
   position.
 - `diagram-pivot.ts` picks what the layers turn around, once for each drag, and

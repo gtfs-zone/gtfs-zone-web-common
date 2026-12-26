@@ -24,17 +24,17 @@ import {
   nodeChipMark,
   chipName,
   pathwayArrow,
-  pathwayAttributes,
+  pathwayThing,
   pathwayLine,
   Room,
   textLines,
-  tip,
   type Palette,
   type Rect,
   type Scene,
 } from './diagram-svg';
 import { isOneWay, sharedMode } from '../pathway-connections';
 import { textWidth, widest, wrapText } from './diagram-text';
+import { thing, thingAttributes } from './diagram-thing';
 import { t } from '../../i18n/messages';
 import { levelName, nodeCount, noLevelName, stopName } from './station-labels';
 import { spotlightOf, type StationFocus } from './spotlight';
@@ -55,6 +55,9 @@ export interface GraphOptions {
   hasLevelButtons?: boolean;
   palette: Palette;
 }
+
+const pathwayAttributes = (links: readonly LayoutLink[]): string =>
+  thingAttributes(pathwayThing(links.map(({ connection }) => connection)));
 
 const TEXT = 12;
 const LINE = 15;
@@ -582,7 +585,7 @@ export function graphScene(
     for (const links of modes) {
       const count = links.length;
       icons.push(
-        `<g${pathwayAttributes(links.map(({ connection }) => connection))}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${iconOf(links)}</g></g>`
+        `<g ${pathwayAttributes(links)}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${iconOf(links)}</g></g>`
       );
       x += iconW(count);
     }
@@ -752,7 +755,7 @@ export function graphScene(
         ? `<g transform="translate(${f(at.x)} ${f(at.y)}) rotate(${f(at.angle + (back ? 180 : 0))})">${pathwayArrow(link.mode)}</g>`
         : '';
     return (
-      `<g fill="none" stroke-linejoin="round"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(joined.map(({ connection }) => connection))}>` +
+      `<g fill="none" stroke-linejoin="round"${shown ? '' : ` opacity="${FADED}"`} ${pathwayAttributes(joined)}>` +
       pathwayLine(link.mode, `d="${route.d}"`, focused, palette) +
       `${catcher(route.d)}${arrow}</g>`
     );
@@ -784,7 +787,7 @@ export function graphScene(
       ? `<g transform="translate(${f(b.x - 6)} ${f(y)})${to === other ? '' : ' rotate(180)'}">${pathwayArrow(mode)}</g>`
       : '';
     return (
-      `<g fill="none" stroke-linejoin="round"${pathwayAttributes([connection])}>` +
+      `<g fill="none" stroke-linejoin="round" ${pathwayAttributes([link])}>` +
       `${pathwayLine(mode, `d="${d}"`, focused, palette)}${catcher(d)}${arrow}</g>`
     );
   };
@@ -828,7 +831,7 @@ export function graphScene(
     const [x, y] = [box.x + PAD + 16, box.y + PAD + 11];
     const label = `${stopName(graph, lead.stop)}, ${count}`;
     return (
-      `<g data-box="${escapeHtml(lead.id)}" tabindex="0" role="button" aria-expanded="${open}" aria-label="${escapeHtml(label)}"${tip(stopName(graph, lead.stop), count)}>` +
+      `<g ${thingAttributes(thing('box', lead.id, [stopName(graph, lead.stop), count]))} tabindex="0" role="button" aria-expanded="${open}" aria-label="${escapeHtml(label)}">` +
       `<rect x="${f(box.x)}" y="${f(box.y)}" width="${f(box.w)}" height="${f(box.h)}" rx="8" fill="${palette.ground}" stroke="${palette.text}" stroke-opacity="${active && lit ? 0.6 : 0.25}" stroke-width="1.2"/>` +
       `<path transform="translate(${f(box.x + PAD + 5)} ${f(y - 4)})${open ? ' rotate(90)' : ''}" d="M-2.5 -4.5 2.5 0 -2.5 4.5" fill="none" stroke="${palette.text}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
       `<g opacity="${active ? 1 : 0.6}">${textLines(box.title, x, y, LINE, `font-size="${TITLE}" font-weight="600" fill="${palette.text}"`)}` +
