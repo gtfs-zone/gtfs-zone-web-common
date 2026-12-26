@@ -81,6 +81,8 @@ interface BundleFields {
   country: string | null;
   license: StationLicense;
   attribution: string | null;
+  /** The conditions for crediting the source. Absent when the feed states none. */
+  attributionInstructions?: string;
   counts: StationCounts;
   /** Every column as published; the station itself comes first. */
   stops: StopRow[];
