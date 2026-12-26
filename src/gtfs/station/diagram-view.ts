@@ -7,15 +7,10 @@
  */
 
 import { escapeHtml } from '../../util/escape-html';
-import {
-  farthestFirst,
-  orbitBy,
-  type Frame,
-  type Orbit,
-  type Spot,
-} from './diagram-camera';
+import { orbitBy, type Orbit, type Piece, type Spot } from './diagram-camera';
 import { Gestures, type Steered } from './diagram-gestures';
 import { graphScene, keptBoxes } from './diagram-graph';
+import { pieceAt } from './diagram-hit';
 import { layersScene } from './diagram-layers';
 import {
   layoutStation,
@@ -29,6 +24,7 @@ import {
   heldLook,
   insideLook,
   isInView,
+  sightOf,
   startLook,
   turnedLook,
   wholeLook,
@@ -36,10 +32,20 @@ import {
   zoomRange,
   type Look,
   type Pane,
+  type Sight,
 } from './diagram-look';
+import { drawOrbit } from './diagram-marks';
+import { CanvasPen, type Inks } from './diagram-pen';
 import { pivotAt, pivotInSight } from './diagram-pivot';
 import { placeAt } from './diagram-place';
-import { orbitMark, type Palette, type Scene } from './diagram-svg';
+import type { Palette, Rect, Scene } from './diagram-svg';
+import {
+  isSame,
+  thing,
+  thingElement,
+  thingOf,
+  type Thing,
+} from './diagram-thing';
 import { STEPS, ZoomMotion } from './diagram-zoom';
 import { t } from '../../i18n/messages';
 import { shapesOnPlates, type PlateShapes } from './plate-shapes';
@@ -103,7 +109,7 @@ interface Drawn {
   layout: StationLayout | null;
 }
 
-/** Theme variables, so that a change of theme needs no new drawing. */
+/** Theme variables, so that a change of theme needs no new graph. */
 const PALETTE: Palette = {
   surface: 'var(--color-base-100)',
   ground: 'var(--color-base-200)',
@@ -118,8 +124,15 @@ const SETTLE_MS = 160;
 /** What a press of a button turns, in radians. */
 const TURN_STEP = Math.PI / 6;
 
-const THINGS =
-  '[data-node], [data-pathway], [data-level], [data-box], [data-shape]';
+/** Side of the compass in pixels, within its border. */
+const COMPASS = 78;
+
+/** A part of the drawing that is pointed at or has the focus. */
+interface Target {
+  thing: Thing;
+  /** Around it, in the pane. */
+  box(): Rect;
+}
 
 const button = (action: string, label: string, path: string, only = '') =>
   `<button type="button" class="btn btn-sm btn-square btn-ghost ${only}" data-act="${action}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">` +
@@ -128,9 +141,10 @@ const button = (action: string, label: string, path: string, only = '') =>
 function markup(): string {
   return `
     <div class="relative flex-1 min-h-0">
+      <canvas data-part="layers" class="absolute inset-0 hidden h-full w-full pointer-events-none"></canvas>
       <svg class="absolute inset-0 h-full w-full touch-none select-none cursor-grab active:cursor-grabbing" role="group" tabindex="0"></svg>
       <p data-part="notice" class="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-70 pointer-events-none"></p>
-      <button type="button" data-part="orbit" data-act="reset" class="absolute bottom-1 right-1 hidden size-20 touch-none select-none rounded-full border border-base-300 bg-base-100/80 cursor-move" title="${escapeHtml(t('diagram.orbit'))}" aria-label="${escapeHtml(t('diagram.orbit'))}"><svg class="size-full" viewBox="-40 -40 80 80" aria-hidden="true"></svg></button>
+      <button type="button" data-part="orbit" data-act="reset" class="absolute bottom-1 right-1 hidden size-20 touch-none select-none rounded-full border border-base-300 bg-base-100/80 cursor-move" title="${escapeHtml(t('diagram.orbit'))}" aria-label="${escapeHtml(t('diagram.orbit'))}"><canvas class="size-full" aria-hidden="true"></canvas></button>
       <p data-part="credit" class="absolute bottom-1 left-2 hidden rounded bg-base-100/80 px-1 text-[11px]">${OSM_CREDIT}</p>
       <p data-part="tip" class="absolute z-20 hidden w-max max-w-[min(24rem,calc(100%-1rem))] whitespace-pre-line rounded bg-neutral px-2 py-1 text-xs text-neutral-content shadow-lg wrap-anywhere pointer-events-none"></p>
     </div>
@@ -155,6 +169,7 @@ function markup(): string {
 
 export class DiagramView {
   private readonly svg: SVGSVGElement;
+  private readonly canvas: HTMLCanvasElement;
   private readonly notice: HTMLElement;
   private readonly orbitControl: HTMLElement;
   private readonly legend: HTMLElement;
@@ -173,19 +188,13 @@ export class DiagramView {
     WeakMap<StationShapes, PlateShapes>
   >();
   private shapes: StationShapes | null = null;
+  private shownLegend = '';
   private stationFocus: StationFocus = { type: 'station' };
   private scene: Scene | null = null;
   /** Null for the side that shows most, which depends on the pane. */
   private orbit: Orbit | null = null;
-  /** What the elements of the drawing that move are, by their mover. */
-  private moving: Array<[element: Element, attribute: string][]> = [];
-  private gaps: Array<{
-    element: Element;
-    children: Element[];
-    order: string;
-  }> = [];
-  /** The orbit and the zoom that the elements stand for. */
-  private posed = '';
+  /** What draws the layers and the compass in the colours of the page. */
+  private pens: { layers: CanvasPen; compass: CanvasPen } | null = null;
   /** Names are at their full size at zoom 1. */
   private look: Look = { zoom: 1, x: 0, y: 0 };
   /**
@@ -196,11 +205,10 @@ export class DiagramView {
   /** Boxes of the graph that name every node. */
   private expanded = new Set<string>();
   /** What the tip is about. */
-  private tipped: SVGElement | null = null;
-  /** The OSM shape that is pointed at, which can be more than one element. */
-  private hovered: string | null = null;
-  /** What `onHover` was last told, by `keyOf`. */
-  private pointedAt: string | null = null;
+  private tipped: Target | null = null;
+  private hovered: Thing | null = null;
+  /** What the keyboard is on. */
+  private focused: Thing | null = null;
   /** What the host says is pointed at. */
   private marked: StationFocus | null = null;
   private ring: readonly string[] = [];
@@ -222,6 +230,9 @@ export class DiagramView {
     root.classList.add('station-diagram');
     root.innerHTML = markup();
     this.svg = root.querySelector<SVGSVGElement>('svg[role="group"]')!;
+    this.canvas = root.querySelector<HTMLCanvasElement>(
+      '[data-part="layers"]'
+    )!;
     this.notice = root.querySelector<HTMLElement>('[data-part="notice"]')!;
     this.orbitControl = root.querySelector<HTMLElement>('[data-part="orbit"]')!;
     this.legend = root.querySelector<HTMLElement>('[data-part="legend"]')!;
@@ -238,7 +249,7 @@ export class DiagramView {
       const isKey = event.key === 'Enter' || event.key === ' ';
       if (isKey && event.target !== this.svg) {
         event.preventDefault();
-        this.choose(event.target as Element);
+        this.choose(this.targetOf(event.target as Element)?.thing ?? null);
       }
     });
     this.gestures = new Gestures(this.svg, this.orbitControl, this.steered());
@@ -254,6 +265,10 @@ export class DiagramView {
         this.keepInside();
       }
     }).observe(this.svg);
+    new MutationObserver(() => {
+      this.pens = null;
+      this.paint();
+    }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
   show({
@@ -369,7 +384,7 @@ export class DiagramView {
    */
   setHovered(object: StationFocus | null): void {
     this.marked = object;
-    this.markHovered();
+    this.showHovered();
   }
 
   /** Height of the pane that the phone's bottom sheet covers. */
@@ -421,8 +436,12 @@ export class DiagramView {
 
   private draw(): void {
     window.clearTimeout(this.settling);
-    const tipped = this.tipped && this.elementsLike(this.tipped);
-    const nth = tipped?.indexOf(this.tipped!) ?? 0;
+    const { tipped } = this;
+    const nth = tipped
+      ? this.targetsLike(tipped).findIndex(
+          ({ thing }) => thing === tipped.thing
+        )
+      : 0;
     const pane = this.pane();
     const { width, height } = pane;
     this.orbitControl.classList.toggle(
@@ -434,6 +453,7 @@ export class DiagramView {
       this.scene = null;
       this.hover(null);
       this.svg.replaceChildren();
+      this.canvas.classList.add('hidden');
       this.credit.classList.add('hidden');
       return;
     }
@@ -447,10 +467,9 @@ export class DiagramView {
       this.kind === 'layers'
         ? layersScene(graph, layout, this.stationFocus, {
             ...pane,
-            palette: PALETTE,
             orbit: this.orbit,
             gap: Number(this.slider.value),
-            zoom: this.look.zoom,
+            look: this.look,
             shapes,
             shape,
             ring: this.ring,
@@ -467,103 +486,119 @@ export class DiagramView {
             shape: shape && stopsWithin(graph, shape).length ? shape : null,
           });
     const focused = this.svg.contains(document.activeElement)
-      ? keyOf(document.activeElement)
+      ? this.targetOf(document.activeElement!)
       : null;
     this.svg.innerHTML = `<g data-part="world">${this.scene.markup}</g>`;
-    this.collectMoving();
+    this.canvas.classList.toggle('hidden', this.kind !== 'layers');
     this.svg.setAttribute('aria-label', diagramName(this.kind));
-    this.legend.innerHTML = legendMarkup(
+    const legend = legendMarkup(
       legendEntries(layout, this.kind),
       PALETTE,
       // Also of floors without a plate: moving the floors must not make the
       // legend longer, which would leave the drawing another height.
       shapes && this.shapes ? kindsWithLevels(this.shapes) : []
     );
+    if (legend !== this.shownLegend) {
+      this.shownLegend = legend;
+      this.legend.innerHTML = legend;
+    }
     this.credit.classList.toggle('hidden', !shapes?.kinds.length);
-    this.markHovered();
-    const before = this.tipped;
+    if (this.kind === 'graph') {
+      this.markHovered();
+    }
     this.tipped = null;
-    this.showTip((before && this.elementsLike(before)[nth]) ?? null);
+    this.showTip((tipped && this.targetsLike(tipped)[nth]) ?? null);
     this.place();
     if (focused) {
       [...this.svg.querySelectorAll<SVGElement>('[tabindex]')]
-        .find((element) => keyOf(element) === focused)
+        .find((element) => isSame(thingOf(element), focused.thing))
         ?.focus({ preventScroll: true });
     }
   }
 
-  /** Finds what has to move with the orbit once, and not in each frame. */
-  private collectMoving(): void {
-    const { movers = [], frame } = this.scene?.pose ?? {};
-    this.moving = movers.map(() => []);
-    for (const element of this.svg.querySelectorAll<SVGElement>(
-      '[data-mover]'
-    )) {
-      const mover = Number(element.dataset.mover);
-      this.moving[mover].push([element, movers[mover].attribute]);
-    }
-    this.gaps = [...this.svg.querySelectorAll<SVGElement>('[data-gap]')].map(
-      (element) => {
-        const children = [...element.children];
-        return { element, children, order: children.map((_, i) => i).join() };
-      }
-    );
-    this.posed = frame ? poseKey(frame) : '';
-  }
-
-  /** The drawing from the current orbit, with the tip beside its thing. */
+  /** The drawing as it is looked at now, with what goes along with it. */
   private place(): void {
-    this.pose();
+    if (this.kind === 'layers') {
+      this.paint();
+      this.placeFocus();
+    } else {
+      const { zoom, x, y } = this.look;
+      this.svg
+        .querySelector('[data-part="world"]')
+        ?.setAttribute('transform', `translate(${x} ${y}) scale(${zoom})`);
+    }
     this.placeTip();
   }
 
-  /** What is pinned keeps its size. */
-  private pose(): void {
-    const { zoom, x, y } = this.look;
-    this.svg
-      .querySelector('[data-part="world"]')
-      ?.setAttribute('transform', `translate(${x} ${y}) scale(${zoom})`);
-    this.keepNames();
+  /** How the layers are looked at; null while they are not shown. */
+  private sight(): (Sight & { pieces: readonly Piece[] }) | null {
     const { pose } = this.scene ?? {};
     if (!pose) {
-      return;
+      return null;
     }
-    const frame = pose.seenFrom(this.orbit ?? pose.rest, zoom);
-    this.orbitControl.querySelector('svg')!.innerHTML = orbitMark(
-      frame.orbit,
-      PALETTE
-    );
-    if (this.posed === poseKey(frame)) {
-      return;
-    }
-    this.posed = poseKey(frame);
-    pose.movers.forEach((mover, i) => {
-      const value = mover.at(frame);
-      for (const [element, attribute] of this.moving[i]) {
-        element.setAttribute(attribute, value);
-      }
-    });
-    pose.gaps.forEach((nearness, i) => {
-      const gap = this.gaps[i];
-      const order = farthestFirst(nearness(frame));
-      if (gap.order !== order.join()) {
-        gap.order = order.join();
-        gap.element.append(...order.map((child) => gap.children[child]));
-      }
-    });
+    const { look } = this;
+    const frame = pose.seenFrom(this.orbit ?? pose.rest, look.zoom);
+    return { ...sightOf(frame, look), pieces: pose.pieces(frame) };
   }
 
-  /** The names of the levels stay in the pane, at its left edge if need be. */
-  private keepNames(): void {
-    const { zoom, x } = this.look;
-    for (const name of this.svg.querySelectorAll<SVGElement>('[data-name-x]')) {
-      const at = Number(name.dataset.nameX);
-      const aside = Math.max(0, (at - x) / zoom - at);
-      name.setAttribute('transform', `translate(${aside} 0)`);
-      // Its line starts where the name would be.
-      name.parentElement
-        ?.querySelectorAll('[data-name-line]')
-        .forEach((line) => line.classList.toggle('hidden', aside > 0));
+  private inks(): Inks {
+    const style = getComputedStyle(this.canvas);
+    const color = (name: string) =>
+      style.getPropertyValue(`--color-${name}`).trim();
+    return {
+      surface: color('base-100'),
+      ground: color('base-200'),
+      text: color('base-content'),
+      accent: color('primary'),
+      onAccent: color('primary-content'),
+      // See diagram-view.css.
+      theme: style.color === 'rgb(0, 0, 0)' ? 'light' : 'dark',
+      font: style.fontFamily,
+    };
+  }
+
+  private paint(): void {
+    const seen = this.sight();
+    if (!seen) {
+      return;
+    }
+    if (!this.pens) {
+      const inks = this.inks();
+      const layers = CanvasPen.on(this.canvas, inks);
+      const compass = CanvasPen.on(
+        this.orbitControl.querySelector('canvas')!,
+        inks
+      );
+      this.pens = layers && compass && { layers, compass };
+    }
+    if (!this.pens) {
+      return;
+    }
+    const { layers, compass } = this.pens;
+    const { width, height } = this.pane();
+    const ratio = window.devicePixelRatio || 1;
+    layers.start(width, height, ratio);
+    for (const piece of seen.pieces) {
+      piece.paint(layers, seen, this.isHovered(piece.thing));
+    }
+    compass.start(COMPASS, COMPASS, ratio);
+    const middle = { x: COMPASS / 2, y: COMPASS / 2 };
+    drawOrbit(compass, middle, seen.frame.orbit);
+  }
+
+  /** Only what has the focus is moved along, for its outline. */
+  private placeFocus(): void {
+    const focused = this.svg.querySelector<SVGElement>('rect:focus');
+    const box = focused && this.targetOf(focused)?.box();
+    if (box) {
+      for (const [name, value] of [
+        ['x', box.x],
+        ['y', box.y],
+        ['width', box.w],
+        ['height', box.h],
+      ] as const) {
+        focused.setAttribute(name, String(value));
+      }
     }
   }
 
@@ -773,14 +808,43 @@ export class DiagramView {
       .setAttribute('aria-expanded', String(open));
   }
 
-  /** Every element with a tip that stands for the same thing. */
-  private elementsLike(element: Element): SVGElement[] {
-    const key = keyOf(element);
-    return key === null
-      ? []
-      : [...this.svg.querySelectorAll<SVGElement>('[data-tip]')].filter(
-          (each) => keyOf(each) === key
-        );
+  /** What an element of the drawing stands for, and where it is. */
+  private targetOf(element: Element): Target | null {
+    const own = thingElement(element);
+    if (!own || !this.svg.contains(own)) {
+      return null;
+    }
+    const thing = thingOf(own);
+    return this.kind === 'layers'
+      ? // Its element is only there for the keyboard.
+        (this.targetsLike({ thing }).at(-1) ?? null)
+      : { thing, box: () => this.boxOf(own) };
+  }
+
+  private boxOf(element: Element): Rect {
+    const pane = this.svg.getBoundingClientRect();
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { x: left - pane.left, y: top - pane.top, w: width, h: height };
+  }
+
+  private targetOfPiece({ thing, box }: Piece): Target {
+    return { thing, box: () => box!(this.sight()!) };
+  }
+
+  /** Every part of the drawing that stands for the same thing. */
+  private targetsLike({ thing }: Pick<Target, 'thing'>): Target[] {
+    const targets =
+      this.kind === 'layers'
+        ? (this.sight()?.pieces ?? [])
+            .filter(({ holds, box }) => holds && box)
+            .map((piece) => this.targetOfPiece(piece))
+        : [...this.svg.querySelectorAll<SVGElement>('[data-tip]')].map(
+            (element) => ({
+              thing: thingOf(element),
+              box: () => this.boxOf(element),
+            })
+          );
+    return targets.filter((each) => isSame(each.thing, thing));
   }
 
   private hideTip(): void {
@@ -788,97 +852,105 @@ export class DiagramView {
     this.tip.classList.add('hidden');
   }
 
-  private showTip(target: Element | null): void {
-    const about = target?.closest<SVGElement>('[data-tip]');
+  private showTip(target: Target | null): void {
     const { hasTips = true } = this.options;
-    const isMuted = !hasTips && !about?.closest('[data-shape]');
-    if (!about || isMuted || !this.svg.contains(about)) {
+    const { thing } = target ?? {};
+    if (!thing?.tip || !(hasTips || thing.kind === 'shape')) {
       this.hideTip();
-    } else if (about !== this.tipped) {
-      this.tipped = about;
-      this.tip.textContent = about.dataset.tip!;
+    } else if (thing !== this.tipped?.thing) {
+      this.tipped = target;
+      this.tip.textContent = thing.tip;
       this.tip.classList.remove('hidden');
       this.placeTip();
     }
   }
 
   private placeTip(): void {
-    const { tip, svg, tipped: about } = this;
-    if (!about) {
+    const { tip, tipped } = this;
+    if (!tipped) {
       return;
     }
-    const pane = svg.getBoundingClientRect();
-    const at = about.getBoundingClientRect();
+    const pane = this.pane();
+    const at = tipped.box();
     const { offsetWidth: w, offsetHeight: h } = tip;
-    const middle = at.left + at.width / 2 - pane.left;
-    const above = at.top - pane.top - h - 6;
+    const middle = at.x + at.w / 2;
+    const above = at.y - h - 6;
     const left = Math.max(8, Math.min(pane.width - w - 8, middle - w / 2));
-    const below = Math.min(pane.height - h - 8, at.bottom - pane.top + 6);
+    const below = Math.min(pane.height - h - 8, at.y + at.h + 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${above >= 8 ? above : below}px`;
   }
 
-  /**
-   * What is meant at the pointer: a node or a pathway wins over the compass, the
-   * name of a level and an OSM shape over it, unless a plate covers it too.
-   */
-  private under({ target, clientX, clientY }: MouseEvent): Element {
-    const top = target as Element;
-    const isOver = (element: Element) =>
-      this.orbitControl.contains(element) ||
-      element.closest('[data-shape], [data-name-x]') !== null;
-    if (!isOver(top)) {
-      return top;
+  /** What is meant at the pointer, also below the compass. */
+  private under({ target, clientX, clientY }: MouseEvent): Target | null {
+    const own = this.targetOf(target as Element);
+    const seen = own ? null : this.sight();
+    if (!seen) {
+      return own;
     }
-    for (const element of document.elementsFromPoint(clientX, clientY)) {
-      if (element.closest('[data-node], [data-pathway]')) {
-        return element;
-      }
-      if (!isOver(element) && element !== this.svg) {
-        break;
-      }
-    }
-    return top;
+    const { left, top } = this.svg.getBoundingClientRect();
+    const at = { x: clientX - left, y: clientY - top };
+    const piece = pieceAt(seen.pieces, at, seen);
+    return piece && this.targetOfPiece(piece);
   }
 
-  private hover(target: Element | null): void {
-    const shape = target?.closest<SVGElement>('[data-shape]')?.dataset.shape;
-    if (this.hovered !== (shape ?? null)) {
-      this.hovered = shape ?? null;
-      this.markHovered();
-    }
-    const thing = target && thingOf(target);
-    if (this.pointedAt !== (thing && keyOf(thing))) {
-      this.pointedAt = thing && keyOf(thing);
+  private hover(target: Target | null): void {
+    const thing = target?.thing.kind ? target.thing : null;
+    const before = this.hovered;
+    if (before !== thing && !(before && thing && isSame(before, thing))) {
+      this.hovered = thing;
+      this.svg.classList.toggle('is-over', thing !== null);
+      this.showHovered();
       const { focus, pathway_ids } = this.meantBy(thing);
       this.options.onHover?.(focus, pathway_ids);
     }
     this.showTip(target);
   }
 
+  private focus(target: Target | null): void {
+    this.focused = target && target.thing;
+    this.showHovered();
+  }
+
+  /** Whether a part of the drawing is of what is pointed at, here or elsewhere. */
+  private isHovered(part: Thing): boolean {
+    const { hovered, focused, marked } = this;
+    if (!part.kind) {
+      return false;
+    }
+    if ([hovered, focused].some((each) => each && isSame(part, each))) {
+      return true;
+    }
+    switch (marked?.type) {
+      case 'station':
+        return isSame(part, thing('node', this.stationId()));
+      case 'node':
+        return isSame(part, thing('node', marked.id));
+      case 'pathway':
+        return part.pathway_ids.includes(marked.id);
+      default:
+        return false;
+    }
+  }
+
+  private stationId(): string {
+    return this.drawn?.graph.station.stop_id ?? '';
+  }
+
+  private showHovered(): void {
+    if (this.kind === 'layers') {
+      this.paint();
+    } else {
+      this.markHovered();
+    }
+  }
+
+  /** In the graph. */
   private markHovered(): void {
-    for (const element of this.svg.querySelectorAll('.is-hovered')) {
-      element.classList.remove('is-hovered');
-    }
-    if (this.hovered !== null) {
-      const id = CSS.escape(this.hovered);
-      for (const element of this.svg.querySelectorAll(`[data-shape="${id}"]`)) {
-        element.classList.add('is-hovered');
-      }
-    }
-    const { marked } = this;
-    if (marked?.type === 'station' || marked?.type === 'node') {
-      const id =
-        marked.type === 'node' ? marked.id : this.drawn?.graph.station.stop_id;
-      this.svg
-        .querySelector(`[data-node="${CSS.escape(id ?? '')}"]`)
-        ?.classList.add('is-hovered');
-    } else if (marked?.type === 'pathway') {
-      for (const element of this.svg.querySelectorAll('[data-pathways]')) {
-        if (pathwayIdsOf(element).includes(marked.id)) {
-          element.classList.add('is-hovered');
-        }
-      }
+    for (const element of this.svg.querySelectorAll<SVGElement>(
+      '[data-node], [data-pathway]'
+    )) {
+      element.classList.toggle('is-hovered', this.isHovered(thingOf(element)));
     }
   }
 
@@ -896,20 +968,25 @@ export class DiagramView {
     const { orbitControl } = this;
     orbitControl.addEventListener('pointermove', (event) => {
       if (event.pointerType !== 'touch' && !this.gestures.isHeld) {
-        const under = this.under(event);
-        const isThing = !orbitControl.contains(under);
-        orbitControl.classList.toggle('is-over-node', isThing);
-        this.hover(isThing ? under : null);
+        const under = this.overCompass(event);
+        orbitControl.classList.toggle('is-over', under !== null);
+        this.hover(under);
       }
     });
     orbitControl.addEventListener('pointerleave', () => this.hover(null));
     svg.addEventListener('focusin', (event) => {
       const target = event.target as Element;
       if (target.matches(':focus-visible')) {
-        this.showTip(target);
+        const on = this.targetOf(target);
+        this.focus(on);
+        this.placeFocus();
+        this.showTip(on);
       }
     });
-    svg.addEventListener('focusout', () => this.hideTip());
+    svg.addEventListener('focusout', () => {
+      this.focus(null);
+      this.hideTip();
+    });
   }
 
   private isFocusOutside(): boolean {
@@ -923,18 +1000,25 @@ export class DiagramView {
     );
   }
 
+  /** A node or a pathway below the compass, which it lets a click through to. */
+  private overCompass(event: MouseEvent): Target | null {
+    const under = this.under(event);
+    const { kind } = under?.thing ?? {};
+    return kind === 'node' || kind === 'pathway' ? under : null;
+  }
+
   private onClick(event: MouseEvent): void {
     const target = event.target as Element;
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
     // A click by keyboard has no detail, and is on the compass itself.
     const isOnCompass = this.orbitControl.contains(target);
-    const under = isOnCompass && event.detail ? this.under(event) : target;
-    if (under !== target) {
-      this.choose(under, event.detail > 1);
+    const under = isOnCompass && event.detail ? this.overCompass(event) : null;
+    if (under) {
+      this.choose(under.thing, event.detail > 1);
     } else if (act) {
       this.act(act);
     } else if (this.svg.contains(target) && !this.gestures.wasDragged) {
-      this.choose(this.under(event), event.detail > 1);
+      this.choose(this.under(event)?.thing ?? null, event.detail > 1);
     }
   }
 
@@ -965,45 +1049,34 @@ export class DiagramView {
   }
 
   /** @param repeated the second click of a double click, or a later one */
-  private choose(target: Element, repeated = false): void {
+  private choose(thing: Thing | null, repeated = false): void {
     const { onSelect, onSelectLevel } = this.options;
-    const thing = thingOf(target);
-    const { level, box } = thing?.dataset ?? {};
-    if (level !== undefined) {
-      onSelectLevel?.(level);
-    } else if (box !== undefined) {
-      this.toggleBox(box);
-    } else if (thing || !repeated) {
+    const { kind, id } = thing ?? {};
+    if (kind === 'level') {
+      onSelectLevel?.(id!);
+    } else if (kind === 'box') {
+      this.toggleBox(id!);
+    } else if (kind || !repeated) {
       const { focus, pathway_ids } = this.meantBy(thing);
       onSelect(focus, pathway_ids);
     }
   }
 
-  /** What an element of the drawing stands for, in the words of the host. */
-  private meantBy(thing: SVGElement | null): {
+  /** What a part of the drawing stands for, in the words of the host. */
+  private meantBy(thing: Thing | null): {
     focus: StationFocus | null;
     pathway_ids: string[];
   } {
-    const { node, pathway, shape } = thing?.dataset ?? {};
-    const as = (focus: StationFocus | null) => ({ focus, pathway_ids: [] });
-    if (node !== undefined) {
-      const isStation = node === this.drawn?.graph.station.stop_id;
-      return as(isStation ? { type: 'station' } : { type: 'node', id: node });
-    }
-    if (pathway !== undefined) {
-      const pathway_ids = pathwayIdsOf(thing!);
-      return { focus: { type: 'pathway', id: pathway }, pathway_ids };
-    }
-    return as(shape === undefined ? null : { type: 'shape', id: shape });
+    const { kind, id, pathway_ids = [] } = thing ?? {};
+    const isStation = kind === 'node' && id === this.stationId();
+    const focus: StationFocus | null = isStation
+      ? { type: 'station' }
+      : kind === 'node' || kind === 'pathway' || kind === 'shape'
+        ? { type: kind, id: id! }
+        : null;
+    return { focus, pathway_ids: [...pathway_ids] };
   }
 }
-
-/** The part of the drawing that an element belongs to and that means a thing. */
-const thingOf = (element: Element): SVGElement | null =>
-  element.closest<SVGElement>(THINGS);
-
-const pathwayIdsOf = (element: Element): string[] =>
-  JSON.parse((element as SVGElement).dataset.pathways ?? '[]') as string[];
 
 const kindsWithLevels = ({ shapes, kinds }: StationShapes): ShapeKind[] => {
   const placed = new Set(
@@ -1011,16 +1084,3 @@ const kindsWithLevels = ({ shapes, kinds }: StationShapes): ShapeKind[] => {
   );
   return kinds.filter((kind) => placed.has(kind));
 };
-
-/** Names what an element stands for, the same in the next drawing. */
-function keyOf(element: Element | null): string | null {
-  const { node, pathway, level, box, shape } =
-    (element as SVGElement | null)?.dataset ?? {};
-  const [kind, id] = Object.entries({ node, pathway, level, box, shape }).find(
-    ([, value]) => value !== undefined
-  ) ?? [null];
-  return kind && `${kind} ${id}`;
-}
-
-const poseKey = ({ orbit: { yaw, pitch }, zoom }: Frame): string =>
-  `${yaw} ${pitch} ${zoom}`;

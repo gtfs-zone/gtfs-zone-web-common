@@ -9,6 +9,9 @@
 import { expect, test } from 'vitest';
 import { layersScene } from '../src/gtfs/station/diagram-layers';
 import { layoutStation } from '../src/gtfs/station/diagram-layout';
+import { pieceAt } from '../src/gtfs/station/diagram-hit';
+import { sightOf } from '../src/gtfs/station/diagram-look';
+import type { Scene } from '../src/gtfs/station/diagram-svg';
 import { shapesOnPlates } from '../src/gtfs/station/plate-shapes';
 import type { LevelRow, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
@@ -20,6 +23,7 @@ import {
   type StationShapes,
 } from '../src/gtfs/station/station-shapes';
 import { stationOf } from './station-fixture';
+import { drawnOf, expectNumbers, WHOLE } from './station-pen';
 
 const LAT = 52;
 const LON = 13;
@@ -106,8 +110,17 @@ test('a shape whose level no plate has, or without one, is on no plate', () => {
 });
 
 test('a shape is in the metres of the nodes', () => {
-  const [{ d }] = on(platform([0])).plates[0].paths;
-  expect(d).toBe('M-40 -3L40 -3L40 3L-40 3Z');
+  const [{ lines }] = on(platform([0])).plates[0].paths;
+  const [ring] = lines.map((line) =>
+    line.map(({ x, y }) => [Math.round(x), Math.round(y)])
+  );
+  expect(ring).toEqual([
+    [-40, -3],
+    [40, -3],
+    [40, 3],
+    [-40, 3],
+    [-40, -3],
+  ]);
 });
 
 test('a plate grows for all of a platform, but not for a long corridor', () => {
@@ -176,21 +189,39 @@ test('stairs mapped as a surface join all plates they are on', () => {
   expect(joined(platform([-1, 0], 5, 'room'))).toEqual([]);
 });
 
+/** Of each piece of the drawing the shape or the plate that it is of. */
+const partsOf = (scene: Scene) =>
+  drawnOf(scene).map(({ thing, colors }) => ({
+    id: thing.kind === 'shape' ? thing.id : thing.id.split(' ')[0],
+    isMarked: colors.some((color) => color.includes('accent')),
+    isDrawn: colors.length > 0,
+  }));
+
 test('a shaft stands between its plates, and above them in focus', () => {
   const shape = platform([-1, 0], 5, 'stairs');
-  const shafts = (markup: string) => markup.match(/class="shape-shaft/g);
-  const { markup, pose } = draw(on(shape));
-  expect(shafts(markup)).toHaveLength(1);
-  expect(markup).toMatch(/data-gap="0"><g class="shape-shaft"/);
-  expect(markup).not.toMatch(/NaN|Infinity|undefined/);
-  const corner = pose!.frame.project({ x: -5, y: -3, z: pose!.heights[0] });
-  expect(markup).toContain(
-    `${Math.round(corner.x * 100) / 100} ${Math.round(corner.y * 100) / 100}`
+  const scene = draw(on(shape));
+  const { frame, heights } = scene.pose!;
+  const shafts = (of: Scene) =>
+    partsOf(of).flatMap(({ id, isDrawn }, i) =>
+      id === shape.id && isDrawn ? [i] : []
+    );
+  const plates = (of: Scene) =>
+    partsOf(of).flatMap(({ id }, i) => (id === 'plate' ? [i] : []));
+  const [shaft, ...more] = shafts(scene);
+  expect(more).toEqual([]);
+  const [, low, street] = plates(scene);
+  expect(shaft).toBeGreaterThan(low);
+  expect(shaft).toBeLessThan(street);
+  const drawn = drawnOf(scene);
+  expectNumbers(drawn);
+  const corner = frame.project({ x: -5, y: -3, z: heights[0] });
+  const nearest = drawn[shaft].points.map(({ x, y }) =>
+    Math.hypot(x - corner.x, y - corner.y)
   );
-  const focused = draw(on(shape), shape).markup;
-  expect(shafts(focused)).toHaveLength(1);
-  expect(focused.indexOf('shape-shaft is-focused')).toBeGreaterThan(
-    focused.lastIndexOf('data-level')
+  expect(Math.min(...nearest)).toBeLessThan(0.1);
+  const focused = draw(on(shape), shape);
+  expect(Math.min(...shafts(focused))).toBeGreaterThan(
+    Math.max(...plates(focused))
   );
 });
 
@@ -200,7 +231,11 @@ test('the smaller shape is over the larger one it is in', () => {
     platform([0], 40),
     platform([0], 9, 'building')
   ).plates[0];
-  expect(hits.map(({ id }) => id)).toEqual(['way/40', 'way/9', 'way/5']);
+  expect(hits.map(({ thing }) => thing.id)).toEqual([
+    'way/40',
+    'way/9',
+    'way/5',
+  ]);
 });
 
 const draw = (
@@ -217,31 +252,23 @@ const draw = (
       top: 0,
       orbit: null,
       gap: 1,
-      zoom: 1,
+      look: WHOLE,
       shapes,
       shape,
-      palette: {
-        surface: '#fff',
-        ground: '#eee',
-        text: '#000',
-        accent: '#00f',
-        onAccent: '#fff',
-      },
     }
   );
 
 test('a focused shape is marked on its plates and in what the pane moves to', () => {
-  const hostile = '<img src=x>';
-  const shape = { ...platform([-1, 0], 9), tags: { name: hostile } };
-  const { markup, focus, anchor } = draw(on(platform([0]), shape), shape);
-  expect(markup.match(/is-focused/g)).toHaveLength(2);
-  expect(markup).not.toMatch(/NaN|Infinity|undefined/);
-  expect(markup).toContain('data-shape="way/9"');
-  expect(markup).not.toContain('<img');
+  const shape = platform([-1, 0], 9);
+  const scene = draw(on(platform([0]), shape), shape);
+  const marked = partsOf(scene).filter(({ isMarked }) => isMarked);
+  expect(marked.map(({ id }) => id)).toEqual(['way/9', 'way/9']);
+  expectNumbers(drawnOf(scene));
   // Without a node within it the shape alone is the focus.
-  expect(focus).not.toBeNull();
-  expect(anchor).not.toBeNull();
-  expect(draw(on(platform([0]))).markup).not.toContain('is-focused');
+  expect(scene.focus).not.toBeNull();
+  expect(scene.anchor).not.toBeNull();
+  const still = partsOf(draw(on(platform([0]))));
+  expect(still.some(({ isMarked }) => isMarked)).toBe(false);
 });
 
 test('a focused flight stands above the plates and is what the pane moves to', () => {
@@ -249,17 +276,18 @@ test('a focused flight stands above the plates and is what the pane moves to', (
   const flight = shapes[0];
   const other = { ...flight, id: 'way/2' };
   const scene = draw(on(platform([0]), flight, other), flight);
-  const { markup, focus, pose } = scene;
-  const flights = [
-    ...markup.matchAll(/class="shape-flight([^"]*)" data-shape="([^"]*)"/g),
-  ].map(([, look, id]) => [id, look.trim()]);
-  expect(flights).toEqual([
-    ['way/2', ''],
-    ['way/1', 'is-focused'],
+  const { focus, pose } = scene;
+  const parts = partsOf(scene);
+  expect(
+    parts.flatMap(({ id, isMarked }) =>
+      ['way/1', 'way/2'].includes(id) ? [[id, isMarked]] : []
+    )
+  ).toEqual([
+    ['way/2', false],
+    ['way/1', true],
   ]);
-  expect(markup.lastIndexOf('is-focused')).toBeGreaterThan(
-    markup.lastIndexOf('data-gap')
-  );
+  const ids = parts.map(({ id }) => id);
+  expect(ids.lastIndexOf('way/1')).toBeGreaterThan(ids.lastIndexOf('plate'));
   // The station turns around it.
   const { x: left, y: top, w, h } = focus!;
   const middle = pose!.frame.project(pose!.focus!);
@@ -270,11 +298,17 @@ test('a focused flight stands above the plates and is what the pane moves to', (
 });
 
 test('what the pointer finds of a shape turns with its drawing', () => {
-  const { markup, pose } = draw(on(platform([0])));
-  const hits = /data-mover="(\d+)"><path class="shape-hit"/.exec(markup)![1];
-  const drawn = /pointer-events="none"[^>]*data-mover="(\d+)"/.exec(markup)![1];
-  expect(hits).toBe(drawn);
-  expect(pose!.movers).toHaveLength(draw(null).pose!.movers.length + 1);
+  const { pose } = draw(on(platform([0])));
+  const look = { zoom: 2, x: -300, y: -200 };
+  for (const yaw of [0, 1, 3]) {
+    const frame = pose!.seenFrom({ yaw, pitch: 0.6 }, look.zoom);
+    const seen = sightOf(frame, look);
+    const found = (x: number, y: number) =>
+      pieceAt(pose!.pieces(frame), seen.at({ x, y, z: pose!.heights[0] }), seen)
+        ?.thing.id;
+    expect(found(30, 1)).toBe('way/40');
+    expect(found(30, 12)).not.toBe('way/40');
+  }
 });
 
 test.each([

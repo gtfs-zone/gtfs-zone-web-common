@@ -12,6 +12,7 @@ import type { StationFocus } from '../src/gtfs/station/spotlight';
 import type { LevelRow, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import { stationOf } from './station-fixture';
+import { drawnOf, expectNumbers, WHOLE } from './station-pen';
 
 const stop = (
   stop_id: string,
@@ -225,16 +226,18 @@ test('both drawings escape the data, for every kind of focus', () => {
   ];
   const pane = { width: 800, height: 600, top: 0, palette };
   for (const state of states) {
-    for (const { markup } of [
+    for (const scene of [
       layersScene(graph, layout, state, {
         ...pane,
         orbit: null,
         gap: 1,
-        zoom: 1,
+        look: WHOLE,
         shapes: null,
       }),
       graphScene(graph, layout, state, { ...pane, expanded: new Set() }),
     ]) {
+      const { markup } = scene;
+      expectNumbers(drawnOf(scene));
       expect(markup).toContain('&lt;script&gt;');
       expect(markup).not.toContain('<script');
       expect(markup).not.toMatch(/NaN|Infinity|undefined/);

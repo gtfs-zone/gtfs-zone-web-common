@@ -14,11 +14,13 @@ import {
   startLook,
   wholeLook,
 } from '../src/gtfs/station/diagram-look';
-import { chipName } from '../src/gtfs/station/diagram-svg';
+import { chipName, type Scene } from '../src/gtfs/station/diagram-svg';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
+import { noLevelName } from '../src/gtfs/station/station-labels';
 import type { StationRows, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import { stationOf } from './station-fixture';
+import { drawnOf, WHOLE } from './station-pen';
 
 const LONG =
   'Bottom of elevator between Government Center & North center platform and passageway to Copley & West';
@@ -130,28 +132,24 @@ test('a box names the focus and what connects to it, however many', () => {
 test('a long name is complete in both drawings', () => {
   const { graph, layout } = hallOf(3);
   const state: StationFocus = { type: 'node', id: 'n0' };
-  const scenes = [
-    graphScene(graph, layout, state, {
-      ...pane,
-      palette,
-      expanded: new Set(),
-    }),
-    layersScene(graph, layout, state, {
-      ...pane,
-      palette,
-      orbit: null,
-      gap: 1,
-      zoom: 1,
-      shapes: null,
-    }),
-  ];
-  for (const { markup } of scenes) {
-    const texts = [...markup.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(
-      ([, spans]) =>
-        [...spans.matchAll(/<tspan[^>]*>([^<]*)/g)].map(([, s]) => s).join(' ')
-    );
-    expect(texts).toContain(LONG.replaceAll('&', '&amp;'));
-  }
+  const { markup } = graphScene(graph, layout, state, {
+    ...pane,
+    palette,
+    expanded: new Set(),
+  });
+  const texts = [...markup.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(
+    ([, spans]) =>
+      [...spans.matchAll(/<tspan[^>]*>([^<]*)/g)].map(([, s]) => s).join(' ')
+  );
+  expect(texts).toContain(LONG.replaceAll('&', '&amp;'));
+  const layers = layersScene(graph, layout, state, {
+    ...pane,
+    orbit: null,
+    gap: 1,
+    look: WHOLE,
+    shapes: null,
+  });
+  expect(drawnOf(layers).flatMap((piece) => piece.texts)).toContain(LONG);
 });
 
 /** The stops of a station named Porter, by what they are. */
@@ -179,30 +177,26 @@ const layersOf = (rows: StationRows, focus: StationFocus) => {
     width: 1000,
     height: 700,
     top: 0,
-    palette,
     orbit: null,
     gap: 1,
-    zoom: 1,
+    look: WHOLE,
     shapes: null,
-  }).markup;
+  });
 };
-const textsIn = (markup: string) =>
-  [
-    ...markup.matchAll(
-      /<text[^>]*font-size="12"[^>]*pointer-events.*?<\/text>/g
-    ),
-  ]
-    .map(([text]) => text.replace(/<[^>]*>/g, ''))
-    .sort();
+/** The names of nodes, which the names of levels come before. */
+const namesOn = (scene: Scene) => {
+  const texts = drawnOf(scene).flatMap((piece) => piece.texts);
+  return texts.filter((text) => text !== noLevelName()).sort();
+};
 
 test('the layers name what the map names, as the feed has it', () => {
-  expect(textsIn(layersOf(PORTER, { type: 'station' }))).toEqual([
+  expect(namesOn(layersOf(PORTER, { type: 'station' }))).toEqual([
     '3',
     'Porter',
     'Porter - Red Line',
   ]);
   const open = layersOf(PORTER, { type: 'node', id: 'hall' });
-  expect(textsIn(open)).toEqual(['3', 'Hall', 'Porter', 'Porter - Red Line']);
+  expect(namesOn(open)).toEqual(['3', 'Hall', 'Porter', 'Porter - Red Line']);
   const { nodes } = layoutStation(buildGraph(PORTER));
   const graph = buildGraph(PORTER);
   // In the graph all nodes have to be told from each other.
@@ -211,27 +205,20 @@ test('the layers name what the map names, as the feed has it', () => {
 });
 
 test('three and more between two nodes are one line that has all their ids', () => {
-  const all = '[&quot;a&quot;,&quot;b&quot;,&quot;c&quot;,&quot;d&quot;]';
-  const graph = buildGraph(PORTER);
-  const drawings = [
-    layersOf(PORTER, { type: 'station' }),
-    graphScene(
-      graph,
-      layoutStation(graph),
-      { type: 'station' },
-      {
-        ...pane,
-        palette,
-        expanded: new Set(),
-      }
-    ).markup,
-  ];
   // In the graph the hall and the exit are one box, joined by walkways.
-  expect(drawings[0]).toContain(`data-pathways="${all}"`);
+  const linesIn = (rows: StationRows) =>
+    drawnOf(layersOf(rows, { type: 'station' })).filter(
+      ({ thing, marks }) => thing.kind === 'pathway' && !marks.length
+    );
+  expect(linesIn(PORTER).map(({ thing }) => thing.pathway_ids)).toContainEqual([
+    'a',
+    'b',
+    'c',
+    'd',
+  ]);
   const lines = (count: number) => {
     const pathways = PORTER.pathways.slice(2, 2 + count);
-    const markup = layersOf({ ...PORTER, pathways }, { type: 'station' });
-    return [...markup.matchAll(/<g fill="none"[^>]*data-pathway=/g)].length;
+    return linesIn({ ...PORTER, pathways }).length;
   };
   expect([1, 2, 3, 4].map(lines)).toEqual([1, 2, 1, 1]);
 });

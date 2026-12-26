@@ -39,8 +39,9 @@ The public surface, the app shell and the four edits a consumer needs are in
   as a graph. The host owns rows, focus and shapes; nothing there may import an
   app's state, routing or fetching, or take a published station id for granted.
   Rows can be half finished in any way and must not throw
-  (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
-  `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
+  (`tests/station-half-finished.test.ts`). All but `diagram-view.ts`,
+  `diagram-gestures.ts` and `diagram-pen.ts` is plain data in and strings or data
+  out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
 - `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
   pathways and lines, for the map, lists, keys and the station diagram
@@ -66,7 +67,8 @@ The public surface, the app shell and the four edits a consumer needs are in
   this). A pathway that ends where it starts is in the stack of its place, a
   number on the stop's marker. Every row is in one line or one stack
   (`pathway_ids`), so a click can always reach it. An arrow beside the icon says
-  that all of a line is walked one way.
+  that all of a line is walked one way. Its line, icon and arrow are one thing to
+  the pointer and light up together in every view.
 - The map and the station diagram follow the same rules through the same
   functions: `drawnLines`, `stopLabel` and `touchedBy`
   (`gtfs/station/touching.ts`: what an open stop or pathway does not touch

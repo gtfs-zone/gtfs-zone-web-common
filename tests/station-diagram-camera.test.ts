@@ -17,10 +17,12 @@ import {
 import { layersScene } from '../src/gtfs/station/diagram-layers';
 import { layoutStation } from '../src/gtfs/station/diagram-layout';
 import { heldLook, insideLook, Twist } from '../src/gtfs/station/diagram-look';
+import { thing } from '../src/gtfs/station/diagram-thing';
 import type { PlateShapes } from '../src/gtfs/station/plate-shapes';
 
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import { DEEP } from './station-fixture';
+import { drawnOf, WHOLE } from './station-pen';
 
 const view = {
   scale: 3,
@@ -31,12 +33,6 @@ const ORBITS: Orbit[] = [0, 1, 2.5, 4, 6].flatMap((yaw) =>
   [LEAST_PITCH, 0.5, 1, MOST_PITCH].map((pitch) => ({ yaw, pitch }))
 );
 
-/** Applies an SVG matrix. */
-function through(transform: string, { x, y }: { x: number; y: number }) {
-  const [a, b, c, d, e, g] = transform.match(/-?[\d.]+/g)!.map(Number);
-  return { x: a * x + c * y + e, y: b * x + d * y + g };
-}
-
 describe.each(ORBITS)('from yaw $yaw and pitch $pitch', (orbit) => {
   const frame = frameOf(orbit, 1, view);
 
@@ -45,16 +41,6 @@ describe.each(ORBITS)('from yaw $yaw and pitch $pitch', (orbit) => {
     const above = frame.project({ ...view.pivot, z: 0 });
     expect(above.x).toBeCloseTo(view.at.x);
     expect(above.y).toBeLessThan(view.at.y);
-  });
-
-  test('a plate is where its spots are', () => {
-    const spot = { x: 30, y: 40, z: -7 };
-    const [plate, mark] = [
-      through(frame.plane(spot.z), spot),
-      frame.project(spot),
-    ];
-    expect(plate.x).toBeCloseTo(mark.x, 1);
-    expect(plate.y).toBeCloseTo(mark.y, 1);
   });
 
   test('a point of the pane finds its spot again', () => {
@@ -122,14 +108,6 @@ test('a drawing is made smaller only when it does not fit', () => {
   expect(large.y * zoom + y).toBeGreaterThanOrEqual(pane.top);
 });
 
-const palette = {
-  surface: '#fff',
-  ground: '#eee',
-  text: '#000',
-  accent: '#00f',
-  onAccent: '#fff',
-};
-
 const graph = buildGraph(DEEP);
 const layout = layoutStation(graph);
 
@@ -144,8 +122,7 @@ function sceneOf(orbit: Orbit | null, wide = -1) {
     shafts: [],
     flights: [
       {
-        id: 'way/1',
-        attributes: 'data-shape="way/1"',
+        thing: thing('shape', 'way/1'),
         line: [
           { x: 0, y: 0 },
           { x: 9, y: 9 },
@@ -165,38 +142,52 @@ function sceneOf(orbit: Orbit | null, wide = -1) {
       top: 0,
       orbit,
       gap: 1,
-      zoom: 1,
+      look: WHOLE,
       shapes,
       hasLevelButtons: true,
-      palette,
     }
   );
 }
 
 test('plates are drawn from the lowest up, with what is between them', () => {
   expect(layout.rows.length).toBeGreaterThan(1);
-  const { markup, pose } = sceneOf(null);
-  const parts = [
-    ...markup.matchAll(/data-gap="(\d)"|data-level="([^"]*)" *data-tip/g),
-  ];
-  const kinds = parts.map(([, gap]) => (gap === undefined ? 'plate' : 'gap'));
-  // Nothing hangs below the lowest plate.
-  expect(kinds[0]).toBe('plate');
-  expect(kinds.slice(0, 3)).toEqual(['plate', 'gap', 'plate']);
-  expect(pose!.gaps.length).toBeGreaterThan(0);
+  const scene = sceneOf(null);
+  const orbits = [0, 2, 4].map((yaw) => ({ yaw, pitch: 0.4 }));
+  for (const orbit of [null, ...orbits]) {
+    const things = drawnOf(scene, { orbit }).map(({ thing }) => thing);
+    // The name of a level comes after all plates.
+    const plates = things
+      .flatMap(({ kind }, i) => (kind === 'level' ? [i] : []))
+      .slice(0, layout.rows.length);
+    expect(plates.map((i) => things[i].id)).toEqual(
+      DEEP.levels.map(({ level_id }) => level_id).reverse()
+    );
+    // Nothing hangs below the lowest plate.
+    expect(plates[0]).toBe(0);
+    const flight = things.flatMap(({ kind }, i) =>
+      kind === 'shape' ? [i] : []
+    );
+    // It is cut at each plate that it passes.
+    expect(flight).toHaveLength(plates.length - 1);
+    flight.forEach((at, i) => {
+      expect(at).toBeGreaterThan(plates[i]);
+      expect(at).toBeLessThan(plates[i + 1]);
+    });
+  }
 });
 
 test('a drawing that is turned is where a new one would be', () => {
-  const still = sceneOf(null).pose!;
-  const orbit = orbitBy(still.rest, 1, 0.3);
-  const { pose } = sceneOf(orbit);
-  const frame = still.seenFrom(orbit, 1);
-  // The first movers are the flights and the links, which no label moves.
-  const paths = (movers: typeof still.movers) =>
-    movers.filter(({ attribute }) => attribute === 'd').slice(0, 2);
-  expect(paths(still.movers).map((mover) => mover.at(frame))).toEqual(
-    paths(pose!.movers).map((mover) => mover.at(pose!.frame))
-  );
+  const still = sceneOf(null);
+  const orbit = orbitBy(still.pose!.rest, 1, 0.3);
+  // Names have found other room in the new one.
+  const placed = (scene: typeof still) =>
+    drawnOf(scene, { orbit }).filter(({ thing: { kind } }) =>
+      ['node', 'pathway', 'shape'].includes(kind!)
+    );
+  const lines = (scene: typeof still) =>
+    placed(scene).filter(({ marks }) => !marks.length);
+  expect(lines(still)).toEqual(lines(sceneOf(orbit)));
+  expect(lines(still).length).toBeGreaterThan(0);
 });
 
 test('the station stays in place when a shape moves to another plate', () => {

@@ -34,6 +34,7 @@ import type {
 } from '../src/gtfs/station/station-rows';
 import { readShapes } from '../src/gtfs/station/station-shapes';
 import { DEEP } from './station-fixture';
+import { drawnOf, expectNumbers, WHOLE } from './station-pen';
 
 const S = { stop_id: 'S', location_type: '1' } as unknown as StopRow;
 const stop = (stop_id: string, more: Record<string, string> = {}) =>
@@ -171,7 +172,7 @@ describe.each(STATIONS)('%s', (_, rows) => {
             ...pane,
             orbit: null,
             gap: 1,
-            zoom: 1,
+            look: WHOLE,
             shapes: shapesOnPlates(layout, shapes),
             shape,
           }),
@@ -179,7 +180,9 @@ describe.each(STATIONS)('%s', (_, rows) => {
             graphScene(graph, layout, focus, { ...pane, expanded, shape })
           ),
         ];
-        for (const { markup, bounds } of scenes) {
+        for (const scene of scenes) {
+          const { markup, bounds } = scene;
+          expectNumbers(drawnOf(scene));
           expect(markup).not.toMatch(/NaN|Infinity|undefined/);
           expect(Object.values(bounds).every(Number.isFinite)).toBe(true);
         }
