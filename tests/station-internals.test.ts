@@ -3,7 +3,8 @@
  * Holds the invariants of the station internals: the ground blob clears every
  * node of its station by its radius; a pathway is drawn only between two nodes
  * of the same station; every such pathway is in exactly one line or one stack;
- * and any of them can be focused by its id. Documented in src/map/station-hull.ts and
+ * one connection between two places is a line, two are a bowed line each and
+ * more share one with their number; and any row can be focused by its id. Documented in src/map/station-hull.ts and
  * src/map/station-internals.ts.
  */
 import { describe, it } from 'vitest';
@@ -18,7 +19,8 @@ import {
   STATION_STACKS_LAYER,
   StationInternalsLayers,
   buildStationInternals,
-  connectionCount,
+  connectionsOf,
+  sharedMode,
 } from '../src/map/station-internals';
 import { buildStopCoordResolver } from '../src/gtfs/stop-coords';
 
@@ -176,28 +178,85 @@ const props = <P>({ features }: { features: Array<{ properties: P }> }): P[] =>
   features.map(({ properties }) => properties);
 
 describe('lines and stacks', () => {
-  it('has one line per mode between two places', () => {
-    const { pathways } = buildStationInternals(STATION, ROWS);
-    assert.deepEqual(props(pathways), [
-      {
-        pathway_id: 'stairs',
-        pathway_ids: '["stairs"]',
-        stop_ids: '["a1","b1"]',
-        count: 1,
-        station_id: 'S',
-        pathway_mode: 2,
-        is_stub: false,
-      },
-      {
-        pathway_id: 'walk1',
-        pathway_ids: '["walk1","walk2","walk3"]',
-        stop_ids: '["a1","a2","b1","b2"]',
-        count: 2,
-        station_id: 'S',
-        pathway_mode: 1,
-        is_stub: false,
-      },
-    ]);
+  const linesOf = (...rows: ReturnType<typeof row>[]) =>
+    buildStationInternals(STATION, rows).pathways.features;
+
+  it('draws one connection as a straight line, both directions in it', () => {
+    const [line, ...others] = linesOf(
+      row('back', 'b1', 'a1'),
+      row('there', 'a1', 'b1')
+    );
+    assert.deepEqual(others, []);
+    assert.deepEqual(line.properties, {
+      pathway_id: 'back',
+      pathway_ids: '["back","there"]',
+      stop_ids: '["a1","b1"]',
+      count: 1,
+      station_id: 'S',
+      pathway_mode: 1,
+      is_mixed: false,
+      is_stub: false,
+    });
+    const east = line.geometry.coordinates.map(([lon]) =>
+      Math.round(lon * 111320)
+    );
+    assert.deepEqual(east, [60, 20]);
+  });
+
+  it('bows two connections apart, each knowing the other', () => {
+    const lines = linesOf(
+      row('walk', 'a1', 'b1'),
+      row('up', 'a1', 'b1', '4'),
+      row('walk back', 'b1', 'a1')
+    );
+    assert.deepEqual(
+      props({ features: lines }).map((line) => [
+        line.pathway_ids,
+        line.twin_ids,
+        line.pathway_mode,
+        line.count,
+      ]),
+      [
+        ['["up"]', '["walk","walk back"]', 4, 1],
+        ['["walk","walk back"]', '["up"]', 1, 1],
+      ]
+    );
+    const north = lines.map(
+      ({ geometry }) => geometry.coordinates[10][1] * M_PER_DEG_LAT
+    );
+    const gap = lines[0].properties.twin_gap_m!;
+    assert.ok(gap > 2);
+    assert.ok(Math.abs(Math.abs(north[0] - north[1]) - gap) < 0.05);
+    assert.ok(Math.abs(north[0] + north[1]) < 0.05);
+  });
+
+  it('draws three or more as one straight line with their number', () => {
+    for (const more of [[], [row('lift', 'a1', 'b1', '5')]]) {
+      const [line, ...others] = linesOf(
+        row('w1', 'a1', 'b1'),
+        row('w1 back', 'b1', 'a1'),
+        row('w2', 'a2', 'b2'),
+        row('w3', 'b1', 'a1'),
+        ...more
+      );
+      assert.deepEqual(others, []);
+      assert.equal(line.geometry.coordinates.length, 2);
+      assert.equal(line.properties.count, 3 + more.length);
+      assert.equal(line.properties.is_mixed, more.length > 0);
+      assert.equal(line.properties.twin_ids, undefined);
+      assert.equal(
+        JSON.parse(line.properties.pathway_ids).length,
+        4 + more.length
+      );
+    }
+  });
+
+  it('colours a shared line by the category its modes share', () => {
+    const modes = (...list: string[]) =>
+      sharedMode(list.map((mode) => row('p', 'a1', 'b1', mode)));
+    assert.deepEqual(modes('4', '4'), { pathway_mode: 4, is_mixed: false });
+    assert.deepEqual(modes('4', '2'), { pathway_mode: 2, is_mixed: true });
+    assert.deepEqual(modes('4', '6'), { pathway_mode: 1, is_mixed: true });
   });
 
   it('draws the same whatever the order of the rows', () => {
@@ -243,15 +302,22 @@ describe('lines and stacks', () => {
     assert.deepEqual(stacks('x', 'y'), [['["T","x","y"]', 2]]);
   });
 
-  it('counts a pair of nodes once per direction, and duplicates', () => {
+  it('joins a row to the way back only', () => {
     const count = (...ends: string[]) =>
-      connectionCount(ends.map((end) => row('p', end[0], end[1])));
+      connectionsOf(
+        ends.map((end) => ({
+          ...row('p', end[0], end[1], end[2]),
+          is_bidirectional: end[3] ?? '',
+        }))
+      ).length;
     assert.equal(count('ab'), 1);
     assert.equal(count('ab', 'ba'), 1);
     assert.equal(count('ab', 'ab'), 2);
     assert.equal(count('ab', 'ba', 'ab'), 2);
     assert.equal(count('ab', 'ab', 'ba', 'ba'), 2);
     assert.equal(count('ab', 'cb', 'bc', 'ac'), 3);
+    assert.equal(count('ab1', 'ba2'), 2);
+    assert.equal(count('ab11', 'ba10'), 2);
   });
 });
 
@@ -328,13 +394,20 @@ describe('StationInternalsLayers', () => {
 
   it('focuses any row by its line or its stack', () => {
     const { internals, focused, badge } = setUp();
+    internals.setData(
+      buildStationInternals(STATION, [
+        ...ROWS,
+        row('way', 'b1', 'c'),
+        row('back', 'c', 'b1'),
+      ])
+    );
     internals.setFocusedPathway('walk3');
-    assert.deepEqual([...focused], ['walk1']);
+    assert.deepEqual([...focused], ['stairs']);
     internals.setFocusedPathway('lift');
     assert.deepEqual([...focused], []);
     assert.ok(badge().includes(LIFT));
-    internals.setFocusedPathway('stairs');
-    assert.deepEqual([...focused], ['stairs']);
+    internals.setFocusedPathway('way');
+    assert.deepEqual([...focused], ['back']);
     assert.ok(!badge().includes(LIFT));
     internals.setFocusedPathway(null);
     assert.deepEqual([...focused], []);
@@ -343,7 +416,7 @@ describe('StationInternalsLayers', () => {
   it('keeps the focus through new data and a style change', () => {
     const { internals, layers, sources, focused, badge } = setUp();
     internals.setFocusedPathway('walk3');
-    internals.setData(buildStationInternals(STATION, ROWS.slice(2)));
+    internals.setData(buildStationInternals(STATION, [ROWS[2], ROWS[4]]));
     assert.deepEqual([...focused], ['walk3']);
     for (const lost of [layers, sources, focused]) {
       lost.clear();

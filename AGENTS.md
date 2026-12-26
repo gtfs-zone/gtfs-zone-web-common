@@ -50,10 +50,12 @@ The public surface, the app shell and the four edits a consumer needs are in
   one missing image resolver: register with `map/missing-images.ts`.
 - Pathways look the same on the map and in the station diagram: solid lines in
   the colour of their category, the mode named by the icon alone
-  (`map/pathway-style.ts`). On the map (`map/station-internals.ts`) there is one
-  line per mode between two places, with the number of connections if several,
-  and the modes fan out (`map/pathway-fan.ts`), symmetric and in the order of
-  their ids. A pathway that ends where it starts is in the stack of its place, a
+  (`map/pathway-style.ts`). On the map (`map/station-internals.ts`) one
+  connection between two places is a straight line, two are a bowed line each
+  (`map/pathway-fan.ts`), symmetric and in the order of their ids, and from
+  three on they share one line with their number, without an icon if their modes
+  differ. A way published once per direction is one connection, by the rule of
+  the diagram (`pairPathways`). A pathway that ends where it starts is in the stack of its place, a
   number on the stop's marker. Every row is in one line or one stack
   (`pathway_ids`), so a click can always reach it.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from

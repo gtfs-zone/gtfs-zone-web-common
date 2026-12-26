@@ -37,6 +37,8 @@ export interface FanPath {
   coords: Coord[];
   /** Too short to carry an icon. */
   stub: boolean;
+  /** Meters between the middles of neighbours; 0 for one on its own. */
+  gap: number;
 }
 
 /** Where one or more nodes of a station are. */
@@ -127,11 +129,12 @@ export function fanPathways(
       length * Math.min(FAN_SPACING_SHARE, FAN_WIDTH_SHARE / (edges.length - 1))
     )
   );
+  const gap = edges.length > 1 ? spacing : 0;
   return edges.map(({ from, to }, index) => {
     const aside = (index - (edges.length - 1) / 2) * spacing;
     if (aside === 0) {
       const stub = edges.length === 1 && length < STUB_LENGTH_M;
-      return { coords: [from, to], stub };
+      return { coords: [from, to], stub, gap };
     }
     // Off the fan's own axis, not the edge's: a row the other way round would
     // otherwise land on its sibling's side.
@@ -146,6 +149,7 @@ export function fanPathways(
         [nx - ex / 4, ny - ey / 4]
       ),
       stub: false,
+      gap,
     };
   });
 }

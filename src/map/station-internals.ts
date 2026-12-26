@@ -20,6 +20,8 @@ import {
   type CoordStop,
   type PathwayEdge,
 } from '../gtfs/stop-coords';
+import { pairPathways } from '../gtfs/station/station-graph';
+import type { PathwayRow } from '../gtfs/station/station-rows';
 import { resolveThemeColor } from '../util/theme-color';
 import {
   PATHWAY_COUNT_IMAGE_PREFIX,
@@ -84,6 +86,8 @@ const PATHWAY_CASING_EXTRA_PX = 2;
 const PATHWAY_CASING_COLOR = '#0f172a';
 const PATHWAY_CASING_OPACITY = 0.6;
 const PATHWAY_HIT_WIDTH_PX = 16;
+/** Makes the badge of a place as high as the icon of a pathway. */
+const MIXED_BADGE_SCALE = 0.8;
 /** What is left of a line that does not touch the focused stop. */
 const PATHWAY_DIMMED = 0.25;
 
@@ -96,6 +100,9 @@ const STATION_STACK_OFFSET_PX = 16;
  * its icon at the centre of what is left, off its place in the fan and twice.
  */
 const PATHWAYS_TILE_BUFFER = 512;
+
+/** From this many connections between two places on, they share one line. */
+const SHARED_LINE_MIN = 3;
 
 const MAX_PARENT_HOPS = 5;
 /** The most a layer takes. */
@@ -112,6 +119,7 @@ export interface InternalsStop extends CoordStop {
 export interface InternalsPathway extends PathwayEdge {
   pathway_id?: unknown;
   pathway_mode?: unknown;
+  is_bidirectional?: unknown;
 }
 
 /** MapLibre turns array properties into strings, so the lists are JSON. */
@@ -121,20 +129,33 @@ export interface StationInternalsData {
   stacks: GeoJSON.FeatureCollection<GeoJSON.Point, StationStack>;
 }
 
-/** All rows of one `pathway_mode` between the same two places of a station. */
+/**
+ * What is drawn between two places of a station: one connection, or all of them
+ * from `SHARED_LINE_MIN` on.
+ */
 export interface PathwayLine {
   /** The first of `pathway_ids`, and the feature id. */
   pathway_id: string;
-  /** JSON array of every row in the line, sorted. */
+  /**
+   * JSON array of every row in the line, sorted. The line runs the way of the
+   * first; with a `count` of 1 a second one is the way back.
+   */
   pathway_ids: string;
   /** JSON array of the stops its rows start and end at, sorted. */
   stop_ids: string;
-  /** Connections, see `connectionCount`. */
+  /** Connections, see `connectionsOf`. */
   count: number;
   station_id: string;
+  /** Of several modes the one that gives the color, see `sharedMode`. */
   pathway_mode: number;
+  /** Several modes, so the number is drawn without an icon. */
+  is_mixed: boolean;
   /** Too short to carry an icon; one with a number has it anyway. */
   is_stub: boolean;
+  /** JSON array of the rows in the other line, where there are two. */
+  twin_ids?: string;
+  /** How far apart the middles of the two are. */
+  twin_gap_m?: number;
 }
 
 /** A place with several nodes, or with pathways that start and end there. */
@@ -154,8 +175,11 @@ const EMPTY: StationInternalsData = {
   stacks: { type: 'FeatureCollection', features: [] },
 };
 
+const idOf = ({ pathway_id }: InternalsPathway): string =>
+  String(pathway_id ?? '');
+
 const sortedIds = (rows: readonly InternalsPathway[]): string[] =>
-  rows.map(({ pathway_id }) => String(pathway_id ?? '')).sort();
+  rows.map(idOf).sort();
 
 const endsOf = (rows: readonly InternalsPathway[]): string[] =>
   [
@@ -170,25 +194,52 @@ const endsOf = (rows: readonly InternalsPathway[]): string[] =>
 /** The text of an id inside a JSON array, quotes included, to search for. */
 const inList = (id: string): string => JSON.stringify(id);
 
+const modeOf = ({ pathway_mode }: InternalsPathway): number =>
+  Number(pathway_mode) || 1;
+
 /**
- * How many ways through `rows` are. Feeds often write one way once per
- * direction, so two rows between the same two nodes are one connection if they
- * run opposite ways and two if they run the same way.
+ * The rows of each way through `rows`, both in the order of their ids. A feed often writes one way once
+ * per direction: the two rows are one connection, as in the station diagram.
  */
-export function connectionCount(rows: readonly InternalsPathway[]): number {
-  const directions = new Map<string, number>();
-  const key = (from: unknown, to: unknown) =>
-    JSON.stringify([String(from), String(to)]);
-  let count = 0;
-  for (const { from_stop_id, to_stop_id } of rows) {
-    const there = key(from_stop_id, to_stop_id);
-    const same = (directions.get(there) ?? 0) + 1;
-    directions.set(there, same);
-    if (same > (directions.get(key(to_stop_id, from_stop_id)) ?? 0)) {
-      count++;
-    }
-  }
-  return count;
+export function connectionsOf(
+  rows: readonly InternalsPathway[]
+): InternalsPathway[][] {
+  const text = (value: unknown) => String(value ?? '');
+  const sorted = [...rows].sort((a, b) => (idOf(a) < idOf(b) ? -1 : 1));
+  const given = new Map<PathwayRow, InternalsPathway>(
+    sorted.map((row) => [
+      {
+        from_stop_id: text(row.from_stop_id),
+        to_stop_id: text(row.to_stop_id),
+        pathway_mode: String(modeOf(row)),
+        is_bidirectional: text(row.is_bidirectional),
+      },
+      row,
+    ])
+  );
+  return pairPathways([...given.keys()]).map(({ row, back }) =>
+    (back ? [row, back] : [row]).map((key) => given.get(key)!)
+  );
+}
+
+/**
+ * The mode that a line of all `rows` is drawn as: theirs, or one of the category
+ * they share, or a walkway.
+ */
+export function sharedMode(rows: readonly InternalsPathway[]): {
+  pathway_mode: number;
+  is_mixed: boolean;
+} {
+  const modes = [...new Set(rows.map(modeOf))].sort((a, b) => a - b);
+  const categories = new Set(
+    modes.map(
+      (mode) => (PATHWAY_MODE_STYLES[mode] ?? PATHWAY_MODE_STYLES[1]).category
+    )
+  );
+  return {
+    pathway_mode: categories.size === 1 ? modes[0] : 1,
+    is_mixed: modes.length > 1,
+  };
 }
 
 /** The pathways of one station, by where they are drawn. */
@@ -203,10 +254,10 @@ function drawPathways(
     stop_ids.forEach((stop_id) => placeOf.set(stop_id, index))
   );
   const inside = new Map<number, InternalsPathway[]>();
-  /** By the two places, the western one first, then by mode. */
+  /** By the two places, the western one first. */
   const pairs = new Map<
     string,
-    { a: Place; b: Place; modes: Map<number, InternalsPathway[]> }
+    { a: Place; b: Place; members: InternalsPathway[] }
   >();
   for (const row of rows) {
     const ends = [row.from_stop_id, row.to_stop_id].map((stop_id) =>
@@ -219,40 +270,46 @@ function drawPathways(
     }
     let pair = pairs.get(`${a}|${b}`);
     if (!pair) {
-      pair = { a: places[a], b: places[b], modes: new Map() };
+      pair = { a: places[a], b: places[b], members: [] };
       pairs.set(`${a}|${b}`, pair);
     }
-    push(pair.modes, Number(row.pathway_mode) || 1, row);
+    pair.members.push(row);
   }
 
   const lines: StationInternalsData['pathways']['features'] = [];
-  for (const { a, b, modes } of pairs.values()) {
-    const fan = [...modes]
-      .map(([mode, members]) => ({ mode, members, ids: sortedIds(members) }))
-      .sort((one, two) => (one.ids[0] < two.ids[0] ? -1 : 1));
+  for (const { a, b, members } of pairs.values()) {
+    const connections = connectionsOf(members);
+    const shared = connections.length >= SHARED_LINE_MIN;
+    const drawn = shared ? [connections.flat()] : connections;
     const paths = fanPathways(
       a.at,
       b.at,
-      fan.map(({ members: [{ from_stop_id, to_stop_id }] }) => ({
+      drawn.map(([{ from_stop_id, to_stop_id }]) => ({
         from: nodes.get(String(from_stop_id))!,
         to: nodes.get(String(to_stop_id))!,
       }))
     );
-    fan.forEach(({ mode, members, ids }, index) =>
+    drawn.forEach((line, index) => {
+      const ids = sortedIds(line);
+      const twin = drawn[1 - index];
       lines.push({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: paths[index].coords },
         properties: {
           pathway_id: ids[0],
           pathway_ids: JSON.stringify(ids),
-          stop_ids: JSON.stringify(endsOf(members)),
-          count: connectionCount(members),
+          stop_ids: JSON.stringify(endsOf(line)),
+          count: shared ? connections.length : 1,
           station_id,
-          pathway_mode: mode,
+          ...sharedMode(line),
           is_stub: paths[index].stub,
+          ...(twin && {
+            twin_ids: JSON.stringify(sortedIds(twin)),
+            twin_gap_m: paths[index].gap,
+          }),
         },
-      })
-    );
+      });
+    });
   }
 
   const stacks: StationInternalsData['stacks']['features'] = [];
@@ -397,6 +454,8 @@ const WHEN_CLEAR = [
   PATHWAY_ICONS_CLEAR_ZOOM,
   true,
 ] as unknown as ExpressionSpecification;
+
+const IS_MIXED = ['==', ['get', 'is_mixed'], true];
 
 /** A value per `pathway_mode`; an unknown mode gets that of a walkway. */
 function byMode(
@@ -802,9 +861,10 @@ export class StationInternalsLayers {
   }
 
   /**
-   * Mode glyph at the center of each line, the outermost point of a curve, with
-   * the number of connections if there are several. This is what names the mode:
-   * the line color only says which category it belongs to.
+   * Mode glyph at the center of each line, the outermost point of a curve. This
+   * is what names the mode: the line color only says which category it belongs
+   * to. A shared line has the number of connections beside it, or in place of it
+   * where they differ in mode.
    */
   private addPathwayIconLayer(): void {
     if (this.map.getLayer(PATHWAYS_ICONS_LAYER)) {
@@ -819,6 +879,14 @@ export class StationInternalsLayers {
         layout: {
           'icon-image': [
             'case',
+            IS_MIXED,
+            [
+              'concat',
+              STACK_IMAGE_PREFIX,
+              byMode(({ category }) => PATHWAY_CATEGORY_STYLES[category].color),
+              '|',
+              ['get', 'count'],
+            ],
             ['>', ['get', 'count'], 1],
             [
               'concat',
@@ -838,12 +906,14 @@ export class StationInternalsLayers {
             'interpolate',
             ['linear'],
             ['zoom'],
-            16,
-            0.7,
-            18,
-            1.1,
-            20,
-            1.7,
+            ...[
+              [16, 0.7],
+              [18, 1.1],
+              [20, 1.7],
+            ].flatMap(([zoom, size]) => [
+              zoom,
+              ['case', IS_MIXED, size * MIXED_BADGE_SCALE, size],
+            ]),
           ] as unknown as ExpressionSpecification,
         },
         paint: { 'icon-opacity': this.fade(this.dim(1)) },

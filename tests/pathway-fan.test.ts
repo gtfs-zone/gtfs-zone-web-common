@@ -41,9 +41,17 @@ const fan = (count: number, from: Coord, to: Coord) =>
 describe('fanPathways', () => {
   it('draws a lone pathway straight, marked where it has no room for an icon', () => {
     const [long] = fan(1, at(0, 0), at(30, 0));
-    assert.deepEqual(long, { coords: [at(0, 0), at(30, 0)], stub: false });
+    assert.deepEqual(long, {
+      coords: [at(0, 0), at(30, 0)],
+      stub: false,
+      gap: 0,
+    });
     const [short] = fan(1, at(0, 0), at(3, 0));
-    assert.deepEqual(short, { coords: [at(0, 0), at(3, 0)], stub: true });
+    assert.deepEqual(short, {
+      coords: [at(0, 0), at(3, 0)],
+      stub: true,
+      gap: 0,
+    });
   });
 
   it('is symmetric and evenly spaced, from node to node', () => {
@@ -60,7 +68,8 @@ describe('fanPathways', () => {
           near(step, steps[0]);
           assert.ok(step > 2.5 && step < 7.1, `${step} m apart`);
         });
-        for (const { coords, stub } of paths) {
+        for (const { coords, stub, gap: given } of paths) {
+          near(given, steps[0]);
           assert.deepEqual(coords[0], at(0, 0));
           assert.deepEqual(coords.at(-1), at(length, 0));
           assert.equal(stub, false);
