@@ -72,6 +72,7 @@ import { renderTrashIcon, renderUploadIcon, showModal } from './modal-utils';
 import { renderTooltipTrigger } from './field-label';
 import { t } from '../i18n/messages';
 import { formatDate, formatNumber } from '../i18n/fmt';
+import { datasetUrl, feedDataUrl } from '../util/data-links';
 
 function creditLink(href: string, label: string): string {
   return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="link">${label}</a>`;
@@ -93,7 +94,7 @@ function listCredit(): string {
       'https://data.transportation.gov/d/2u7n-ub22',
       'National Transit Database'
     ),
-    rt: creditLink('https://gtfs.zone', 'gtfs.zone'),
+    rt: creditLink(datasetUrl('feed-catalog'), 'gtfs.zone'),
   });
 }
 
@@ -172,7 +173,13 @@ export interface AppOffer {
 
 /** App rows under their own heading, listed above the custom row. */
 export interface OfferSection {
+  /** Plain text. */
   heading: string;
+  /**
+   * Makes the heading a link, opened in a new tab, e.g. to the page of the
+   * dataset the rows come from. Only http and https URLs are linked.
+   */
+  headingHref?: string;
   offers: AppOffer[];
   /** Plain text shown under the heading, e.g. why the rows are missing. */
   note?: string;
@@ -839,6 +846,18 @@ function offerRow(offer: AppOffer): string {
       </button>`;
 }
 
+/** A section's heading, linked when `headingHref` is a web URL. */
+function sectionHeading({ heading, headingHref }: OfferSection): string {
+  if (headingHref === undefined) {
+    return escHtml(heading);
+  }
+  if (!/^https?:\/\//i.test(headingHref)) {
+    console.warn(`[LoadModal] heading link is not a web URL: ${headingHref}`);
+    return escHtml(heading);
+  }
+  return creditLink(escHtml(headingHref), escHtml(heading));
+}
+
 /** The app sections, each row kept when it contains `query` (lowercased). */
 function renderSections(sections: OfferSection[], query: string): string {
   return sections
@@ -853,7 +872,7 @@ function renderSections(sections: OfferSection[], query: string): string {
         return '';
       }
       return `
-      <p class="text-xs uppercase tracking-wide opacity-50 px-3 pb-1">${escHtml(section.heading)}</p>
+      <p class="text-xs uppercase tracking-wide opacity-50 px-3 pb-1">${sectionHeading(section)}</p>
       ${section.note ? `<p class="text-xs text-warning px-3 pb-1">${escHtml(section.note)}</p>` : ''}
       ${offers.map(offerRow).join('')}`;
     })
@@ -1063,6 +1082,7 @@ export async function showLoadModal<T = never>(
         <div class="shrink-0 min-w-0">
           <p id="load-details-title" class="text-sm font-medium truncate"></p>
           <p id="load-details-subtitle" class="text-xs opacity-60 truncate"></p>
+          <p id="load-details-data" class="text-xs empty:hidden"></p>
         </div>
         <div id="load-url-fields" class="flex shrink-0 flex-col gap-3">
           ${scheduledSection}
@@ -1238,6 +1258,7 @@ export async function showLoadModal<T = never>(
       const detailsPage = document.getElementById('load-details-page')!;
       const detailsTitle = document.getElementById('load-details-title')!;
       const detailsSubtitle = document.getElementById('load-details-subtitle')!;
+      const detailsData = document.getElementById('load-details-data')!;
       const urlFieldsEl = document.getElementById('load-url-fields')!;
       const blockEl = document.getElementById('load-details-block')!;
       const fileInput = input('load-file-input');
@@ -1344,13 +1365,15 @@ export async function showLoadModal<T = never>(
 
       /**
        * Go to the details page for `pick`, filled from `sel`. `subtitle` is
-       * HTML. An app row with no block does not open it: returns false.
+       * HTML; `feedId` is the pick's catalog id, when it has one. An app row
+       * with no block does not open it: returns false.
        */
       const openDetails = (
         pick: DetailsPick,
         title: string,
         subtitle: string,
-        sel: FeedSelection | null
+        sel: FeedSelection | null,
+        feedId?: string
       ): boolean => {
         dropBlock();
         const next = options.details?.(pick) ?? null;
@@ -1362,6 +1385,10 @@ export async function showLoadModal<T = never>(
         fillDetails(sel);
         detailsTitle.textContent = title;
         detailsSubtitle.innerHTML = subtitle;
+        detailsData.innerHTML =
+          feedId === undefined
+            ? ''
+            : creditLink(escHtml(feedDataUrl(feedId)), t('load.feedData'));
         urlFieldsEl.classList.toggle('hidden', !urlsShown());
         showPage(listPage, false);
         showPage(detailsPage, true);
@@ -1505,7 +1532,8 @@ export async function showLoadModal<T = never>(
           { kind: 'refetch', id },
           offer.name,
           storedMeta(offer),
-          sel
+          sel,
+          matches.get(id)?.feed.feedId
         );
       };
 
@@ -1542,7 +1570,8 @@ export async function showLoadModal<T = never>(
             { kind: 'catalog', feed: row.feed },
             row.feed.name,
             row.subtitle,
-            rowSelection(row, realtime)
+            rowSelection(row, realtime),
+            row.feed.feedId
           );
         }
       });
