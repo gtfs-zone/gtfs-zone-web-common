@@ -239,6 +239,8 @@ export type LoadModalResult<T = never> =
   | null;
 
 export interface LoadModalOptions<T = never> {
+  /** Size classes of the dialog, with a definite height. */
+  boxClassName?: string;
   /**
    * An app block for the details page of `pick`, or null for none. With a
    * block, an app row goes to the details page instead of closing at once.
@@ -1172,10 +1174,9 @@ export async function showLoadModal<T = never>(
     body,
     // An explicit height, not just a cap: `h-full` on the body only resolves
     // against a definite one, and that is what lets the result list flex. Width
-    // is deliberately not set here, so both apps take it from their own
-    // `showModal` default and the modal is the same size in each.
+    // is left to `showModal`, so an app that sets no size gets the usual one.
     // With app rows alone the list is short, so the modal is as tall as its rows.
-    boxClassName: appFeedsOnly ? '' : 'h-[80vh]',
+    boxClassName: options.boxClassName ?? (appFeedsOnly ? '' : 'h-[80vh]'),
     bodyScroll: !appFeedsOnly,
     // Back sits in the action bar, shown on the details page only.
     actionBarContent: `<button type="button" id="load-back" class="btn hidden shrink-0">${t('load.back')}</button>
