@@ -5,6 +5,8 @@
  * rest. Positions carry no distance. A string of SVG, no DOM.
  */
 
+import { pathwayWidth } from '../../marks/shapes';
+import { DIAGRAM_ICON_PX, FADED, GRID, HIT_PX } from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
 import {
   WALKWAY,
@@ -14,17 +16,17 @@ import {
 } from './diagram-layout';
 import {
   around,
-  arrowHead,
   f,
   isLandmark,
   isOneWay,
   locationType,
-  modeColor,
   modeIcon,
   nodeAttributes,
-  nodeMark,
+  nodeChipMark,
   ownName,
+  pathwayArrow,
   pathwayAttributes,
+  pathwayLine,
   Room,
   textLines,
   tip,
@@ -63,7 +65,7 @@ const TITLE_NAME = 250;
 const PAD = 10;
 /** Left of a column run the links inside the box, right of it all others. */
 const [LEFT_LANE, RIGHT_LANE] = [20, 22];
-const ICON = 17;
+const ICON = Math.ceil(DIAGRAM_ICON_PX) + 1;
 const HUB_ROOM = 24;
 /** Widest an open box gets. */
 const OPEN_W = 1100;
@@ -556,18 +558,14 @@ export function graphScene(
   ) => {
     let { x } = at;
     for (const { link, count } of counts) {
-      const number =
-        count > 1
-          ? `<text x="${f(x + 19)}" y="${f(at.y + 13)}" font-size="11" font-weight="700" fill="${palette.text}" stroke="${palette.surface}" stroke-width="3" paint-order="stroke">${count}</text>`
-          : '';
       icons.push(
-        `<g${pathwayAttributes(link, count)}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${modeIcon(link.mode, ICON)}</g>${number}</g>`
+        `<g${pathwayAttributes(link, count)}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${modeIcon(link.mode, count)}</g></g>`
       );
       x += iconW(count);
     }
   };
   const iconW = (count: number) =>
-    18 + (count > 1 ? textWidth(String(count), 11) + 4 : 0);
+    2 + (pathwayWidth(count) * DIAGRAM_ICON_PX) / GRID;
 
   const passing = new Map<string, number>();
   const nthAt = (key: string) => {
@@ -682,10 +680,8 @@ export function graphScene(
     }
   }
 
-  const casing = (d: string, size: number) =>
-    `<path d="${d}" stroke="${palette.accent}" stroke-width="${size + 5}" stroke-opacity="0.35"/>`;
   const catcher = (d: string) =>
-    `<path d="${d}" stroke="#000" stroke-opacity="0" stroke-width="11"/>`;
+    `<path d="${d}" stroke="#000" stroke-opacity="0" stroke-width="${HIT_PX}"/>`;
 
   const drawBundle = ({ a, b, lit: own, links: joined }: Bundle): string => {
     const counts = new Map<string, { link: LayoutLink; count: number }>();
@@ -709,26 +705,20 @@ export function graphScene(
       });
       drawIcons(modes, iconRoom.claim(places) ?? places[0]);
     }
-    const strong = own && opens;
     const focused = joined.some(
       ({ connection: { row } }) => row.pathway_id === focusPathway
     );
-    const size = focused
-      ? 4.5
-      : strong
-        ? 3
-        : 1.8 + Math.min(3, Math.log2(joined.length) / 1.5);
     const startsAtA = (one: LayoutLink) => endOf(one.from).key === a.key;
     const forward = joined.every((one) => isOneWay(one) && startsAtA(one));
     const back = joined.every((one) => isOneWay(one) && !startsAtA(one));
     const at = route.point(back ? 0.12 : 0.88);
     const arrow =
       shown && (forward || back)
-        ? `<g transform="translate(${f(at.x)} ${f(at.y)}) rotate(${f(at.angle + (back ? 180 : 0))})">${arrowHead(modeColor(link.mode))}</g>`
+        ? `<g transform="translate(${f(at.x)} ${f(at.y)}) rotate(${f(at.angle + (back ? 180 : 0))})">${pathwayArrow(link.mode)}</g>`
         : '';
     return (
-      `<g fill="none" stroke-linejoin="round" opacity="${shown ? 0.95 : 0.22}"${pathwayAttributes(link, count)}>` +
-      `${focused ? casing(route.d, size) : ''}<path d="${route.d}" stroke="${modeColor(link.mode)}" stroke-width="${f(size)}"/>` +
+      `<g fill="none" stroke-linejoin="round"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(link, count)}>` +
+      pathwayLine(link.mode, `d="${route.d}"`, focused, palette) +
       `${catcher(route.d)}${arrow}</g>`
     );
   };
@@ -749,7 +739,6 @@ export function graphScene(
     const out = a.x + 14;
     const d = `M${f(out)} ${f(a.y + a.h)}V${f(bus)}H${f(lane)}V${f(y)}H${f(b.x)}`;
     const focused = connection.row.pathway_id === focusPathway;
-    const size = focused ? 4.5 : mode === WALKWAY ? 1.8 : 3;
     if (mode !== WALKWAY || focused) {
       drawIcons([{ link, count: 1 }], {
         x: lane + 2 + nth * ICON - (mode === WALKWAY ? 10 : 0),
@@ -757,11 +746,11 @@ export function graphScene(
       });
     }
     const arrow = isOneWay(link)
-      ? `<g transform="translate(${f(b.x - 6)} ${f(y)})${to === other ? '' : ' rotate(180)'}">${arrowHead(modeColor(mode))}</g>`
+      ? `<g transform="translate(${f(b.x - 6)} ${f(y)})${to === other ? '' : ' rotate(180)'}">${pathwayArrow(mode)}</g>`
       : '';
     return (
-      `<g fill="none" stroke-linejoin="round"${pathwayAttributes(link)}>${focused ? casing(d, size) : ''}` +
-      `<path d="${d}" stroke="${modeColor(mode)}" stroke-width="${size}"/>${catcher(d)}${arrow}</g>`
+      `<g fill="none" stroke-linejoin="round"${pathwayAttributes(link)}>` +
+      `${pathwayLine(mode, `d="${d}"`, focused, palette)}${catcher(d)}${arrow}</g>`
     );
   };
 
@@ -791,7 +780,7 @@ export function graphScene(
         focused ? palette.accent : palette.text,
         focused ? 1 : 0.3
       ) +
-      `<g${faint ? ' opacity="0.55"' : ''}><g transform="translate(${f(at.x + 12)} ${f(at.y + CHIP_PAD + 7)}) scale(0.85)">${nodeMark(locationType(node), { estimated: false, focused: false }, palette)}</g>` +
+      `<g${faint ? ` opacity="${FADED}"` : ''}><g transform="translate(${f(at.x + 12)} ${f(at.y + CHIP_PAD + 7)})">${nodeChipMark(locationType(node))}</g>` +
       `${text(CHIP_LEAD, focused ? palette.onAccent : palette.text, focused ? 700 : 500)}</g></g>`
     );
   };

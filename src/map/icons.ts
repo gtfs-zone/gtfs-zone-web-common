@@ -1,181 +1,73 @@
-import type { Map as MapLibreMap } from 'maplibre-gl';
-import { contrastTextColor } from '../gtfs/route-colors';
-import { drawMissingImages, type DrawnImage } from './missing-images';
+import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import { paintShapes } from '../marks/canvas';
+import { textOn } from '../marks/contrast';
+import { MODE } from '../marks/glyphs';
+import { badgeShapes, pathwayShapes, type Shape } from '../marks/shapes';
 import {
-  PATHWAY_CATEGORY_STYLES,
-  PATHWAY_ICON_INK,
-  PATHWAY_MODE_STYLES,
-} from './pathway-style';
+  CATEGORY_COLORS,
+  GRID,
+  GROUNDS,
+  HIT_PX,
+  INK,
+  PAPER,
+  PATHWAY_ICON_PX,
+  type MapGround,
+  type PathwayCategory,
+} from '../marks/tokens';
+import { mapGround } from './basemap-control';
+import {
+  clearDrawnImages,
+  drawMissingImages,
+  type DrawnImage,
+} from './missing-images';
+import { PATHWAY_MODE_STYLES } from './pathway-style';
 
 /**
- * Pathway mode glyphs, drawn on a canvas at load time rather than shipped as
- * assets so the map needs no image pipeline and no network fetch.
+ * The icons of pathways and routes, drawn on a canvas at load time rather than
+ * shipped as assets so the map needs no image pipeline and no network fetch.
  *
- * MapLibre drops every registered image on setStyle (basemap switch), so
- * ensureMapIcons must be re-run whenever pathway layers are rebuilt. It is
- * idempotent.
+ * Their edge follows the basemap, and a basemap switch may keep or drop the
+ * registered images, so ensureMapIcons must be re-run whenever pathway layers
+ * are rebuilt. It is idempotent.
  */
 
-/** The box the glyphs are drawn in. */
-const SIZE = 30;
-/** Pixels per unit of the box: layers show the icons larger than their size. */
-const SCALE = 2;
-const PIXEL_RATIO = 2.4 * SCALE;
+/** Size in px of a pathway's icon at icon-size 1. */
+const ICON_PX = 12.5;
 
-/** Then the icon and the number of connections: `pathway-walk|12`. */
+/**
+ * Then the icon, or a category for a badge without a glyph, and the number of
+ * connections: `pathway-walk|12`, `vertical|12`.
+ */
 export const PATHWAY_COUNT_IMAGE_PREFIX = 'pathway-count|';
-/** Then the `#rrggbb` of the badge and the number of stops: `#0f172a|12`. */
+/** Then the `#rrggbb` of the badge and the number of stops: `#1b1f27|12`. */
 export const STACK_IMAGE_PREFIX = 'stack-count|';
-
-const COUNT_FONT = '700 21px system-ui, sans-serif';
+const ROUTE_ARROW = 'route-arrow';
 
 const STACK_FONT = '700 11px system-ui, sans-serif';
 const STACK_HEIGHT = 16;
 /** Transparent, so the badge is easier to hit than it is large. */
-const STACK_MARGIN = 3;
-const STACK_PIXEL_RATIO = 3;
+const STACK_MARGIN = (HIT_PX - STACK_HEIGHT) / 2;
+/** Some badges are shown larger than their size. */
+const STACK_DENSITY = 1.5;
 
-type Draw = (ctx: CanvasRenderingContext2D, s: number) => void;
-
-interface Glyph {
-  draw: Draw;
-  /** Color of the disc behind the glyph; null draws the glyph alone. */
-  disc: string | null;
-}
-
-const PATHWAY_DRAWS: Record<string, Draw> = {
-  'pathway-walk': (ctx, s) => {
-    ctx.beginPath();
-    ctx.arc(s * 0.5, s * 0.32, s * 0.07, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.5, s * 0.41);
-    ctx.lineTo(s * 0.5, s * 0.58);
-    ctx.moveTo(s * 0.5, s * 0.58);
-    ctx.lineTo(s * 0.39, s * 0.74);
-    ctx.moveTo(s * 0.5, s * 0.58);
-    ctx.lineTo(s * 0.62, s * 0.73);
-    ctx.moveTo(s * 0.5, s * 0.46);
-    ctx.lineTo(s * 0.64, s * 0.4);
-    ctx.stroke();
-  },
-  'pathway-sidewalk': (ctx, s) => {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.24, s * 0.68);
-    ctx.lineTo(s * 0.76, s * 0.68);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.28, s * 0.42);
-    ctx.lineTo(s * 0.68, s * 0.42);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.76, s * 0.42);
-    ctx.lineTo(s * 0.6, s * 0.32);
-    ctx.lineTo(s * 0.6, s * 0.52);
-    ctx.closePath();
-    ctx.fill();
-  },
-  'pathway-stairs': (ctx, s) => {
-    const x0 = s * 0.26;
-    const y0 = s * 0.72;
-    const step = s * 0.16;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    for (let i = 0; i < 3; i++) {
-      ctx.lineTo(x0 + step * i, y0 - step * (i + 1));
-      ctx.lineTo(x0 + step * (i + 1), y0 - step * (i + 1));
-    }
-    ctx.stroke();
-  },
-  'pathway-escalator': (ctx, s) => {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.24, s * 0.72);
-    ctx.lineTo(s * 0.7, s * 0.3);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.76, s * 0.26);
-    ctx.lineTo(s * 0.56, s * 0.3);
-    ctx.lineTo(s * 0.7, s * 0.46);
-    ctx.closePath();
-    ctx.fill();
-  },
-  'pathway-elevator': (ctx, s) => {
-    ctx.strokeRect(s * 0.32, s * 0.26, s * 0.36, s * 0.48);
-    ctx.beginPath();
-    ctx.moveTo(s * 0.5, s * 0.33);
-    ctx.lineTo(s * 0.41, s * 0.44);
-    ctx.lineTo(s * 0.59, s * 0.44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.5, s * 0.67);
-    ctx.lineTo(s * 0.41, s * 0.56);
-    ctx.lineTo(s * 0.59, s * 0.56);
-    ctx.closePath();
-    ctx.fill();
-  },
-  'pathway-gate': (ctx, s) => {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.3, s * 0.24);
-    ctx.lineTo(s * 0.3, s * 0.76);
-    ctx.moveTo(s * 0.7, s * 0.24);
-    ctx.lineTo(s * 0.7, s * 0.76);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.44, s * 0.5);
-    ctx.lineTo(s * 0.58, s * 0.5);
-    ctx.stroke();
-  },
-  'pathway-exit': (ctx, s) => {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.28, s * 0.24);
-    ctx.lineTo(s * 0.28, s * 0.76);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.42, s * 0.5);
-    ctx.lineTo(s * 0.64, s * 0.5);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(s * 0.74, s * 0.5);
-    ctx.lineTo(s * 0.58, s * 0.4);
-    ctx.lineTo(s * 0.58, s * 0.6);
-    ctx.closePath();
-    ctx.fill();
-  },
-};
+/** The `icon-size` of a pathway's icon by zoom. */
+export const pathwayIconSize = (): ExpressionSpecification =>
+  [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    ...PATHWAY_ICON_PX.flatMap(([zoom, px]) => [zoom, px / ICON_PX]),
+  ] as unknown as ExpressionSpecification;
 
 /** Chevron pointing +x, which MapLibre aligns with the line's travel direction. */
-const drawChevron: Draw = (ctx, s) => {
-  ctx.beginPath();
-  ctx.moveTo(s * 0.36, s * 0.24);
-  ctx.lineTo(s * 0.66, s * 0.5);
-  ctx.lineTo(s * 0.36, s * 0.76);
-  ctx.stroke();
-};
+const CHEVRON = 'M8.6 5.8 15.8 12 8.6 18.2';
+const ARROW: Shape[] = [
+  { d: CHEVRON, stroke: INK, width: 4.8 },
+  { d: CHEVRON, stroke: PAPER, width: 2.4 },
+];
 
-const GLYPHS: Record<string, Glyph> = {
-  ...Object.fromEntries(
-    Object.values(PATHWAY_MODE_STYLES).map(({ icon, category }) => [
-      icon,
-      {
-        draw: PATHWAY_DRAWS[icon],
-        disc: PATHWAY_CATEGORY_STYLES[category].color,
-      },
-    ])
-  ),
-  'route-arrow': {
-    disc: null,
-    draw: (ctx, s) => {
-      // Dark outline underneath so the chevron survives a light route color.
-      ctx.strokeStyle = 'rgba(15,23,42,0.55)';
-      ctx.lineWidth = 5;
-      drawChevron(ctx, s);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      drawChevron(ctx, s);
-    },
-  },
-};
+const screenRatio = (): number =>
+  Math.max(1, Math.round(window.devicePixelRatio || 1));
 
 function canvasContext(): CanvasRenderingContext2D | null {
   return document
@@ -183,49 +75,55 @@ function canvasContext(): CanvasRenderingContext2D | null {
     .getContext('2d', { willReadFrequently: true });
 }
 
-/** The glyph, on a disc that reaches to the right to hold `count` if given. */
-function render({ draw, disc }: Glyph, count = ''): DrawnImage | null {
+/**
+ * Shapes `width` units wide as an image `px` high at icon-size 1, with as many
+ * pixels as it takes `largest` px high: MapLibre skips pixels where it shows an
+ * image at less than half its size.
+ */
+function render(
+  shapes: readonly Shape[],
+  width: number,
+  px: number,
+  largest: number
+): DrawnImage | null {
   const ctx = canvasContext();
   if (!ctx) {
     return null;
   }
-  ctx.font = COUNT_FONT;
-  const text = count && Math.ceil(ctx.measureText(count).width);
-  const width = SIZE + (text ? text + 5 : 0);
   const { canvas } = ctx;
-  canvas.width = width * SCALE;
-  canvas.height = SIZE * SCALE;
-  ctx.scale(SCALE, SCALE);
-
-  if (disc) {
-    ctx.fillStyle = disc;
-    ctx.strokeStyle = PATHWAY_ICON_INK;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.roundRect(1, 1, width - 2, SIZE - 2, SIZE / 2 - 1);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = disc ? PATHWAY_ICON_INK : '#ffffff';
-  ctx.fillStyle = ctx.strokeStyle;
-  if (count) {
-    ctx.font = COUNT_FONT;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(count, SIZE - 4, SIZE / 2 + 1);
-  }
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  draw(ctx, SIZE);
-
+  canvas.height = Math.round(largest * screenRatio());
+  const scale = canvas.height / GRID;
+  canvas.width = Math.round(width * scale);
+  ctx.scale(canvas.width / width, scale);
+  paintShapes(ctx, shapes);
   return {
     data: ctx.getImageData(0, 0, canvas.width, canvas.height),
-    pixelRatio: PIXEL_RATIO,
+    pixelRatio: canvas.height / px,
   };
 }
 
-function renderStack(color: string, count: string): DrawnImage | null {
+/** `name` is an icon of `PATHWAY_MODE_STYLES` or a category. */
+function renderPathway(
+  name: string,
+  ground: MapGround,
+  count?: number
+): DrawnImage | null {
+  const mode = Object.keys(MODE).find(
+    (each) => PATHWAY_MODE_STYLES[Number(each)].icon === name
+  );
+  const { shapes, width } =
+    name in CATEGORY_COLORS
+      ? badgeShapes(name as PathwayCategory, null, GROUNDS[ground], count)
+      : pathwayShapes(mode, GROUNDS[ground], count);
+  const largest = Math.max(...PATHWAY_ICON_PX.map(([, px]) => px));
+  return render(shapes, width, ICON_PX, largest);
+}
+
+function renderStack(
+  color: string,
+  count: string,
+  edge: string
+): DrawnImage | null {
   const ctx = canvasContext();
   if (!ctx) {
     return null;
@@ -236,42 +134,65 @@ function renderStack(color: string, count: string): DrawnImage | null {
     Math.ceil(ctx.measureText(count).width) + 9
   );
   const { canvas } = ctx;
-  canvas.width = (pill + 2 * STACK_MARGIN) * STACK_PIXEL_RATIO;
-  canvas.height = (STACK_HEIGHT + 2 * STACK_MARGIN) * STACK_PIXEL_RATIO;
-  ctx.scale(STACK_PIXEL_RATIO, STACK_PIXEL_RATIO);
+  const ratio = STACK_DENSITY * screenRatio();
+  canvas.width = (pill + 2 * STACK_MARGIN) * ratio;
+  canvas.height = (STACK_HEIGHT + 2 * STACK_MARGIN) * ratio;
+  ctx.scale(ratio, ratio);
   ctx.translate(STACK_MARGIN, STACK_MARGIN);
   ctx.beginPath();
-  ctx.roundRect(0.6, 0.6, pill - 1.2, STACK_HEIGHT - 1.2, STACK_HEIGHT / 2);
+  ctx.roundRect(0.75, 0.75, pill - 1.5, STACK_HEIGHT - 1.5, STACK_HEIGHT / 2);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.font = STACK_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = contrastTextColor(color);
+  ctx.fillStyle = textOn(color);
   ctx.fillText(count, pill / 2, STACK_HEIGHT / 2 + 0.5);
   return {
     data: ctx.getImageData(0, 0, canvas.width, canvas.height),
-    pixelRatio: STACK_PIXEL_RATIO,
+    pixelRatio: ratio,
   };
 }
 
+/** The ground the images of each map were drawn for. */
+const drawnFor = new WeakMap<MapLibreMap, MapGround>();
+
 export function ensureMapIcons(map: MapLibreMap): void {
+  const ground = mapGround(map);
+  const before = drawnFor.get(map);
+  if (before && before !== ground) {
+    clearDrawnImages(map, [
+      PATHWAY_COUNT_IMAGE_PREFIX,
+      STACK_IMAGE_PREFIX,
+      ...Object.values(PATHWAY_MODE_STYLES).map(({ icon }) => icon),
+    ]);
+  }
+  drawnFor.set(map, ground);
   drawMissingImages(map, PATHWAY_COUNT_IMAGE_PREFIX, (id) => {
     const [, icon, count] = id.split('|');
-    return render(GLYPHS[icon], count);
+    return renderPathway(icon, ground, Number(count));
   });
   drawMissingImages(map, STACK_IMAGE_PREFIX, (id) => {
     const [, color, count] = id.split('|');
-    return renderStack(color, count);
+    return renderStack(color, count, GROUNDS[ground].edge);
   });
-  for (const [name, glyph] of Object.entries(GLYPHS)) {
+  const icons: Array<[string, () => DrawnImage | null]> = [
+    ...Object.values(PATHWAY_MODE_STYLES).map(
+      ({ icon }): [string, () => DrawnImage | null] => [
+        icon,
+        () => renderPathway(icon, ground),
+      ]
+    ),
+    [ROUTE_ARROW, () => render(ARROW, GRID, ICON_PX, ICON_PX)],
+  ];
+  for (const [name, draw] of icons) {
     if (map.hasImage(name)) {
       continue;
     }
-    const image = render(glyph);
+    const image = draw();
     if (!image) {
       console.warn(`[map/icons] Could not render ${name}`);
       continue;

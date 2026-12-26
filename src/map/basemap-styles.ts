@@ -2,6 +2,8 @@
  * Basemap style configurations for MapLibre GL
  */
 
+import { SATELLITE_BRIGHTNESS } from '../marks/tokens';
+
 /**
  * The deepest zoom the apps' maps allow. Past a source's `maxzoom` MapLibre
  * overzooms its last real tile, so no basemap runs out of imagery before this.
@@ -103,6 +105,7 @@ export const basemapStyles: BasemapStyle[] = [
           id: 'satellite',
           type: 'raster',
           source: 'satellite',
+          paint: { 'raster-brightness-max': SATELLITE_BRIGHTNESS },
         },
       ],
     },

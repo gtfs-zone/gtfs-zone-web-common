@@ -88,3 +88,12 @@
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
+
+/* The hovered state of a node, as on the map. */
+.station-diagram .node-hover {
+  opacity: 0;
+}
+
+.station-diagram [data-node]:is(:hover, :focus-visible) .node-hover {
+  opacity: 1;
+}

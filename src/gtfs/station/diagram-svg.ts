@@ -1,10 +1,16 @@
 /** Marks both diagrams share, as SVG markup. Strings only, no DOM. */
 
+import { modeMark, roleOf } from '../../marks/glyphs';
+import { nodeMarkup, pathwayMarkup, pathwayPageCasing } from '../../marks/svg';
 import {
-  PATHWAY_CATEGORY_STYLES,
-  PATHWAY_ICON_INK,
-  PATHWAY_MODE_STYLES,
-} from '../../map/pathway-style';
+  CASING_PX,
+  CATEGORY_COLORS,
+  DIAGRAM_ICON_PX,
+  DIAGRAM_PX,
+  LIST_PX,
+  PATHWAY_LINE,
+  STATE_RING,
+} from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
 import { t } from '../../i18n/messages';
 import type { Orbit, Pose } from './diagram-camera';
@@ -49,64 +55,49 @@ export interface Scene {
 export const f = (value: number): string =>
   String(Math.round(value * 100) / 100);
 
-/** Icons in a 30 by 30 box, the drawings of `map/icons.ts`. */
-const GLYPHS: Record<string, { stroke?: string; fill?: string }> = {
-  'pathway-walk': {
-    stroke: 'M15 12.3V17.4L11.7 22.2M15 17.4 18.6 21.9M15 13.8 19.2 12',
-    fill: 'M12.9 9.6a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0z',
-  },
-  'pathway-sidewalk': {
-    stroke: 'M7.2 20.4H22.8M8.4 12.6H20.4',
-    fill: 'M22.8 12.6 18 9.6V15.6z',
-  },
-  'pathway-stairs': {
-    stroke: 'M7.8 21.6V16.8H12.6V12H17.4V7.2H22.2',
-  },
-  'pathway-escalator': {
-    stroke: 'M7.2 21.6 21 9',
-    fill: 'M22.8 7.8 16.8 9 21 13.8z',
-  },
-  'pathway-elevator': {
-    stroke: 'M9.6 7.8H20.4V22.2H9.6z',
-    fill: 'M15 9.9 12.3 13.2H17.7zM15 20.1 12.3 16.8H17.7z',
-  },
-  'pathway-gate': {
-    stroke: 'M9 7.2V22.8M21 7.2V22.8M13.2 15H17.4',
-  },
-  'pathway-exit': {
-    stroke: 'M8.4 7.2V22.8M12.6 15H19.2',
-    fill: 'M22.2 15 17.4 12V18z',
-  },
-};
+/** The mode's icon, with a number of several; the glyph is centred on 0, 0. */
+export const modeIcon = (
+  mode: string,
+  count = 1,
+  size = DIAGRAM_ICON_PX
+): string => pathwayMarkup(mode, size, count);
 
-/** The mode's icon on a disc in its category's colour, centred on 0, 0. */
-export function modeIcon(mode: string, size = 16): string {
-  const glyph = GLYPHS[PATHWAY_MODE_STYLES[Number(mode)]?.icon];
-  const { stroke, fill } = glyph ?? {};
+export const modeColor = (mode: string): string =>
+  CATEGORY_COLORS[modeMark(mode).category];
+
+/**
+ * A pathway's line: its core in its casing, over the accent when it is focused.
+ * `path` is the attributes that place it.
+ */
+export function pathwayLine(
+  mode: string,
+  path: string,
+  focused: boolean,
+  palette: Palette
+): string {
+  const width = focused ? PATHWAY_LINE.focused : PATHWAY_LINE.normal;
+  const line = (color: string, extra: number) =>
+    `<path ${path} stroke-width="${width + extra}" style="stroke:${color}"/>`;
   return (
-    `<g transform="scale(${size}) scale(0.0333) translate(-15 -15)">` +
-    `<circle cx="15" cy="15" r="14" fill="${modeColor(mode)}" stroke="${PATHWAY_ICON_INK}" stroke-width="1.8"/>` +
-    (stroke
-      ? `<path d="${stroke}" fill="none" stroke="${PATHWAY_ICON_INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
-      : '') +
-    (fill ? `<path d="${fill}" fill="${PATHWAY_ICON_INK}"/>` : '') +
-    '</g>'
+    (focused ? line(palette.accent, PATHWAY_LINE.accent) : '') +
+    line(pathwayPageCasing(mode), CASING_PX) +
+    line(modeColor(mode), 0)
   );
 }
 
-export function modeColor(mode: string): string {
-  const { category } = PATHWAY_MODE_STYLES[Number(mode)] ?? {
-    category: 'horizontal' as const,
-  };
-  return PATHWAY_CATEGORY_STYLES[category].color;
-}
+/** Which way a pathway can be walked, as `arrowHead`. */
+export const pathwayArrow = (mode: string): string =>
+  arrowHead(modeColor(mode), 1.4, pathwayPageCasing(mode));
 
 export const isOneWay = ({ connection: { row, back } }: LayoutLink): boolean =>
   !back && row.is_bidirectional !== '1';
 
 /** Points along +x, centred on 0, 0. */
-export function arrowHead(color: string): string {
-  return `<path d="M-3.5 -4.5 4.5 0 -3.5 4.5z" fill="${color}"/>`;
+export function arrowHead(color: string, scale = 1, casing = ''): string {
+  const outline = casing
+    ? ` stroke-width="${CASING_PX / scale}" stroke-linejoin="round" paint-order="stroke" style="stroke:${casing}"`
+    : '';
+  return `<path transform="scale(${scale})" d="M-3.5 -4.5 4.5 0 -3.5 4.5z" fill="${color}"${outline}/>`;
 }
 
 /** How the station is turned and tilted, in an 80 by 80 box around 0, 0. */
@@ -126,52 +117,36 @@ export function orbitMark({ yaw, pitch }: Orbit, palette: Palette): string {
   );
 }
 
-/** The fills of the map's stop circles, by `location_type`. */
-const NODE_FILLS: Record<number, string> = {
-  0: '#ffffff',
-  1: '#ffffff',
-  2: '#f59e0b',
-  3: '#8b5cf6',
-  4: '#10b981',
-};
-const NODE_RADII: Record<number, number> = {
-  0: 6,
-  1: 6,
-  2: 5.5,
-  3: 3.8,
-  4: 4.5,
-};
-
 export interface NodeLook {
   estimated: boolean;
   focused: boolean;
 }
 
-/** A node's circle, centred on 0, 0; hollow where the position is a guess. */
+/** A node's mark, centred on 0, 0; dashed where the position is a guess. */
 export function nodeMark(
   locationType: number,
   { estimated, focused }: NodeLook,
   palette: Palette
 ): string {
-  const radius = NODE_RADII[locationType] ?? 4;
-  if (focused) {
-    return (
-      `<circle r="${radius + 8}" fill="${palette.accent}" fill-opacity="0.25"/>` +
-      `<circle r="${radius + 2}" fill="${palette.accent}" stroke="#ffffff" stroke-width="2"/>` +
-      (estimated ? `<circle r="${radius - 2}" fill="#ffffff"/>` : '')
-    );
-  }
-  const fill = NODE_FILLS[locationType] ?? '#ffffff';
-  if (estimated) {
-    const stroke = fill === '#ffffff' ? palette.text : fill;
-    return `<circle r="${radius}" fill="${palette.surface}" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="2.4 1.4"/>`;
-  }
-  const casing = locationType === 3 ? '#ffffff' : '#37474f';
-  return (
-    `<circle r="${radius}" fill="${fill}" stroke="${casing}" stroke-width="${locationType === 3 ? 1 : 1.8}"/>` +
-    (locationType === 1 ? '<circle r="2.2" fill="#111111"/>' : '')
-  );
+  const role = estimated ? 'unlocated' : roleOf(locationType);
+  const size = DIAGRAM_PX[role];
+  const ring = `r="${f(size / 2 + STATE_RING.gap)}" stroke="${palette.accent}"`;
+  const state = focused
+    ? `<circle ${ring} stroke-width="${STATE_RING.selected}" fill="${palette.accent}" fill-opacity="${STATE_RING.fill}"/>`
+    : // Seen while the pointer is on the node, see diagram-view.css.
+      `<circle class="node-hover" ${ring} stroke-width="${STATE_RING.hovered}" fill="none" pointer-events="none"/>`;
+  return state + nodeMarkup(role, size);
 }
+
+/** The same mark in front of a name, in the size of a list. */
+export const nodeChipMark = (locationType: number): string => {
+  const role = roleOf(locationType);
+  return nodeMarkup(role, LIST_PX[role]);
+};
+
+/** Half of a node's mark in pixels. */
+export const nodeRadius = (node: PlacedNode): number =>
+  DIAGRAM_PX[node.estimated ? 'unlocated' : roleOf(locationType(node))] / 2;
 
 export const locationType = ({ stop }: PlacedNode): number =>
   Number(stop.location_type || 0);

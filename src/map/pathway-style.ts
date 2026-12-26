@@ -1,15 +1,25 @@
 /**
- * How pathway modes are drawn. Labels are each app's own copy.
+ * How pathway modes are drawn on a map. Labels are each app's own copy, colours
+ * and glyphs are those of `marks/`.
  *
  * Hue encodes the category (what kind of transition it is) rather than the
  * exact mode. The exact mode is carried by the icon drawn at the center of each
  * line, which is why seven competing hues are not needed.
  */
 
-export type PathwayCategory = 'horizontal' | 'vertical' | 'access';
+import { casingFor } from '../marks/contrast';
+import { MODE } from '../marks/glyphs';
+import {
+  CATEGORY_COLORS,
+  INK,
+  type MapGround,
+  type PathwayCategory,
+} from '../marks/tokens';
+
+export type { PathwayCategory };
 
 export interface PathwayCategoryStyle {
-  /** Of the line and of the disc behind its icon. */
+  /** Of the line and of the badge behind its icon. */
   color: string;
 }
 
@@ -23,10 +33,16 @@ export const PATHWAY_CATEGORY_STYLES: Record<
   PathwayCategory,
   PathwayCategoryStyle
 > = {
-  horizontal: { color: '#94a3b8' },
-  vertical: { color: '#5eaea8' },
-  access: { color: '#d6a15c' },
+  horizontal: { color: CATEGORY_COLORS.horizontal },
+  vertical: { color: CATEGORY_COLORS.vertical },
+  access: { color: CATEGORY_COLORS.access },
 };
+
+/** The casing of a pathway's line, at full opacity. */
+export const pathwayCasing = (
+  category: PathwayCategory,
+  ground: MapGround
+): string => casingFor(CATEGORY_COLORS[category], ground);
 
 export interface PathwayModeStyle {
   category: PathwayCategory;
@@ -34,19 +50,17 @@ export interface PathwayModeStyle {
   icon: string;
 }
 
-/** The glyph on that disc, and the ring around it. */
-export const PATHWAY_ICON_INK = '#0f172a';
+/** The glyph on that badge, and the outline around it. */
+export const PATHWAY_ICON_INK = INK;
 
 /** Keyed by `pathway_mode`. */
-export const PATHWAY_MODE_STYLES: Record<number, PathwayModeStyle> = {
-  1: { category: 'horizontal', icon: 'pathway-walk' },
-  2: { category: 'vertical', icon: 'pathway-stairs' },
-  3: { category: 'horizontal', icon: 'pathway-sidewalk' },
-  4: { category: 'vertical', icon: 'pathway-escalator' },
-  5: { category: 'vertical', icon: 'pathway-elevator' },
-  6: { category: 'access', icon: 'pathway-gate' },
-  7: { category: 'access', icon: 'pathway-exit' },
-};
+export const PATHWAY_MODE_STYLES: Record<number, PathwayModeStyle> =
+  Object.fromEntries(
+    Object.entries(MODE).map(([mode, { category, glyph }]) => [
+      mode,
+      { category, icon: `pathway-${glyph}` },
+    ])
+  );
 
 export function modesInCategory(category: PathwayCategory): number[] {
   return Object.keys(PATHWAY_MODE_STYLES)

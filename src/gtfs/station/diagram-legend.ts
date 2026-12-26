@@ -9,11 +9,11 @@ import { escapeHtml } from '../../util/escape-html';
 import type { DiagramKind, StationLayout } from './diagram-layout';
 import {
   locationType,
-  modeColor,
   modeIcon,
-  nodeMark,
+  pathwayLine,
   type Palette,
 } from './diagram-svg';
+import { stopIcon } from '../../marks/svg';
 import { t } from '../../i18n/messages';
 import { modeName } from './station-labels';
 import { shapeLegendItems } from './shape-look';
@@ -59,28 +59,20 @@ export function legendMarkup(
   palette: Palette,
   shapes: readonly ShapeKind[] = []
 ): string {
-  const mark = (content: string) =>
-    `<svg class="size-5 shrink-0" viewBox="-10 -10 20 20" aria-hidden="true">${content}</svg>`;
   const item = (sample: string, text: string) =>
     `<li class="flex items-center gap-1.5">${sample}${escapeHtml(text)}</li>`;
-  const look = { estimated: false, focused: false };
   const nodes = types.map((type) =>
     item(
-      mark(nodeMark(type, look, palette)),
+      stopIcon(type),
       type === 0 ? t('diagram.platform') : stopTypeLabel(type)
     )
   );
   if (estimated) {
-    nodes.push(
-      item(
-        mark(nodeMark(3, { ...look, estimated: true }, palette)),
-        t('diagram.estimated')
-      )
-    );
+    nodes.push(item(stopIcon(3, { located: false }), t('diagram.estimated')));
   }
   const lines = modes.map((mode) =>
     item(
-      `<svg class="h-5 w-10 shrink-0" viewBox="-20 -10 40 20" aria-hidden="true"><path d="M-20 0H20" stroke="${modeColor(mode)}" stroke-width="2.5"/>${modeIcon(mode, 15)}</svg>`,
+      `<svg class="h-5 w-10 shrink-0" viewBox="-20 -10 40 20" aria-hidden="true">${pathwayLine(mode, 'd="M-20 0H20"', false, palette)}${modeIcon(mode)}</svg>`,
       modeName(mode)
     )
   );

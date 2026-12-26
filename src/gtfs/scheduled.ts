@@ -1,5 +1,5 @@
 import {
-  casingColor,
+  routeCasings,
   routeColor,
   routeTextColor,
   setFeedRouteColors,
@@ -773,7 +773,7 @@ export class GTFSScheduled extends EventTarget {
       });
       styles[route.id] = {
         color: route.color,
-        colorDark: casingColor(route.color),
+        ...routeCasings(route.color),
         // Paint order: mode rank blended with trip count. See route-sort.ts.
         sortKey: routeSortKey(
           route.type,
