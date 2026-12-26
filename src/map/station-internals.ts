@@ -84,6 +84,8 @@ const PATHWAY_CASING_EXTRA_PX = 2;
 const PATHWAY_CASING_COLOR = '#0f172a';
 const PATHWAY_CASING_OPACITY = 0.6;
 const PATHWAY_HIT_WIDTH_PX = 16;
+/** What is left of a line that does not touch the focused stop. */
+const PATHWAY_DIMMED = 0.25;
 
 /** Up and to the right, on the rim of a stop's marker and of a station's. */
 const STACK_OFFSET_PX = 11;
@@ -125,6 +127,8 @@ export interface PathwayLine {
   pathway_id: string;
   /** JSON array of every row in the line, sorted. */
   pathway_ids: string;
+  /** JSON array of the stops its rows start and end at, sorted. */
+  stop_ids: string;
   /** Connections, see `connectionCount`. */
   count: number;
   station_id: string;
@@ -152,6 +156,19 @@ const EMPTY: StationInternalsData = {
 
 const sortedIds = (rows: readonly InternalsPathway[]): string[] =>
   rows.map(({ pathway_id }) => String(pathway_id ?? '')).sort();
+
+const endsOf = (rows: readonly InternalsPathway[]): string[] =>
+  [
+    ...new Set(
+      rows.flatMap(({ from_stop_id, to_stop_id }) => [
+        String(from_stop_id),
+        String(to_stop_id),
+      ])
+    ),
+  ].sort();
+
+/** The text of an id inside a JSON array, quotes included, to search for. */
+const inList = (id: string): string => JSON.stringify(id);
 
 /**
  * How many ways through `rows` are. Feeds often write one way once per
@@ -228,6 +245,7 @@ function drawPathways(
         properties: {
           pathway_id: ids[0],
           pathway_ids: JSON.stringify(ids),
+          stop_ids: JSON.stringify(endsOf(members)),
           count: connectionCount(members),
           station_id,
           pathway_mode: mode,
@@ -415,6 +433,7 @@ export class StationInternalsLayers {
   private data: StationInternalsData = EMPTY;
   private expanded: string | null = null;
   private focusedPathway: string | null = null;
+  private focusedStop: string | null = null;
   /** What `focusedPathway` is drawn as: the id of a line, or a stack's stops. */
   private focusedLine: string | null = null;
   private focusedStack: string | null = null;
@@ -436,6 +455,9 @@ export class StationInternalsLayers {
       this.map.getSource(STATION_STACKS_SOURCE) as GeoJSONSource | undefined
     )?.setData(data.stacks);
     this.applyFocus();
+    if (this.focusedStop !== null) {
+      this.applyOpacity();
+    }
     console.log(
       `[StationInternals] ${data.ground.features.length} stations, ${data.pathways.features.length} pathway lines, ${data.stacks.features.length} stacks`
     );
@@ -510,6 +532,18 @@ export class StationInternalsLayers {
     this.applyFocus();
   }
 
+  /**
+   * Dim the lines that do not touch this stop. Without a line that touches it
+   * none is dimmed. Pass null for a station, which all of its lines belong to.
+   */
+  setFocusedStop(stop_id: string | null): void {
+    if (this.focusedStop === stop_id) {
+      return;
+    }
+    this.focusedStop = stop_id;
+    this.applyOpacity();
+  }
+
   /** Run again after new data, where the row can be drawn as something else. */
   private applyFocus(): void {
     const { pathways, stacks } = this.data;
@@ -573,7 +607,9 @@ export class StationInternalsLayers {
    * `full` once zoomed past the band, 0 below it; `full` at any zoom when a
    * station is expanded.
    */
-  private fade(full: number): ExpressionSpecification | number {
+  private fade(
+    full: number | ExpressionSpecification
+  ): ExpressionSpecification | number {
     if (this.expanded !== null) {
       return full;
     }
@@ -586,6 +622,25 @@ export class StationInternalsLayers {
       this.options.fadeMax ?? STATION_INTERNALS_ZOOM_MAX,
       full,
     ] as unknown as ExpressionSpecification;
+  }
+
+  /** `full` for the lines that touch the focused stop, less for the others. */
+  private dim(full: number): number | ExpressionSpecification {
+    if (this.focusedStop === null) {
+      return full;
+    }
+    const id = inList(this.focusedStop);
+    const touched = this.data.pathways.features.some(({ properties }) =>
+      properties.stop_ids.includes(id)
+    );
+    return touched
+      ? ([
+          'case',
+          ['in', id, ['get', 'stop_ids']],
+          full,
+          full * PATHWAY_DIMMED,
+        ] as unknown as ExpressionSpecification)
+      : full;
   }
 
   private fadeMin(): number {
@@ -625,13 +680,15 @@ export class StationInternalsLayers {
   }
 
   /** The paint properties the fade drives, per layer. */
-  private opacityPaint(): Array<[string, FadedProperty, number]> {
+  private opacityPaint(): Array<
+    [string, FadedProperty, number | ExpressionSpecification]
+  > {
     return [
       [STATION_GROUND_FILL_LAYER, 'fill-opacity', GROUND_FILL_OPACITY],
       [STATION_GROUND_LINE_LAYER, 'line-opacity', GROUND_LINE_OPACITY],
-      [PATHWAYS_CASING_LAYER, 'line-opacity', PATHWAY_CASING_OPACITY],
-      [PATHWAYS_CORE_LAYER, 'line-opacity', 1],
-      [PATHWAYS_ICONS_LAYER, 'icon-opacity', 1],
+      [PATHWAYS_CASING_LAYER, 'line-opacity', this.dim(PATHWAY_CASING_OPACITY)],
+      [PATHWAYS_CORE_LAYER, 'line-opacity', this.dim(1)],
+      [PATHWAYS_ICONS_LAYER, 'icon-opacity', this.dim(1)],
       [PATHWAYS_CLICKAREA_LAYER, 'line-width', PATHWAY_HIT_WIDTH_PX],
       [STATION_STACKS_LAYER, 'icon-opacity', 1],
     ];
@@ -720,7 +777,7 @@ export class StationInternalsLayers {
             width,
             PATHWAY_CASING_EXTRA_PX,
           ] as unknown as ExpressionSpecification,
-          'line-opacity': this.fade(PATHWAY_CASING_OPACITY),
+          'line-opacity': this.fade(this.dim(PATHWAY_CASING_OPACITY)),
         },
       },
       before
@@ -737,7 +794,7 @@ export class StationInternalsLayers {
             ({ category }) => PATHWAY_CATEGORY_STYLES[category].color
           ),
           'line-width': width,
-          'line-opacity': this.fade(1),
+          'line-opacity': this.fade(this.dim(1)),
         },
       },
       before
@@ -789,7 +846,7 @@ export class StationInternalsLayers {
             1.7,
           ] as unknown as ExpressionSpecification,
         },
-        paint: { 'icon-opacity': this.fade(1) },
+        paint: { 'icon-opacity': this.fade(this.dim(1)) },
       },
       this.options.pathwaysBefore()
     );

@@ -12,6 +12,7 @@ import type { LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
 import { roundedHull } from '../src/map/station-hull';
 import {
+  PATHWAYS_ICONS_LAYER,
   PATHWAYS_SOURCE,
   STATION_INTERNALS_LAYERS,
   STATION_STACKS_LAYER,
@@ -181,6 +182,7 @@ describe('lines and stacks', () => {
       {
         pathway_id: 'stairs',
         pathway_ids: '["stairs"]',
+        stop_ids: '["a1","b1"]',
         count: 1,
         station_id: 'S',
         pathway_mode: 2,
@@ -189,6 +191,7 @@ describe('lines and stacks', () => {
       {
         pathway_id: 'walk1',
         pathway_ids: '["walk1","walk2","walk3"]',
+        stop_ids: '["a1","a2","b1","b2"]',
         count: 2,
         station_id: 'S',
         pathway_mode: 1,
@@ -352,6 +355,31 @@ describe('StationInternalsLayers', () => {
     sources.clear();
     internals.addLayers();
     assert.ok(badge().includes(LIFT));
+  });
+
+  it('dims the lines that miss the focused stop, unless all of them do', () => {
+    const { internals, layers, sources } = setUp();
+    const dimmed = () =>
+      [...layers]
+        .filter(([, { paint }]) => JSON.stringify(paint).includes('"stop_ids"'))
+        .map(([id]) => id);
+    const LINES = ['pathways-casing', 'pathways-core', PATHWAYS_ICONS_LAYER];
+    internals.setFocusedStop('a2');
+    assert.deepEqual(dimmed(), LINES);
+    internals.setExpandedStation('S');
+    assert.deepEqual(dimmed(), LINES);
+    layers.clear();
+    sources.clear();
+    internals.addLayers();
+    assert.deepEqual(dimmed(), LINES);
+    internals.setFocusedStop('c');
+    assert.deepEqual(dimmed(), []);
+    internals.setData(
+      buildStationInternals(STATION, [...ROWS, row('way', 'c', 'a1')])
+    );
+    assert.deepEqual(dimmed(), LINES);
+    internals.setFocusedStop(null);
+    assert.deepEqual(dimmed(), []);
   });
 
   it('narrows every layer to the expanded station, and removes them all', () => {
