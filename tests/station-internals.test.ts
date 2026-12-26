@@ -19,7 +19,6 @@ import {
   STATION_STACKS_LAYER,
   StationInternalsLayers,
   buildStationInternals,
-  connectionsOf,
   sharedMode,
 } from '../src/map/station-internals';
 import { buildStopCoordResolver } from '../src/gtfs/stop-coords';
@@ -230,6 +229,12 @@ describe('lines and stacks', () => {
     assert.ok(Math.abs(north[0] + north[1]) < 0.05);
   });
 
+  it('bows two opposite escalators apart, not two opposite stairs', () => {
+    const count = (mode: string) =>
+      linesOf(row('1', 'a1', 'b1', mode), row('2', 'b1', 'a1', mode)).length;
+    assert.deepEqual(['2', '3', '4', '5'].map(count), [1, 2, 2, 1]);
+  });
+
   it('draws three or more as one straight line with their number', () => {
     for (const more of [[], [row('lift', 'a1', 'b1', '5')]]) {
       const [line, ...others] = linesOf(
@@ -300,24 +305,6 @@ describe('lines and stacks', () => {
       ).map(({ stop_ids, count }) => [stop_ids, count]);
     assert.deepEqual(stacks('x'), []);
     assert.deepEqual(stacks('x', 'y'), [['["T","x","y"]', 2]]);
-  });
-
-  it('joins a row to the way back only', () => {
-    const count = (...ends: string[]) =>
-      connectionsOf(
-        ends.map((end) => ({
-          ...row('p', end[0], end[1], end[2]),
-          is_bidirectional: end[3] ?? '',
-        }))
-      ).length;
-    assert.equal(count('ab'), 1);
-    assert.equal(count('ab', 'ba'), 1);
-    assert.equal(count('ab', 'ab'), 2);
-    assert.equal(count('ab', 'ba', 'ab'), 2);
-    assert.equal(count('ab', 'ab', 'ba', 'ba'), 2);
-    assert.equal(count('ab', 'cb', 'bc', 'ac'), 3);
-    assert.equal(count('ab1', 'ba2'), 2);
-    assert.equal(count('ab11', 'ba10'), 2);
   });
 });
 

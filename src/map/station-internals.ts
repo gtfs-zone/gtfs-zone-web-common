@@ -20,8 +20,7 @@ import {
   type CoordStop,
   type PathwayEdge,
 } from '../gtfs/stop-coords';
-import { pairPathways } from '../gtfs/station/station-graph';
-import type { PathwayRow } from '../gtfs/station/station-rows';
+import { pathwayConnections } from '../gtfs/pathway-connections';
 import { resolveThemeColor } from '../util/theme-color';
 import {
   PATHWAY_COUNT_IMAGE_PREFIX,
@@ -143,7 +142,7 @@ export interface PathwayLine {
   pathway_ids: string;
   /** JSON array of the stops its rows start and end at, sorted. */
   stop_ids: string;
-  /** Connections, see `connectionsOf`. */
+  /** Connections, see `pathwayConnections`. */
   count: number;
   station_id: string;
   /** Of several modes the one that gives the color, see `sharedMode`. */
@@ -196,31 +195,6 @@ const inList = (id: string): string => JSON.stringify(id);
 
 const modeOf = ({ pathway_mode }: InternalsPathway): number =>
   Number(pathway_mode) || 1;
-
-/**
- * The rows of each way through `rows`, both in the order of their ids. A feed often writes one way once
- * per direction: the two rows are one connection, as in the station diagram.
- */
-export function connectionsOf(
-  rows: readonly InternalsPathway[]
-): InternalsPathway[][] {
-  const text = (value: unknown) => String(value ?? '');
-  const sorted = [...rows].sort((a, b) => (idOf(a) < idOf(b) ? -1 : 1));
-  const given = new Map<PathwayRow, InternalsPathway>(
-    sorted.map((row) => [
-      {
-        from_stop_id: text(row.from_stop_id),
-        to_stop_id: text(row.to_stop_id),
-        pathway_mode: String(modeOf(row)),
-        is_bidirectional: text(row.is_bidirectional),
-      },
-      row,
-    ])
-  );
-  return pairPathways([...given.keys()]).map(({ row, back }) =>
-    (back ? [row, back] : [row]).map((key) => given.get(key)!)
-  );
-}
 
 /**
  * The mode that a line of all `rows` is drawn as: theirs, or one of the category
@@ -278,7 +252,9 @@ function drawPathways(
 
   const lines: StationInternalsData['pathways']['features'] = [];
   for (const { a, b, members } of pairs.values()) {
-    const connections = connectionsOf(members);
+    const connections = pathwayConnections(
+      members.sort((one, two) => (idOf(one) < idOf(two) ? -1 : 1))
+    ).map(({ row, back }) => (back ? [row, back] : [row]));
     const shared = connections.length >= SHARED_LINE_MIN;
     const drawn = shared ? [connections.flat()] : connections;
     const paths = fanPathways(
