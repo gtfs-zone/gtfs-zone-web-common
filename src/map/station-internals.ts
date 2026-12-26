@@ -21,11 +21,13 @@ import {
   type PathwayEdge,
 } from '../gtfs/stop-coords';
 import { pathwayConnections } from '../gtfs/pathway-connections';
-import { resolveThemeColor } from '../util/theme-color';
+import { CASING_PX, FADED, HIT_PX, PATHWAY_LINE } from '../marks/tokens';
+import { mapAccent, mapGround } from './basemap-control';
 import {
   PATHWAY_COUNT_IMAGE_PREFIX,
   STACK_IMAGE_PREFIX,
   ensureMapIcons,
+  pathwayIconSize,
 } from './icons';
 import {
   PATHWAY_ICONS_CLEAR_ZOOM,
@@ -41,6 +43,7 @@ import {
   PATHWAY_CATEGORY_STYLES,
   PATHWAY_ICON_INK,
   PATHWAY_MODE_STYLES,
+  pathwayCasing,
   type PathwayModeStyle,
 } from './pathway-style';
 import { roundedHull } from './station-hull';
@@ -59,6 +62,7 @@ export const STATION_STACKS_LAYER = 'station-stacks';
 type FadedProperty =
   'fill-opacity' | 'line-opacity' | 'icon-opacity' | 'line-width';
 
+const PATHWAYS_FOCUS_LAYER = 'pathways-focus';
 const PATHWAYS_CASING_LAYER = 'pathways-casing';
 const PATHWAYS_CORE_LAYER = 'pathways-core';
 
@@ -66,6 +70,7 @@ const PATHWAYS_CORE_LAYER = 'pathways-core';
 export const STATION_INTERNALS_LAYERS: readonly string[] = [
   STATION_GROUND_FILL_LAYER,
   STATION_GROUND_LINE_LAYER,
+  PATHWAYS_FOCUS_LAYER,
   PATHWAYS_CASING_LAYER,
   PATHWAYS_CORE_LAYER,
   PATHWAYS_ICONS_LAYER,
@@ -78,17 +83,6 @@ const GROUND_BUFFER_M = 14;
 const GROUND_COLOR = '#8ea3bd';
 const GROUND_FILL_OPACITY = 0.22;
 const GROUND_LINE_OPACITY = 0.45;
-
-const PATHWAY_WIDTH_PX = 2.5;
-const PATHWAY_FOCUSED_WIDTH_PX = 5;
-const PATHWAY_CASING_EXTRA_PX = 2;
-const PATHWAY_CASING_COLOR = '#0f172a';
-const PATHWAY_CASING_OPACITY = 0.6;
-const PATHWAY_HIT_WIDTH_PX = 16;
-/** Makes the badge of a place as high as the icon of a pathway. */
-const MIXED_BADGE_SCALE = 0.8;
-/** What is left of a line that does not touch the focused stop. */
-const PATHWAY_DIMMED = 0.25;
 
 /** Up and to the right, on the rim of a stop's marker and of a station's. */
 const STACK_OFFSET_PX = 11;
@@ -673,7 +667,7 @@ export class StationInternalsLayers {
           'case',
           ['in', id, ['get', 'stop_ids']],
           full,
-          full * PATHWAY_DIMMED,
+          full * FADED,
         ] as unknown as ExpressionSpecification)
       : full;
   }
@@ -721,10 +715,10 @@ export class StationInternalsLayers {
     return [
       [STATION_GROUND_FILL_LAYER, 'fill-opacity', GROUND_FILL_OPACITY],
       [STATION_GROUND_LINE_LAYER, 'line-opacity', GROUND_LINE_OPACITY],
-      [PATHWAYS_CASING_LAYER, 'line-opacity', this.dim(PATHWAY_CASING_OPACITY)],
+      [PATHWAYS_CASING_LAYER, 'line-opacity', this.dim(1)],
       [PATHWAYS_CORE_LAYER, 'line-opacity', this.dim(1)],
       [PATHWAYS_ICONS_LAYER, 'icon-opacity', this.dim(1)],
-      [PATHWAYS_CLICKAREA_LAYER, 'line-width', PATHWAY_HIT_WIDTH_PX],
+      [PATHWAYS_CLICKAREA_LAYER, 'line-width', HIT_PX],
       [STATION_STACKS_LAYER, 'icon-opacity', 1],
     ];
   }
@@ -788,16 +782,39 @@ export class StationInternalsLayers {
       return;
     }
     const before = this.options.pathwaysBefore();
-    const width = [
-      'case',
-      ['boolean', ['feature-state', 'focused'], false],
-      PATHWAY_FOCUSED_WIDTH_PX,
-      PATHWAY_WIDTH_PX,
-    ] as unknown as ExpressionSpecification;
+    const focused = ['boolean', ['feature-state', 'focused'], false];
+    const width = (extra: number) =>
+      [
+        'case',
+        focused,
+        PATHWAY_LINE.focused + extra,
+        PATHWAY_LINE.normal + extra,
+      ] as unknown as ExpressionSpecification;
+    const ground = mapGround(this.map);
     const layout = {
       'line-cap': 'round',
       'line-join': 'round',
     } as const;
+    this.map.addLayer(
+      {
+        id: PATHWAYS_FOCUS_LAYER,
+        type: 'line',
+        source: PATHWAYS_SOURCE,
+        ...this.withFilter(PATHWAYS_FOCUS_LAYER),
+        layout,
+        paint: {
+          'line-color': mapAccent(this.map),
+          'line-width': PATHWAY_LINE.focused + PATHWAY_LINE.accent,
+          'line-opacity': [
+            'case',
+            focused,
+            1,
+            0,
+          ] as unknown as ExpressionSpecification,
+        },
+      },
+      before
+    );
     this.map.addLayer(
       {
         id: PATHWAYS_CASING_LAYER,
@@ -806,13 +823,11 @@ export class StationInternalsLayers {
         ...this.withFilter(PATHWAYS_CASING_LAYER),
         layout,
         paint: {
-          'line-color': PATHWAY_CASING_COLOR,
-          'line-width': [
-            '+',
-            width,
-            PATHWAY_CASING_EXTRA_PX,
-          ] as unknown as ExpressionSpecification,
-          'line-opacity': this.fade(this.dim(PATHWAY_CASING_OPACITY)),
+          'line-color': byMode(({ category }) =>
+            pathwayCasing(category, ground)
+          ),
+          'line-width': width(CASING_PX),
+          'line-opacity': this.fade(this.dim(1)),
         },
       },
       before
@@ -828,7 +843,7 @@ export class StationInternalsLayers {
           'line-color': byMode(
             ({ category }) => PATHWAY_CATEGORY_STYLES[category].color
           ),
-          'line-width': width,
+          'line-width': width(0),
           'line-opacity': this.fade(this.dim(1)),
         },
       },
@@ -858,8 +873,8 @@ export class StationInternalsLayers {
             IS_MIXED,
             [
               'concat',
-              STACK_IMAGE_PREFIX,
-              byMode(({ category }) => PATHWAY_CATEGORY_STYLES[category].color),
+              PATHWAY_COUNT_IMAGE_PREFIX,
+              byMode(({ category }) => category),
               '|',
               ['get', 'count'],
             ],
@@ -878,19 +893,7 @@ export class StationInternalsLayers {
           'icon-ignore-placement': WHEN_CLEAR,
           'icon-padding': 0,
           'icon-rotation-alignment': 'viewport',
-          'icon-size': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            ...[
-              [16, 0.7],
-              [18, 1.1],
-              [20, 1.7],
-            ].flatMap(([zoom, size]) => [
-              zoom,
-              ['case', IS_MIXED, size * MIXED_BADGE_SCALE, size],
-            ]),
-          ] as unknown as ExpressionSpecification,
+          'icon-size': pathwayIconSize(),
         },
         paint: { 'icon-opacity': this.fade(this.dim(1)) },
       },
@@ -910,7 +913,7 @@ export class StationInternalsLayers {
         source: PATHWAYS_SOURCE,
         ...this.withFilter(PATHWAYS_CLICKAREA_LAYER),
         paint: {
-          'line-width': this.fade(PATHWAY_HIT_WIDTH_PX),
+          'line-width': this.fade(HIT_PX),
           'line-opacity': 0,
         },
       },
@@ -933,10 +936,7 @@ export class StationInternalsLayers {
       'icon-image': [
         'concat',
         STACK_IMAGE_PREFIX,
-        byFocus(
-          () => resolveThemeColor('--color-primary', '#3b82f6'),
-          PATHWAY_ICON_INK
-        ),
+        byFocus(() => mapAccent(this.map), PATHWAY_ICON_INK),
         '|',
         ['get', 'count'],
       ] as unknown as ExpressionSpecification,
