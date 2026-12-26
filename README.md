@@ -155,13 +155,14 @@ are absent. Unused exports warn; `--strict` makes them fatal.
 
 ## Layout
 
-Four peers, organised by domain rather than by the `modules/utils/types` split
+Five peers, organised by domain rather than by the `modules/utils/types` split
 the apps use:
 
 ```
 src/ui/     chrome that knows nothing about GTFS
 src/gtfs/   the transit domain, including its own rendering
 src/map/    everything that imports maplibre-gl
+src/marks/  how stops, pathways and lines look, for the map and the page
 src/util/   pure, domain-free
 src/testing/  Playwright and Vitest presets and helpers (plain JS, see Test kit)
 fixtures/   feeds and basemap the test kit serves, pinned in SHA256SUMS
@@ -364,6 +365,9 @@ and `hidden` and `flex` on it.
 
 How it is made, for whoever changes it:
 
+- The layers show the same objects as the map, so nodes, pathways, icons, names
+  and their selected, hovered and faded states come from `marks/` too, in the
+  sizes the map has at zoom 18 (`diagram-svg.ts`).
 - `station-graph.ts` relates the rows: neighbours, directions, ways off a level.
   A pathway published once per direction is one connection with two rows.
   `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
@@ -519,6 +523,42 @@ in two pages:
 the month grid from a text input, `mountCalendar(container, options)` renders
 it open in place and returns `{ value(), update(changes) }`.
 
+## Marks
+
+`src/marks/` is the one source of how a stop, a pathway and a line look, on the
+map, in lists and keys and in the station diagram. It imports neither MapLibre
+nor the DOM.
+
+- A mark is, from outside in: a pale edge, an ink outline, a flat inside, an ink
+  glyph. A place is round. A pathway is a rounded square on its line, and wider
+  with the number of connections. A generic node is a plain dot, a boarding area
+  is half filled, and a stop without a location of its own has a dashed outline.
+- A line is a core in a casing of a pixel a side, both at full opacity. A dashed
+  line has no casing, and a colour that holds by itself.
+- No state is told by colour alone: added, changed and removed have a sign.
+- Colours follow the ground of the basemap (`MapGround`), not the page theme.
+
+Every mark holds on every ground: 3:1 against each area of both vector basemaps,
+4.5:1 for text (WCAG 2.2). `tests/marks-contrast.test.ts` checks it against
+`fixtures/basemap-grounds.json`, which `pnpm fixtures:grounds` reads from the
+styles in `fixtures/basemap/`. What is faded on purpose (`FADED`) is exempt.
+
+| module                | what it gives                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `marks/tokens`        | colours by ground, sizes by role and zoom, widths, `FADED`, `HIT_PX`                                                                   |
+| `marks/contrast`      | `casingFor(color, ground)` for a line, `onGround(color, ground)` for a colour without a casing, `textOn(fill)`                         |
+| `marks/glyphs`        | the glyph paths, and the mark of a `location_type` and a `pathway_mode`                                                                |
+| `marks/shapes`        | a mark as shapes on a 24 unit grid                                                                                                     |
+| `marks/svg`           | `stopIcon(location_type, { located, ring })`, `pathwayIcon(mode, count)`, `signIcon(state)`, `objectIcon(kind)`: icons with equal room |
+| `marks/canvas`        | `paintShapes(context, shapes)`                                                                                                         |
+| `map/basemap-control` | `mapGround(map)`, and `mapAccent(map)`, the theme's colour where it holds on the basemap                                               |
+
+On a map with a `StopMarkerLayers`, `stopImageId` and `signImageId` from
+`map/stop-marker-style` name the pictures of single marks, in any state.
+`pathwayKeyRows()` from `gtfs/map-key` gives the key rows of the pathways. A route
+feature carries `routeCasings(color)`, and `routeCasingColor(ground)` from
+`map/layer-specs` picks the one to draw.
+
 ## Stop markers
 
 One look for stops and stations on every map. An app gives data and states, and
@@ -546,9 +586,9 @@ maxzoom)`, which leaves names and badges out of the zooms that do not draw
 const stops = new StopMarkerLayers(map, { source: 'stops', sourceLayer });
 stops.addTo(beforeId); // again after every basemap change
 stops.setStopCount(n); // a small feed shows its stops at any zoom
-stops.setFocused(id); // halo, and above the others
-stops.setHovered(ids); // fainter halo, costs no tile layout
-stops.setSpotlight(ids); // dims the others; null ends it
+stops.setFocused(id); // a filled ring around it, and above the others
+stops.setHovered(ids); // a thin ring, costs no tile layout
+stops.setSpotlight(ids); // fades the others; null ends it
 stops.setKept(ids); // drawn whatever the zoom and the spotlight
 stops.setFilter(filter);
 stops.refreshTheme(); // from the theme controller
@@ -576,7 +616,8 @@ Images drawn on demand register a prefix with `drawMissingImages` from
 
 - Route badge: the route's short name in a pill of the route colour against
   each vehicle, from zoom 15. No wiring.
-- Delay ring: the vehicle's outer ring in the `formatDelay` colours.
+- Delay ring: the vehicle's outer ring in the `formatDelay` colours, in a thin
+  outline.
   `setVehicleDelaySource(fn)` gives each vehicle's delay in seconds (the
   viewer passes `RtIndex.delayForVehicle`); without it the ring stays dark.
 - Stop alerts: a square marker over each drawn stop an active alert names,

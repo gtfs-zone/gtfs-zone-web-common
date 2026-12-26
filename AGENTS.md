@@ -13,9 +13,10 @@ pnpm run check:exports  # flag exports no consumer imports
 
 ## Architecture
 
-Four peers by domain, not the apps' `modules/utils/types` split: `src/ui/`
+Five peers by domain, not the apps' `modules/utils/types` split: `src/ui/`
 (chrome with no GTFS), `src/gtfs/` (the transit domain, including its
-rendering), `src/map/` (everything importing maplibre-gl), `src/util/` (pure).
+rendering), `src/map/` (everything importing maplibre-gl), `src/marks/` (how
+things look), `src/util/` (pure).
 The public surface, the app shell and the four edits a consumer needs are in
 [README.md](README.md).
 
@@ -41,9 +42,15 @@ The public surface, the app shell and the four edits a consumer needs are in
   (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
   `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
+- `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
+  pathways and lines, for the map, lists, keys and the station diagram
+  ([README.md](README.md#marks)). No other module draws its own copy or has a hex
+  of its own for them. A feed's colour gets its casing from `casingFor`, any
+  other coloured line goes through `onGround`; `tests/marks-contrast.test.ts`
+  holds the contrast.
 - Stops and stations look the same on every map. `gtfs/stop-markers.ts` makes
-  the feature properties, `map/stop-marker-style.ts` holds every size, colour
-  and zoom as plain layer specs, `map/stop-marker-layers.ts` puts them on a map
+  the feature properties, `map/stop-marker-style.ts` makes plain layer specs from
+  `marks/`, `map/stop-marker-layers.ts` puts them on a map
   ([README.md](README.md#stop-markers)). No app sets a paint value of its own. A
   ramp that reads a feature or its state needs whole zooms as its stops, since
   MapLibre samples it only there (`tests/stop-marker-style.test.ts`). A map has

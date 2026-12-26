@@ -135,7 +135,7 @@ describe('stopMarkers', () => {
     const at = ['Bus', 'E', 'D', 'C', 'B', 'Red', 'Ferry'];
     assert.equal(
       markers([['S', 1, '', at]], lines).get('S')?.badges,
-      'Red~DA291C|B~00843D|C~00843D|Ferry~008EAA|+3'
+      'Red~DA291C|B~00843D|C~00843D|Ferry~008EAA~FFFFFF|+3'
     );
   });
 

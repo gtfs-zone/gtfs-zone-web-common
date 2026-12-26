@@ -25,15 +25,15 @@ import {
   type StopLine,
   type StopMarker,
 } from '../stop-markers';
+import type { RouteCasings } from '../route-colors';
 import { routeGeometries, routesAtStops } from './feed-queries';
 import { extendBBox, unionBBox, type BBox } from '../../util/bbox';
 
 export type TileLayer = 'routes' | 'stops';
 
 /** How the main thread draws a route: its resolved colors and paint order. */
-export interface RouteTileStyle {
+export interface RouteTileStyle extends RouteCasings {
   color: string;
-  colorDark: string;
   sortKey: number;
 }
 
@@ -257,7 +257,8 @@ export class MapTiles {
         properties: {
           route_id: g.routeId,
           color: style.color,
-          colorDark: style.colorDark,
+          casingLight: style.casingLight,
+          casingDark: style.casingDark,
           sortKey: style.sortKey,
         },
       };
