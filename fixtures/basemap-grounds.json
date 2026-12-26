@@ -1,0 +1,28 @@
+{
+  "grounds": {
+    "light": {
+      "land": "#f2f3f0",
+      "park": "#e6e9e5",
+      "water": "#c2c8ca",
+      "wood": "#dce0dc",
+      "building": "#eaeae5",
+      "minor road": "#e2e2e2",
+      "major road": "#ffffff"
+    },
+    "dark": {
+      "land": "#0c0c0c",
+      "park": "#202020",
+      "water": "#1b1b1d",
+      "wood": "#141414",
+      "building": "#0a0a0a",
+      "minor road": "#171717",
+      "major road": "#121212"
+    }
+  },
+  "accents": {
+    "light": "#422ad5",
+    "dark": "#605dff",
+    "cupcake": "#44ebd3",
+    "night": "#3abdf7"
+  }
+}
