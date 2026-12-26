@@ -1,9 +1,12 @@
 /**
- * Which rows of `pathways.txt` are one way through a station. A feed often
- * writes a way once per direction, and those two rows are one connection
- * wherever pathways are drawn, counted or listed. Escalators and moving
- * sidewalks run one way each, so there two opposite rows are two machines.
+ * Which rows of `pathways.txt` are one way through a station, and which ways are
+ * one line in a drawing. A feed often writes a way once per direction, and those
+ * two rows are one connection wherever pathways are drawn, counted or listed.
+ * Escalators and moving sidewalks run one way each, so there two opposite rows
+ * are two machines.
  */
+
+import { modeMark } from '../marks/glyphs';
 
 /** The pathways.txt columns that decide it. */
 export interface ConnectedRow {
@@ -20,6 +23,9 @@ export interface PathwayConnection<T> {
   /** The row back, when each direction is published on its own. */
   back: T | null;
 }
+
+/** From this many connections between two places on, they share one line. */
+const SHARED_LINE_MIN = 3;
 
 const MOVING_SIDEWALK = 3;
 const ESCALATOR = 4;
@@ -71,6 +77,49 @@ export function pathwayConnections<T extends ConnectedRow>(
   return found
     .sort((a, b) => a.index - b.index)
     .map(({ connection }) => connection);
+}
+
+/**
+ * The lines that the connections between the same two places are drawn as: one,
+ * two side by side, or one for all of them with their number.
+ */
+export const drawnLines = <T>(connections: readonly T[]): T[][] =>
+  connections.length >= SHARED_LINE_MIN
+    ? [[...connections]]
+    : connections.map((connection) => [connection]);
+
+/** The rows of a line, the way back of each connection included. */
+export const rowsOfLine = <T>(line: readonly PathwayConnection<T>[]): T[] =>
+  line.flatMap(({ row, back }) => (back ? [row, back] : [row]));
+
+/** The ids of rows as every drawing reports them: sorted, without empty ones. */
+export const pathwayIds = (rows: readonly ConnectedRow[]): string[] =>
+  rows
+    .map(({ pathway_id }) => text(pathway_id))
+    .filter(Boolean)
+    .sort();
+
+/** Whether it can be walked from its first row's start to its end alone. */
+export const isOneWay = ({
+  row,
+  back,
+}: PathwayConnection<ConnectedRow>): boolean =>
+  !back && text(row.is_bidirectional) !== '1';
+
+/**
+ * The mode that a line of all `rows` is drawn as: theirs, or one of the category
+ * they share, or a walkway.
+ */
+export function sharedMode(rows: readonly ConnectedRow[]): {
+  pathway_mode: number;
+  is_mixed: boolean;
+} {
+  const modes = [...new Set(rows.map(modeOf))].sort((a, b) => a - b);
+  const categories = new Set(modes.map((mode) => modeMark(mode).category));
+  return {
+    pathway_mode: categories.size === 1 ? modes[0] : 1,
+    is_mixed: modes.length > 1,
+  };
 }
 
 /** The other row of the connection that this pathway is in, if it has one. */

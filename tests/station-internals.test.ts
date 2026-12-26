@@ -19,8 +19,8 @@ import {
   STATION_STACKS_LAYER,
   StationInternalsLayers,
   buildStationInternals,
-  sharedMode,
 } from '../src/map/station-internals';
+import { sharedMode } from '../src/gtfs/pathway-connections';
 import { buildStopCoordResolver } from '../src/gtfs/stop-coords';
 
 const M_PER_DEG_LAT = 110540;
@@ -256,6 +256,23 @@ describe('lines and stacks', () => {
     }
   });
 
+  it('has an arrow where all of a line is walked one way', () => {
+    const arrow = (...rows: ReturnType<typeof row>[]) =>
+      linesOf(...rows).map(({ properties }) => properties.arrow_zoom);
+    const both = { ...row('1', 'a1', 'b1'), is_bidirectional: '1' };
+    const up = (id: string) => row(id, 'a1', 'b1', '4');
+    const down = row('9', 'b1', 'a1', '4');
+    assert.deepEqual(arrow(both), [undefined]);
+    assert.deepEqual(arrow(row('1', 'a1', 'b1'), row('2', 'b1', 'a1')), [
+      undefined,
+    ]);
+    // 20 m on each side of the middle are more than 30 px from there on.
+    assert.deepEqual(arrow(up('1')), [17]);
+    assert.deepEqual(arrow(up('1'), down), [17, 17]);
+    assert.deepEqual(arrow(up('1'), up('2'), up('3')), [17]);
+    assert.deepEqual(arrow(up('1'), up('2'), down), [undefined]);
+  });
+
   it('colours a shared line by the category its modes share', () => {
     const modes = (...list: string[]) =>
       sharedMode(list.map((mode) => row('p', 'a1', 'b1', mode)));
@@ -331,6 +348,7 @@ function fakeMap() {
   const layers = new Map<string, LayerSpecification>();
   const sources = new Map<string, { setData: () => void }>();
   const focused = new Set<string>();
+  const hovered = new Set<string>();
   const map = {
     hasImage: () => true,
     setMissingStyleImageResolver: () => undefined,
@@ -350,32 +368,42 @@ function fakeMap() {
       Object.assign(layers.get(id)!, { minzoom }),
     setFeatureState: (
       { source, id }: { source: string; id: string },
-      state: { focused: boolean }
+      state: { focused?: boolean; hovered?: boolean }
     ) => {
       assert.equal(source, PATHWAYS_SOURCE);
-      if (state.focused) {
-        focused.add(id);
+      const isHover = state.hovered !== undefined;
+      const held = isHover ? hovered : focused;
+      if (isHover ? state.hovered : state.focused) {
+        held.add(id);
       } else {
-        focused.delete(id);
+        held.delete(id);
       }
     },
   };
-  return { map: map as unknown as MapLibreMap, layers, sources, focused };
+  return {
+    map: map as unknown as MapLibreMap,
+    layers,
+    sources,
+    focused,
+    hovered,
+  };
 }
 
 describe('StationInternalsLayers', () => {
   const setUp = () => {
     const fake = fakeMap();
+    const touched: Array<readonly string[] | null> = [];
     const internals = new StationInternalsLayers(fake.map, {
       groundBefore: () => undefined,
       pathwaysBefore: () => undefined,
       clickable: true,
+      onTouched: (stop_ids) => touched.push(stop_ids),
     });
     internals.setData(buildStationInternals(STATION, ROWS));
     internals.addLayers();
     const badge = () =>
       JSON.stringify(fake.layers.get(STATION_STACKS_LAYER)!.layout);
-    return { ...fake, internals, badge };
+    return { ...fake, internals, badge, touched };
   };
   const LIFT = JSON.stringify('["a1","a2"]');
 
@@ -417,29 +445,64 @@ describe('StationInternalsLayers', () => {
     assert.ok(badge().includes(LIFT));
   });
 
-  it('dims the lines that miss the focused stop, unless all of them do', () => {
-    const { internals, layers, sources } = setUp();
+  it('dims what an open stop or pathway does not touch, if anything is left', () => {
+    const { internals, layers, sources, touched } = setUp();
     const dimmed = () =>
       [...layers]
-        .filter(([, { paint }]) => JSON.stringify(paint).includes('"stop_ids"'))
+        .filter(([, { paint }]) => JSON.stringify(paint).includes('"literal"'))
         .map(([id]) => id);
-    const LINES = ['pathways-casing', 'pathways-core', PATHWAYS_ICONS_LAYER];
+    const FADED = [
+      'pathways-casing',
+      'pathways-core',
+      'pathways-arrows',
+      PATHWAYS_ICONS_LAYER,
+      STATION_STACKS_LAYER,
+    ];
     internals.setFocusedStop('a2');
-    assert.deepEqual(dimmed(), LINES);
+    assert.deepEqual(dimmed(), FADED);
+    assert.deepEqual(touched.at(-1), ['a1', 'a2', 'b1', 'b2']);
     internals.setExpandedStation('S');
-    assert.deepEqual(dimmed(), LINES);
+    assert.deepEqual(dimmed(), FADED);
     layers.clear();
     sources.clear();
     internals.addLayers();
-    assert.deepEqual(dimmed(), LINES);
+    assert.deepEqual(dimmed(), FADED);
+    for (const alone of ['c', 'S']) {
+      internals.setFocusedStop(alone);
+      assert.deepEqual(dimmed(), []);
+      assert.equal(touched.at(-1), null);
+    }
     internals.setFocusedStop('c');
-    assert.deepEqual(dimmed(), []);
     internals.setData(
       buildStationInternals(STATION, [...ROWS, row('way', 'c', 'a1')])
     );
-    assert.deepEqual(dimmed(), LINES);
+    assert.deepEqual(dimmed(), FADED);
+    assert.deepEqual(touched.at(-1), ['a1', 'c']);
     internals.setFocusedStop(null);
     assert.deepEqual(dimmed(), []);
+    internals.setFocusedPathway('way');
+    assert.deepEqual(dimmed(), FADED);
+    assert.deepEqual(touched.at(-1), ['a1', 'c']);
+    internals.setFocusedPathway('gone');
+    assert.deepEqual(dimmed(), []);
+  });
+
+  it('counts a boarding area and its platform as touching', () => {
+    const { internals, touched } = setUp();
+    const area = { ...node('area', 25), parent_station: 'a1' };
+    internals.setData(buildStationInternals([...STATION, area], []));
+    internals.setFocusedStop('area');
+    assert.deepEqual(touched.at(-1), ['a1', 'area']);
+    internals.setFocusedStop('a1');
+    assert.deepEqual(touched.at(-1), ['a1', 'area']);
+  });
+
+  it('marks the line of any row that is pointed at', () => {
+    const { internals, hovered } = setUp();
+    internals.setHoveredPathway('walk3');
+    assert.deepEqual([...hovered], ['stairs']);
+    internals.setHoveredPathway('lift');
+    assert.deepEqual([...hovered], []);
   });
 
   it('narrows every layer to the expanded station, and removes them all', () => {

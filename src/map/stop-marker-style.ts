@@ -157,6 +157,7 @@ const IS_STOP = isKind(STOP_KIND.stop);
 const IS_ENTRANCE = isKind(STOP_KIND.entrance);
 const IS_INSIDE = ['>=', KIND, STOP_KIND.platform];
 const IS_NODE = isKind(STOP_KIND.node);
+const IS_NAMED_INSIDE = isKind(STOP_KIND.platform, STOP_KIND.entrance);
 const IS_UNLOCATED = ['==', ['get', 'unlocated'], true];
 /** Drawn as a picture at every zoom, not as circles. */
 const IS_GLYPH = [
@@ -371,7 +372,7 @@ const STOP_TEXT: Array<[number, number]> = [
 ];
 
 /** What both the names and the selected stop's name have in common. */
-function nameLayout(ground: MapGround) {
+function nameLayout(ground: MapGround, isSelected = false) {
   const name = ['format', ['get', 'name'], {}];
   const badges = [
     'image',
@@ -384,7 +385,8 @@ function nameLayout(ground: MapGround) {
     name,
   ];
   const none = ['format', '', {}];
-  const at = (station: unknown, stop: unknown, entrance: unknown) => [
+  /* Generic nodes and boarding areas have a name only while selected. */
+  const at = (station: unknown, stop: unknown, inside: unknown) => [
     'case',
     ['!', ['has', 'name']],
     none,
@@ -392,9 +394,8 @@ function nameLayout(ground: MapGround) {
     station,
     IS_STOP,
     stop,
-    IS_ENTRANCE,
-    entrance,
-    none,
+    ...(isSelected ? [] : [['!', IS_NAMED_INSIDE], none]),
+    inside,
   ];
   /** Distance in em from the middle that clears the marker until the next zoom. */
   const clear = (
@@ -737,7 +738,7 @@ export function stopMarkerLayers(
         [
           'any',
           IS_STOP,
-          ['all', IS_ENTRANCE, ['>=', ['zoom'], ENTRANCE_NAME_ZOOM]],
+          ['all', IS_NAMED_INSIDE, ['>=', ['zoom'], ENTRANCE_NAME_ZOOM]],
         ],
         ['has', 'name'],
         ...others
@@ -746,7 +747,15 @@ export function stopMarkerLayers(
       minzoom: STOP_NAME_ZOOM,
       layout: {
         ...names,
-        'symbol-sort-key': expr(['case', IS_STOP, 0, 1]),
+        'symbol-sort-key': expr([
+          'match',
+          KIND,
+          STOP_KIND.stop,
+          0,
+          STOP_KIND.platform,
+          1,
+          2,
+        ]),
       },
       paint: { ...namePaint(ground), 'text-opacity': nameOpacity },
     },
@@ -772,7 +781,7 @@ export function stopMarkerLayers(
     {
       ...base('focus-name', isFocused),
       type: 'symbol',
-      layout: { ...names, 'text-allow-overlap': true },
+      layout: { ...nameLayout(ground, true), 'text-allow-overlap': true },
       paint: namePaint(ground),
     },
     {

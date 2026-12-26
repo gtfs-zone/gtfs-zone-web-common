@@ -22,7 +22,14 @@ import {
   type NodeRole,
   type ObjectKind,
 } from './glyphs';
-import { nodeShapes, pathwayShapes, signShapes, type Shape } from './shapes';
+import {
+  arrowShapes,
+  badgeShapes,
+  nodeShapes,
+  pathwayShapes,
+  signShapes,
+  type Shape,
+} from './shapes';
 
 const lightDark = (light: string, dark: string): string =>
   light === dark ? light : `light-dark(${light},${dark})`;
@@ -72,15 +79,39 @@ const placed = (shapes: readonly Shape[], size: number): string => {
 };
 
 /** A node of `size` px inside another drawing, its middle on 0, 0. */
-export const nodeMarkup = (role: NodeRole, size: number): string =>
-  placed(nodeShapes(role, PAGE), size);
+export const nodeMarkup = (
+  role: NodeRole,
+  size: number,
+  ring?: readonly string[]
+): string => placed(nodeShapes(role, { ...PAGE, ring }), size);
 
-/** A pathway's icon inside another drawing, the middle of its glyph on 0, 0. */
+/**
+ * A pathway's icon inside another drawing, the middle of its glyph on 0, 0.
+ * Of several modes it shows the number alone.
+ */
 export const pathwayMarkup = (
   mode: string | number | undefined,
   size: number,
-  count = 1
-): string => placed(pathwayShapes(mode, PAGE, count).shapes, size);
+  count = 1,
+  isMixed = false
+): string => {
+  const { category, glyph } = modeMark(mode);
+  const badge = badgeShapes(category, isMixed ? null : glyph, PAGE, count);
+  return placed(badge.shapes, size);
+};
+
+/** A pathway's arrow inside another drawing, pointing right from 0, 0. */
+export const arrowMarkup = (
+  mode: string | number | undefined,
+  size: number
+): string =>
+  placed(
+    arrowShapes(
+      CATEGORY_COLORS[modeMark(mode).category],
+      pathwayPageCasing(mode)
+    ),
+    size
+  );
 
 /** An icon of its own, centred in the room that every icon of a list gets. */
 function icon(shapes: readonly Shape[], size: number, width = GRID): string {

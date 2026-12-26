@@ -14,9 +14,9 @@ import {
   startLook,
   wholeLook,
 } from '../src/gtfs/station/diagram-look';
-import { ownName } from '../src/gtfs/station/diagram-svg';
+import { chipName } from '../src/gtfs/station/diagram-svg';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
-import type { StopRow } from '../src/gtfs/station/station-rows';
+import type { StationRows, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import { stationOf } from './station-fixture';
 
@@ -154,31 +154,86 @@ test('a long name is complete in both drawings', () => {
   }
 });
 
-test('the station is left out of a name only where that is clear', () => {
-  const names = [
+/** The stops of a station named Porter, by what they are. */
+const PORTER = stationOf({
+  stops: [
+    { ...stop('S', 'Porter', ''), location_type: '1', stop_lat: '52.001' },
+    { ...stop('exit', 'Porter - Red Line'), location_type: '2' },
+    { ...stop('same', 'Porter'), location_type: '2', stop_desc: 'Side door' },
+    { ...stop('track', 'Porter'), location_type: '0', platform_code: '3' },
+    stop('hall', 'Hall'),
+  ].map((each, i) => ({ ...each, stop_lon: `13.00${i}` })),
+  pathways: [
+    way('S', 'exit'),
+    way('track', 'hall'),
+    ...['a', 'b', 'c'].map((id) => ({
+      ...way('hall', 'exit'),
+      pathway_id: id,
+    })),
+    { ...way('exit', 'hall', '4'), pathway_id: 'd', is_bidirectional: '0' },
+  ],
+});
+const layersOf = (rows: StationRows, focus: StationFocus) => {
+  const graph = buildGraph(rows);
+  return layersScene(graph, layoutStation(graph), focus, {
+    width: 1000,
+    height: 700,
+    top: 0,
+    palette,
+    orbit: null,
+    gap: 1,
+    zoom: 1,
+    shapes: null,
+  }).markup;
+};
+const textsIn = (markup: string) =>
+  [
+    ...markup.matchAll(
+      /<text[^>]*font-size="12"[^>]*pointer-events.*?<\/text>/g
+    ),
+  ]
+    .map(([text]) => text.replace(/<[^>]*>/g, ''))
+    .sort();
+
+test('the layers name what the map names, as the feed has it', () => {
+  expect(textsIn(layersOf(PORTER, { type: 'station' }))).toEqual([
+    '3',
+    'Porter',
     'Porter - Red Line',
-    'Porter Square',
-    'Porter & North',
-    'Porter - Lobby',
-    'Lobby',
-  ];
-  const graph = buildGraph(
-    stationOf({
-      stops: [
-        { ...stop('S', 'Porter', ''), location_type: '1' },
-        ...names.map((name) => stop(name, name)),
-      ],
-      pathways: [],
-    })
-  );
-  const { nodes } = layoutStation(graph);
-  expect(names.map((id) => ownName(graph, nodes.get(id)!))).toEqual([
-    'Red Line',
-    'Porter Square',
-    'Porter & North',
-    'Porter - Lobby',
-    'Lobby',
   ]);
+  const open = layersOf(PORTER, { type: 'node', id: 'hall' });
+  expect(textsIn(open)).toEqual(['3', 'Hall', 'Porter', 'Porter - Red Line']);
+  const { nodes } = layoutStation(buildGraph(PORTER));
+  const graph = buildGraph(PORTER);
+  // In the graph all nodes have to be told from each other.
+  expect(chipName(graph, nodes.get('same')!)).toBe('Side door');
+  expect(chipName(graph, nodes.get('exit')!)).toBe('Porter - Red Line');
+});
+
+test('three and more between two nodes are one line that has all their ids', () => {
+  const all = '[&quot;a&quot;,&quot;b&quot;,&quot;c&quot;,&quot;d&quot;]';
+  const graph = buildGraph(PORTER);
+  const drawings = [
+    layersOf(PORTER, { type: 'station' }),
+    graphScene(
+      graph,
+      layoutStation(graph),
+      { type: 'station' },
+      {
+        ...pane,
+        palette,
+        expanded: new Set(),
+      }
+    ).markup,
+  ];
+  // In the graph the hall and the exit are one box, joined by walkways.
+  expect(drawings[0]).toContain(`data-pathways="${all}"`);
+  const lines = (count: number) => {
+    const pathways = PORTER.pathways.slice(2, 2 + count);
+    const markup = layersOf({ ...PORTER, pathways }, { type: 'station' });
+    return [...markup.matchAll(/<g fill="none"[^>]*data-pathway=/g)].length;
+  };
+  expect([1, 2, 3, 4].map(lines)).toEqual([1, 2, 1, 1]);
 });
 
 test('the legend has what the station has', () => {

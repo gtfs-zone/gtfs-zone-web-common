@@ -335,10 +335,14 @@ turned, or as a graph. `DiagramView` is the pane:
 
 ```ts
 const view = new DiagramView(element, {
-  onSelect: (focus) => {}, // what was clicked; null for empty space
+  onSelect: (focus, pathway_ids) => {}, // what was clicked; null for empty space
+  onSelectLevel: (level_id) => {}, // optional: levels are buttons with it only
+  onHover: (focus, pathway_ids) => {}, // optional: what is pointed at, or null
+  hasTips: true, // false for a host whose map has no tooltips
   top: 0, // pixels at the top that the host's own controls cover
 });
-view.show({ kind, rows, key, focus, shapes, notice });
+view.show({ kind, rows, key, focus, ring, shapes, notice });
+view.setHovered(focus); // what is pointed at elsewhere; null ends it
 view.placeAt({ x, y }, levelRow); // { lon, lat } on that level, or null
 ```
 
@@ -355,6 +359,9 @@ and `hidden` and `flex` on it.
 - `focus` is a `StationFocus`: the station, or a node, pathway, level or shape by
   its id. A click changes nothing in the pane; the host answers `onSelect` with
   another `show`.
+- A line or an icon can stand for several pathways: `pathway_ids` has every row in
+  it, both directions of a way included. `ring` is the colours of the station's
+  lines, as on its marker on the map.
 - While `key` stays the same (the station's `stop_id` unless given; two feeds can
   share one), other rows leave the camera, the zoom, the opened boxes and the
   origin of the plan's metres as they are. A focus that is out of sight still
@@ -367,7 +374,12 @@ How it is made, for whoever changes it:
 
 - The layers show the same objects as the map, so nodes, pathways, icons, names
   and their selected, hovered and faded states come from `marks/` too, in the
-  sizes the map has at zoom 18 (`diagram-svg.ts`).
+  sizes the map has at zoom 18 (`diagram-svg.ts`). The rules are shared code, so
+  that neither view can have its own: `drawnLines` in `gtfs/pathway-connections`
+  (what is one line), `touchedBy` in `touching.ts` (what stays at full strength
+  while something is open) and `stopLabel` in `gtfs/stop-markers` (what a stop is
+  called, and which have a name). The graph names every node, so there a node
+  without a label falls back to `stopName`.
 - `station-graph.ts` relates the rows: neighbours, directions, ways off a level.
   A pathway published once per direction is one connection with two rows.
   `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
@@ -418,9 +430,9 @@ How it is made, for whoever changes it:
   connects to it and counts the rest in "+N more"; a click on a box lists all of
   it.
 - Never cut the end of a name, which often tells it from the next one:
-  `diagram-text.ts` wraps, or drops the middle where there is no room. The focus
-  and its neighbours are always named and complete; in the layers any other name
-  that has no room is left out until the reader zooms in.
+  `diagram-text.ts` wraps. In the layers the focus is always named; any other name
+  that has no room is left out until the reader zooms in, as on the map. The name
+  of a level stays in the pane, at its left edge if need be.
 
 ## GTFS spec
 
@@ -573,8 +585,9 @@ sets no size, colour, zoom or paint value.
   badge of a line without a colour, which the ring leaves out. A station whose
   lines have different colours is an interchange; `StopMarkerKeys` is the one
   place that decides it. Beside any other line, buses give the ring no colour,
-  and their badges come last. `stopNames` leaves out names that repeat the
-  station's.
+  and their badges come last. `stopNames(columns, names, platformCodes)` calls
+  a platform in a station by its `platform_code`, and leaves out names that repeat
+  the station's.
 - A feature carries `stop_id` (the source's `promoteId`), `name`, the marker's
   properties, and `unlocated: true` where the position is another stop's.
   Tiles made on demand pass them through `stopTileProperties(properties, z,
@@ -601,7 +614,7 @@ put other layers under. A second set on one map takes a `prefix`, and
 colours follow the basemap (`mapGround` in `map/basemap-control`), not the page
 theme. Names use the basemap's glyphs; a raster basemap has none, and MapLibre
 draws them with local fonts. Names keep off the markers. Where there is no room
-the name of a stop or an entrance is left out, while from zoom 16, and in an
+the name of a stop, a platform or an entrance is left out, while from zoom 16, and in an
 open station, a station's name lies over the markers.
 
 With several sets on a map, call `addMarkers` on each and then `addLabels` on

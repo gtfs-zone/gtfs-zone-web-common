@@ -2,8 +2,14 @@ import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import { paintShapes } from '../marks/canvas';
 import { textOn } from '../marks/contrast';
 import { MODE } from '../marks/glyphs';
-import { badgeShapes, pathwayShapes, type Shape } from '../marks/shapes';
 import {
+  arrowShapes,
+  badgeShapes,
+  pathwayShapes,
+  type Shape,
+} from '../marks/shapes';
+import {
+  ARROW_AWAY,
   CATEGORY_COLORS,
   GRID,
   GROUNDS,
@@ -20,7 +26,7 @@ import {
   drawMissingImages,
   type DrawnImage,
 } from './missing-images';
-import { PATHWAY_MODE_STYLES } from './pathway-style';
+import { PATHWAY_MODE_STYLES, pathwayCasing } from './pathway-style';
 
 /**
  * The icons of pathways and routes, drawn on a canvas at load time rather than
@@ -33,6 +39,7 @@ import { PATHWAY_MODE_STYLES } from './pathway-style';
 
 /** Size in px of a pathway's icon at icon-size 1. */
 const ICON_PX = 12.5;
+const LARGEST_PX = Math.max(...PATHWAY_ICON_PX.map(([, px]) => px));
 
 /**
  * Then the icon, or a category for a badge without a glyph, and the number of
@@ -41,6 +48,8 @@ const ICON_PX = 12.5;
 export const PATHWAY_COUNT_IMAGE_PREFIX = 'pathway-count|';
 /** Then the `#rrggbb` of the badge and the number of stops: `#1b1f27|12`. */
 export const STACK_IMAGE_PREFIX = 'stack-count|';
+/** Then a category and the ground of the map: `vertical|light`. */
+export const PATHWAY_ARROW_IMAGE_PREFIX = 'pathway-arrow|';
 const ROUTE_ARROW = 'route-arrow';
 
 const STACK_FONT = '700 11px system-ui, sans-serif';
@@ -58,6 +67,17 @@ export const pathwayIconSize = (): ExpressionSpecification =>
     ['zoom'],
     ...PATHWAY_ICON_PX.flatMap(([zoom, px]) => [zoom, px / ICON_PX]),
   ] as unknown as ExpressionSpecification;
+
+/** The `icon-offset` that puts a pathway's arrow next to its icon. */
+export const pathwayArrowOffset = (): ExpressionSpecification => {
+  const px = (units: number) => (units * ICON_PX) / GRID;
+  return [
+    'case',
+    ['>', ['get', 'count'], 1],
+    ['literal', [px(ARROW_AWAY.icon + ARROW_AWAY.number), 0]],
+    ['literal', [px(ARROW_AWAY.icon), 0]],
+  ] as unknown as ExpressionSpecification;
+};
 
 /** Chevron pointing +x, which MapLibre aligns with the line's travel direction. */
 const CHEVRON = 'M8.6 5.8 15.8 12 8.6 18.2';
@@ -115,8 +135,7 @@ function renderPathway(
     name in CATEGORY_COLORS
       ? badgeShapes(name as PathwayCategory, null, GROUNDS[ground], count)
       : pathwayShapes(mode, GROUNDS[ground], count);
-  const largest = Math.max(...PATHWAY_ICON_PX.map(([, px]) => px));
-  return render(shapes, width, ICON_PX, largest);
+  return render(shapes, width, ICON_PX, LARGEST_PX);
 }
 
 function renderStack(
@@ -174,6 +193,17 @@ export function ensureMapIcons(map: MapLibreMap): void {
   drawMissingImages(map, PATHWAY_COUNT_IMAGE_PREFIX, (id) => {
     const [, icon, count] = id.split('|');
     return renderPathway(icon, ground, Number(count));
+  });
+  drawMissingImages(map, PATHWAY_ARROW_IMAGE_PREFIX, (id) => {
+    const [, name, on] = id.split('|');
+    const category = name as PathwayCategory;
+    const casing = pathwayCasing(category, on as MapGround);
+    return render(
+      arrowShapes(CATEGORY_COLORS[category], casing),
+      GRID,
+      ICON_PX,
+      LARGEST_PX
+    );
   });
   drawMissingImages(map, STACK_IMAGE_PREFIX, (id) => {
     const [, color, count] = id.split('|');

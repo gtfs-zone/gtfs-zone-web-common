@@ -86,8 +86,11 @@ export const HIT_PX = 24;
 /** What a casing adds to the width of its line: a pixel a side. */
 export const CASING_PX = 2;
 
-/** Width of a pathway's core, and what the accent under a focused one adds. */
-export const PATHWAY_LINE = { normal: 3, focused: 5, accent: 6 };
+/**
+ * Width of a pathway's core, and what the accent under it adds: under a focused
+ * one, and under one that is pointed at.
+ */
+export const PATHWAY_LINE = { normal: 3, focused: 5, accent: 6, hovered: 5 };
 
 /** The accent ring around a mark that is pointed at or selected. */
 export const STATE_RING = { gap: 6, hovered: 1.5, selected: 2.5, fill: 0.2 };
@@ -106,6 +109,16 @@ export const PATHWAY_BADGE = { edge: 7, outline: 5.6, inside: 4 };
 
 /** What a number adds to the width of a pathway's badge, on the grid. */
 export const BADGE_NUMBER = { room: 5, digit: 8.5 };
+
+/** What the casing of a pathway's arrow is wide, on the grid. */
+export const ARROW_CASING = 1.8;
+/**
+ * From the middle of a pathway's icon to that of the arrow beside it, on the
+ * grid, and what the number of several adds.
+ */
+export const ARROW_AWAY = { icon: 21, number: 8 };
+/** Half of the least length in px of a line with an arrow: clear of its node. */
+export const ARROW_ROOM = 30;
 
 type ByZoom = Array<[number, number]>;
 
@@ -179,6 +192,7 @@ const across = (share: number): number =>
 
 /** Diameter in px of a node in the station diagram, across its edge. */
 export const DIAGRAM_PX = {
+  interchange: across(1),
   station: across(STATION_SHARE),
   stop: atDiagram(INSIDE_PX.platform),
   entrance: atDiagram(INSIDE_PX.entrance),

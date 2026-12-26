@@ -52,8 +52,21 @@ import type { LevelRow, Place, StationRows } from './station-rows';
 import type { ShapeKind, StationShapes } from './station-shapes';
 
 export interface DiagramOptions {
-  /** What was clicked, the station for its own node; null for empty space. */
-  onSelect: (focus: StationFocus | null) => void;
+  /**
+   * What was clicked, the station for its own node; null for empty space. For a
+   * pathway `pathway_ids` has the row of the focus and every other one that the
+   * line or the icon stands for, sorted; else it is empty.
+   */
+  onSelect: (focus: StationFocus | null, pathway_ids: string[]) => void;
+  /** Makes buttons of the levels, which are only looked at without it. */
+  onSelectLevel?: (level_id: string) => void;
+  /** What is pointed at, as `onSelect`; null once it is nothing. */
+  onHover?: (focus: StationFocus | null, pathway_ids: string[]) => void;
+  /**
+   * False for no tooltips, for a host whose map has none. Those of OSM shapes,
+   * which have no names in the drawing, stay.
+   */
+  hasTips?: boolean;
   /** Pixels at the top of the pane that the host's own controls cover. */
   top?: number;
 }
@@ -73,6 +86,11 @@ export interface DiagramContent {
    */
   key?: string;
   focus: StationFocus;
+  /**
+   * The colours of the lines at the station, `#rrggbb` as in the `ring` of its
+   * marker on the map; ink without any.
+   */
+  ring?: readonly string[];
   /** What OSM has there, on the feed's floors (`moveShapes`). */
   shapes?: StationShapes | null;
   /** What to say while there are no rows. */
@@ -181,6 +199,11 @@ export class DiagramView {
   private tipped: SVGElement | null = null;
   /** The OSM shape that is pointed at, which can be more than one element. */
   private hovered: string | null = null;
+  /** What `onHover` was last told, by `keyOf`. */
+  private pointedAt: string | null = null;
+  /** What the host says is pointed at. */
+  private marked: StationFocus | null = null;
+  private ring: readonly string[] = [];
   private readonly gestures: Gestures;
   private readonly motion = new ZoomMotion(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -238,6 +261,7 @@ export class DiagramView {
     rows,
     key = rows?.station.stop_id,
     focus,
+    ring = [],
     shapes = null,
     notice = '',
   }: DiagramContent): void {
@@ -277,6 +301,7 @@ export class DiagramView {
     this.rows = rows;
     this.shapes = shapes;
     this.stationFocus = focus;
+    this.ring = ring;
     const layout = opened && this.layout();
     if (layout) {
       this.expanded = keptBoxes(this.expanded, opened, layout);
@@ -336,6 +361,15 @@ export class DiagramView {
     return layout && pose
       ? placeAt(at, level, { layout, pose, look, orbit })
       : null;
+  }
+
+  /**
+   * Marks what is pointed at elsewhere in the app, a node or a pathway, as on
+   * the map; null ends it.
+   */
+  setHovered(object: StationFocus | null): void {
+    this.marked = object;
+    this.markHovered();
   }
 
   /** Height of the pane that the phone's bottom sheet covers. */
@@ -419,11 +453,15 @@ export class DiagramView {
             zoom: this.look.zoom,
             shapes,
             shape,
+            ring: this.ring,
+            hasLevelButtons: Boolean(this.options.onSelectLevel),
           })
         : graphScene(graph, layout, this.stationFocus, {
             ...pane,
             palette: PALETTE,
             expanded: this.expanded,
+            ring: this.ring,
+            hasLevelButtons: Boolean(this.options.onSelectLevel),
             // It is not in the graph itself, which without a node to light
             // would only be dimmed.
             shape: shape && stopsWithin(graph, shape).length ? shape : null,
@@ -485,6 +523,7 @@ export class DiagramView {
     this.svg
       .querySelector('[data-part="world"]')
       ?.setAttribute('transform', `translate(${x} ${y}) scale(${zoom})`);
+    this.keepNames();
     const { pose } = this.scene ?? {};
     if (!pose) {
       return;
@@ -512,6 +551,20 @@ export class DiagramView {
         gap.element.append(...order.map((child) => gap.children[child]));
       }
     });
+  }
+
+  /** The names of the levels stay in the pane, at its left edge if need be. */
+  private keepNames(): void {
+    const { zoom, x } = this.look;
+    for (const name of this.svg.querySelectorAll<SVGElement>('[data-name-x]')) {
+      const at = Number(name.dataset.nameX);
+      const aside = Math.max(0, (at - x) / zoom - at);
+      name.setAttribute('transform', `translate(${aside} 0)`);
+      // Its line starts where the name would be.
+      name.parentElement
+        ?.querySelectorAll('[data-name-line]')
+        .forEach((line) => line.classList.toggle('hidden', aside > 0));
+    }
   }
 
   /** Has all of the station in sight, unless the reader chose otherwise. */
@@ -737,7 +790,9 @@ export class DiagramView {
 
   private showTip(target: Element | null): void {
     const about = target?.closest<SVGElement>('[data-tip]');
-    if (!about || !this.svg.contains(about)) {
+    const { hasTips = true } = this.options;
+    const isMuted = !hasTips && !about?.closest('[data-shape]');
+    if (!about || isMuted || !this.svg.contains(about)) {
       this.hideTip();
     } else if (about !== this.tipped) {
       this.tipped = about;
@@ -764,19 +819,22 @@ export class DiagramView {
   }
 
   /**
-   * What is meant at the pointer: a node or a pathway that an OSM shape is over
-   * wins over it, unless a plate covers it too.
+   * What is meant at the pointer: a node or a pathway wins over the compass, the
+   * name of a level and an OSM shape over it, unless a plate covers it too.
    */
   private under({ target, clientX, clientY }: MouseEvent): Element {
     const top = target as Element;
-    if (!top.closest('[data-shape]')) {
+    const isOver = (element: Element) =>
+      this.orbitControl.contains(element) ||
+      element.closest('[data-shape], [data-name-x]') !== null;
+    if (!isOver(top)) {
       return top;
     }
     for (const element of document.elementsFromPoint(clientX, clientY)) {
       if (element.closest('[data-node], [data-pathway]')) {
         return element;
       }
-      if (!element.closest('[data-shape]')) {
+      if (!isOver(element) && element !== this.svg) {
         break;
       }
     }
@@ -789,6 +847,12 @@ export class DiagramView {
       this.hovered = shape ?? null;
       this.markHovered();
     }
+    const thing = target && thingOf(target);
+    if (this.pointedAt !== (thing && keyOf(thing))) {
+      this.pointedAt = thing && keyOf(thing);
+      const { focus, pathway_ids } = this.meantBy(thing);
+      this.options.onHover?.(focus, pathway_ids);
+    }
     this.showTip(target);
   }
 
@@ -800,6 +864,20 @@ export class DiagramView {
       const id = CSS.escape(this.hovered);
       for (const element of this.svg.querySelectorAll(`[data-shape="${id}"]`)) {
         element.classList.add('is-hovered');
+      }
+    }
+    const { marked } = this;
+    if (marked?.type === 'station' || marked?.type === 'node') {
+      const id =
+        marked.type === 'node' ? marked.id : this.drawn?.graph.station.stop_id;
+      this.svg
+        .querySelector(`[data-node="${CSS.escape(id ?? '')}"]`)
+        ?.classList.add('is-hovered');
+    } else if (marked?.type === 'pathway') {
+      for (const element of this.svg.querySelectorAll('[data-pathways]')) {
+        if (pathwayIdsOf(element).includes(marked.id)) {
+          element.classList.add('is-hovered');
+        }
       }
     }
   }
@@ -815,6 +893,16 @@ export class DiagramView {
     // A node under a shape is reached without leaving the shape.
     svg.addEventListener('pointermove', over);
     svg.addEventListener('pointerleave', () => this.hover(null));
+    const { orbitControl } = this;
+    orbitControl.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'touch' && !this.gestures.isHeld) {
+        const under = this.under(event);
+        const isThing = !orbitControl.contains(under);
+        orbitControl.classList.toggle('is-over-node', isThing);
+        this.hover(isThing ? under : null);
+      }
+    });
+    orbitControl.addEventListener('pointerleave', () => this.hover(null));
     svg.addEventListener('focusin', (event) => {
       const target = event.target as Element;
       if (target.matches(':focus-visible')) {
@@ -838,7 +926,12 @@ export class DiagramView {
   private onClick(event: MouseEvent): void {
     const target = event.target as Element;
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act) {
+    // A click by keyboard has no detail, and is on the compass itself.
+    const isOnCompass = this.orbitControl.contains(target);
+    const under = isOnCompass && event.detail ? this.under(event) : target;
+    if (under !== target) {
+      this.choose(under, event.detail > 1);
+    } else if (act) {
       this.act(act);
     } else if (this.svg.contains(target) && !this.gestures.wasDragged) {
       this.choose(this.under(event), event.detail > 1);
@@ -873,28 +966,44 @@ export class DiagramView {
 
   /** @param repeated the second click of a double click, or a later one */
   private choose(target: Element, repeated = false): void {
-    const { node, pathway, level, box, shape } =
-      target.closest<SVGElement>(THINGS)?.dataset ?? {};
-    const { onSelect } = this.options;
-    if (node !== undefined) {
-      onSelect(
-        node === this.drawn?.graph.station.stop_id
-          ? { type: 'station' }
-          : { type: 'node', id: node }
-      );
-    } else if (pathway !== undefined) {
-      onSelect({ type: 'pathway', id: pathway });
-    } else if (level !== undefined) {
-      onSelect({ type: 'level', id: level });
+    const { onSelect, onSelectLevel } = this.options;
+    const thing = thingOf(target);
+    const { level, box } = thing?.dataset ?? {};
+    if (level !== undefined) {
+      onSelectLevel?.(level);
     } else if (box !== undefined) {
       this.toggleBox(box);
-    } else if (shape !== undefined) {
-      onSelect({ type: 'shape', id: shape });
-    } else if (!repeated) {
-      onSelect(null);
+    } else if (thing || !repeated) {
+      const { focus, pathway_ids } = this.meantBy(thing);
+      onSelect(focus, pathway_ids);
     }
   }
+
+  /** What an element of the drawing stands for, in the words of the host. */
+  private meantBy(thing: SVGElement | null): {
+    focus: StationFocus | null;
+    pathway_ids: string[];
+  } {
+    const { node, pathway, shape } = thing?.dataset ?? {};
+    const as = (focus: StationFocus | null) => ({ focus, pathway_ids: [] });
+    if (node !== undefined) {
+      const isStation = node === this.drawn?.graph.station.stop_id;
+      return as(isStation ? { type: 'station' } : { type: 'node', id: node });
+    }
+    if (pathway !== undefined) {
+      const pathway_ids = pathwayIdsOf(thing!);
+      return { focus: { type: 'pathway', id: pathway }, pathway_ids };
+    }
+    return as(shape === undefined ? null : { type: 'shape', id: shape });
+  }
 }
+
+/** The part of the drawing that an element belongs to and that means a thing. */
+const thingOf = (element: Element): SVGElement | null =>
+  element.closest<SVGElement>(THINGS);
+
+const pathwayIdsOf = (element: Element): string[] =>
+  JSON.parse((element as SVGElement).dataset.pathways ?? '[]') as string[];
 
 const kindsWithLevels = ({ shapes, kinds }: StationShapes): ShapeKind[] => {
   const placed = new Set(

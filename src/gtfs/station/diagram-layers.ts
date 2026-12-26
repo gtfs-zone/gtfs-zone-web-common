@@ -4,8 +4,25 @@
  */
 
 import { PAGE_HALO, PAGE_TEXT } from '../../marks/svg';
-import { DIAGRAM_ICON_PX, FADED, HIT_PX } from '../../marks/tokens';
+import { pathwayWidth } from '../../marks/shapes';
+import {
+  ARROW_AWAY,
+  ARROW_ROOM,
+  DIAGRAM_ICON_PX,
+  FADED,
+  FADED_NAME,
+  GRID,
+  HIT_PX,
+  STATE_RING,
+} from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
+import {
+  drawnLines,
+  isOneWay,
+  pathwayIds,
+  rowsOfLine,
+  sharedMode,
+} from '../pathway-connections';
 import {
   farthestFirst,
   frameOf,
@@ -28,13 +45,12 @@ import {
   around,
   f,
   isLandmark,
-  isOneWay,
   locationType,
+  mapName,
   modeIcon,
   nodeAttributes,
   nodeMark,
   nodeRadius,
-  ownName,
   pathwayArrow,
   pathwayAttributes,
   pathwayLine,
@@ -45,7 +61,7 @@ import {
   type Rect,
   type Scene,
 } from './diagram-svg';
-import { shortenMiddle, widest, wrapText } from './diagram-text';
+import { widest, wrapText } from './diagram-text';
 import { floorMark, levelName, noLevelName } from './station-labels';
 import {
   focusMarkup,
@@ -61,7 +77,7 @@ import {
 import { SHAPE_LOOKS, shapePageColor } from './shape-look';
 import { spotlightOf, type StationFocus } from './spotlight';
 import type { LevelRow } from './station-rows';
-import type { StationGraph } from './station-graph';
+import type { Connection, StationGraph } from './station-graph';
 import type { StationShape } from './station-shapes';
 
 export interface LayersOptions {
@@ -79,13 +95,13 @@ export interface LayersOptions {
   shapes: PlateShapes | null;
   /** The shape in focus. */
   shape?: StationShape | null;
+  /** The colours of the station's lines, `#rrggbb`, for the ring of its node. */
+  ring?: readonly string[];
+  /** Whether a level can be chosen, by its name or its plate. */
+  hasLevelButtons?: boolean;
   palette: Palette;
 }
 
-/** Above this many walkways only those of the focus are drawn. */
-const WALKWAY_LIMIT = 250;
-/** Above this many pathways only those of the focus have arrows. */
-const CROWDED = 120;
 /**
  * Between the middles of neighbouring links that join the same two nodes: in
  * pixels, so that two icons have room, and as a share of their length, of which
@@ -109,10 +125,8 @@ const LABEL_SIZE = 12;
 const LABEL_LINE = 14;
 /** Widths that a name is wrapped to, the first that finds room. */
 const NAME_WIDTHS = [175, 240, 120];
-/** Lines of a name that is not about the focus. */
-const MOST_LINES = 2;
-/** Letters that are left of a name without room. */
-const SHORT_NAME = 26;
+/** Lines of a name that is not the focus. */
+const MOST_LINES = 3;
 /** Pixels between a marker and its name, the first that finds room. */
 const [NEAR, FAR] = [
   [13, 20],
@@ -176,6 +190,61 @@ type Hold = (point: Point, seen: Frame) => Spot | null;
 /** Pixels from a line and from the middle of a mark that still are on it. */
 const [LINE_REACH, NODE_REACH] = [7, 11];
 
+/** What is drawn between two nodes, by the same rule as on the map. */
+interface Line {
+  connections: Connection[];
+  /** Of the first connection, whose way the line runs. */
+  from: PlacedNode;
+  to: PlacedNode;
+  mode: string;
+  /** Of several modes, so the number stands without an icon. */
+  isMixed: boolean;
+  /** Every connection runs the way of the line, and none back. */
+  isOneWay: boolean;
+  /** Steps to the right of the straight way, seen along the line. */
+  aside: number;
+  /** How many lines join these nodes. */
+  beside: number;
+}
+
+function linesOf(links: readonly LayoutLink[]): Line[] {
+  const pairs = new Map<string, LayoutLink[]>();
+  for (const link of links) {
+    const key = JSON.stringify([link.from.id, link.to.id].sort());
+    pairs.set(key, [...(pairs.get(key) ?? []), link]);
+  }
+  const idOf = ({ connection: { row } }: LayoutLink) => row.pathway_id ?? '';
+  return [...pairs.values()].flatMap((pair) => {
+    const drawn = drawnLines(
+      pair.sort((a, b) => (idOf(a) < idOf(b) ? -1 : idOf(a) > idOf(b) ? 1 : 0))
+    );
+    return drawn.map((line, i): Line => {
+      const [{ from, to }] = line;
+      const connections = line.map(({ connection }) => connection);
+      const { pathway_mode, is_mixed } = sharedMode(rowsOfLine(connections));
+      // Of two, the first is right of the way from west to east, on the map too.
+      const side = (drawn.length - 1) / 2 - i;
+      const isEastward = from.x < to.x || (from.x === to.x && from.y < to.y);
+      return {
+        connections,
+        from,
+        to,
+        mode: String(pathway_mode),
+        isMixed: is_mixed,
+        isOneWay: line.every(
+          (link) => isOneWay(link.connection) && link.from === from
+        ),
+        aside: isEastward ? side : -side,
+        beside: drawn.length,
+      };
+    });
+  });
+}
+
+/** Width in px of a pathway's icon with a number of several. */
+const badgeW = (count: number): number =>
+  (pathwayWidth(count) * DIAGRAM_ICON_PX) / GRID;
+
 export function layersScene(
   graph: StationGraph,
   layout: StationLayout,
@@ -193,6 +262,8 @@ export function layersScene(
     lit,
   } = spotlightOf(graph, focus, options.shape);
   const focusNode = focusId ? (layout.nodes.get(focusId) ?? null) : null;
+  /** The focused node, also one that touches nothing and so dims nothing. */
+  const open = focusNode?.stop === graph.station ? null : focusNode;
   const focusRow =
     focus.type === 'level'
       ? rows.findIndex(({ levels }) =>
@@ -273,8 +344,11 @@ export function layersScene(
     marks.set(node, project(spot));
   }
   const isLit = (node: PlacedNode) => !lit || lit.nodes.has(node.id);
-  const linkLit = ({ connection: { row } }: LayoutLink) =>
-    !lit || lit.pathways.has(row.pathway_id);
+  const idsOf = ({ connections }: Line) => pathwayIds(rowsOfLine(connections));
+  const lineLit = (line: Line) =>
+    !lit || idsOf(line).some((id) => lit.pathways.has(id));
+  const isFocused = (line: Line) =>
+    focusPathway !== null && idsOf(line).includes(focusPathway);
   /** Of the focused shape: the plates it is on, and where. */
   const shapeRows: number[] = [];
   const shapeSpots: Spot[] = [];
@@ -462,44 +536,30 @@ export function layersScene(
   };
   shapes?.shafts.forEach(standShaft);
 
-  const tooMany =
-    links.filter(({ mode }) => mode === WALKWAY).length > WALKWAY_LIMIT;
+  const lines = linesOf(links);
 
-  const pairOf = ({ from, to }: LayoutLink) =>
-    [from.id, to.id].sort().join('\n');
-  /** How many links join the same two nodes, and how many of them are drawn. */
-  const siblings = new Map<string, { all: number; drawn: number }>();
-  for (const link of links) {
-    const pair = siblings.get(pairOf(link)) ?? { all: 0, drawn: 0 };
-    pair.all++;
-    siblings.set(pairOf(link), pair);
-  }
   const icons: Array<{
-    link: LayoutLink;
+    line: Line;
     lit: boolean;
     faded: boolean;
     spotIn: (seen: Frame) => Point;
+    /** The way it runs there, in radians. */
+    turnIn: (seen: Frame) => number;
+    /** Half as long as the line, in the units of the drawing. */
+    half: number;
   }> = [];
-  const crosses = (link: LayoutLink) => link.from.row !== link.to.row;
+  const crosses = ({ from, to }: Line) => from.row !== to.row;
 
-  /** The parts of a link that plates cut it into, or all of it as one. */
-  const drawLink = (link: LayoutLink, whole: boolean): Standing[] => {
-    const { mode, from, to, connection } = link;
-    const shown = linkLit(link);
-    const focused = connection.row.pathway_id === focusPathway;
-    const walkway = mode === WALKWAY;
-    if (walkway && tooMany && !(lit && focus.type !== 'level' && shown)) {
-      return [];
-    }
+  /** The parts of a line that plates cut it into, or all of it as one. */
+  const drawLine = (link: Line, whole: boolean): Standing[] => {
+    const { mode, from, to, aside, beside, connections } = link;
+    const shown = lineLit(link);
+    const focused = isFocused(link);
     const [a, b] = [spots.get(from)!, spots.get(to)!];
-    // Stairs beside an escalator join the same two nodes. As on the map they
-    // bow apart, symmetric around the straight line.
-    const pair = siblings.get(pairOf(link))!;
-    const side = pair.drawn++ - (pair.all - 1) / 2;
-    const aside = from.id < to.id ? side : -side;
+    // As on the map, two bow apart, symmetric around the straight line.
     const share = Math.min(
       FAN_SHARE,
-      FAN_WIDTH_SHARE / Math.max(1, pair.all - 1)
+      FAN_WIDTH_SHARE / Math.max(1, beside - 1)
     );
     const curveIn = (seen: Frame): [Point, Point, Point] => {
       const [p, q] = [seen.project(a), seen.project(b)];
@@ -516,9 +576,15 @@ export function layersScene(
       ];
     };
     const strong = Boolean(lit) && shown && focus.type !== 'level';
+    const [start, , end] = curveIn(frame);
     icons.push({
-      link,
+      line: link,
       lit: strong,
+      half: Math.hypot(end.x - start.x, end.y - start.y) / 2,
+      turnIn: (seen) => {
+        const [p, , q] = curveIn(seen);
+        return Math.atan2(q.y - p.y, q.x - p.x);
+      },
       faded: !shown,
       spotIn: (seen) => {
         const [p, middle, q] = curveIn(seen);
@@ -528,19 +594,6 @@ export function layersScene(
         };
       },
     });
-    const arrowAt = 0.72;
-    const hasArrow =
-      shown && isOneWay(link) && (strong || links.length < CROWDED);
-    const arrow = () =>
-      `<g ${moving('transform', (seen) => {
-        const [p, , q] = curveIn(seen);
-        const turn = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
-        const tip = {
-          x: p.x + (q.x - p.x) * arrowAt,
-          y: p.y + (q.y - p.y) * arrowAt,
-        };
-        return `${pinAt(tip, seen)} rotate(${f(turn)})`;
-      })}>${pathwayArrow(mode)}</g>`;
     const cuts = whole
       ? []
       : heights
@@ -568,19 +621,19 @@ export function layersScene(
       return {
         middle,
         markup:
-          `<g fill="none"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(link)}>` +
+          `<g fill="none"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(connections)}>` +
           pathwayLine(mode, `${d} ${fixed}`, focused, palette) +
           `<path ${d} stroke="#000" stroke-opacity="0" stroke-width="${HIT_PX}" ${fixed}/>` +
-          `${hasArrow && arrowAt >= start && arrowAt < end ? arrow() : ''}</g>`,
+          '</g>',
       };
     });
   };
   /** The focus and what leads to it stand above all plates. */
   const strongLast: string[] = [];
   const onPlates = rows.map((): string[] => []);
-  for (const link of links) {
-    const strong = Boolean(lit) && linkLit(link);
-    const parts = drawLink(link, strong || !crosses(link));
+  for (const link of lines) {
+    const strong = Boolean(lit) && lineLit(link);
+    const parts = drawLine(link, strong || !crosses(link));
     if (strong) {
       strongLast.push(...parts.map(({ markup }) => markup));
     } else if (crosses(link)) {
@@ -590,14 +643,21 @@ export function layersScene(
     }
   }
 
+  const ringOf = ({ stop }: PlacedNode) =>
+    stop === graph.station ? options.ring : undefined;
+  const radiusOf = (node: PlacedNode) => nodeRadius(node, ringOf(node));
   const drawNode = (node: PlacedNode): string => {
     const shown = isLit(node);
     return pin(
       spots.get(node)!,
-      `<circle r="${f(Math.max(HIT_PX / 2, nodeRadius(node)))}" fill="#000" fill-opacity="0"/>` +
+      `<circle r="${f(Math.max(HIT_PX / 2, radiusOf(node)))}" fill="#000" fill-opacity="0"/>` +
         nodeMark(
           locationType(node),
-          { estimated: node.estimated, focused: node === focusNode },
+          {
+            estimated: node.estimated,
+            focused: node === focusNode,
+            ring: ringOf(node),
+          },
           palette
         ),
       `${nodeAttributes(graph, node)}${shown ? '' : ` opacity="${FADED}"`}`
@@ -629,7 +689,7 @@ export function layersScene(
         seen.plane(heights[row] - down / (scale * Math.cos(pitch)))
       );
     return (
-      `<g${level ? ` data-level="${escapeHtml(level.level_id)}"` : ''} ${tip(...name)} opacity="${faint ? 0.5 : 1}">` +
+      `<g${level && options.hasLevelButtons ? ` data-level="${escapeHtml(level.level_id)}"` : ''} ${tip(...name)} opacity="${faint ? 0.5 : 1}">` +
       `<path ${outline} ${plane(thickness)} fill="${palette.text}" fill-opacity="${mapped ? 0.12 : 0.22}"/>` +
       `<path ${outline} ${plane(0)} fill="${palette.surface}" fill-opacity="${strong ? 0.96 : 0.72}" stroke="${strong ? palette.accent : palette.text}" stroke-opacity="${strong ? 1 : mapped ? 0.15 : 0.35}" stroke-width="${strong ? 2 : 1}" vector-effect="non-scaling-stroke"/></g>`
     );
@@ -693,12 +753,13 @@ export function layersScene(
         `font-size="${size}" font-weight="${chosen ? 700 : 600}" fill="${chosen ? palette.accent : palette.text}" fill-opacity="${faint ? 0.6 : 0.9}" stroke="${palette.ground}" stroke-width="3" paint-order="stroke"`
       );
       y += lines.length * step + 3;
-      return `<g${id === null ? '' : ` data-level="${escapeHtml(id)}" tabindex="0" role="button" aria-label="${escapeHtml(text)}"`}>${label}</g>`;
+      return `<g${id === null || !options.hasLevelButtons ? ' pointer-events="none"' : ` data-level="${escapeHtml(id)}" tabindex="0" role="button" aria-label="${escapeHtml(text)}"`}>${label}</g>`;
     });
     const yIn = (seen: Frame) => nameY[row] + nameSpot(row, seen).y - edge.y;
-    const name = `<g ${moving('transform', (seen) =>
+    // Its own group, which the view keeps from leaving the pane on the left.
+    const name = `<g data-name-x="${nameX}"><g ${moving('transform', (seen) =>
       pinAt({ x: nameX, y: yIn(seen) }, seen)
-    )}>${texts.join('')}</g>`;
+    )}>${texts.join('')}</g></g>`;
     if (!wide) {
       return name;
     }
@@ -713,7 +774,7 @@ export function layersScene(
         ? pathOf([{ x: end, y: yIn(seen) + nameH[row] / 2 }, to])
         : 'M0 0';
     });
-    return `${name}<path ${leader} stroke="${palette.text}" stroke-opacity="0.25" vector-effect="non-scaling-stroke"/>`;
+    return `${name}<path data-name-line ${leader} stroke="${palette.text}" stroke-opacity="0.25" vector-effect="non-scaling-stroke"/>`;
   };
 
   // From the bottom up, so that what is higher covers what is lower.
@@ -739,11 +800,8 @@ export function layersScene(
   }
 
   let drop = '';
-  if (focusNode && lit && focusNode.row > 0) {
-    const ends = [
-      spots.get(focusNode)!,
-      { x: focusNode.x, y: focusNode.y, z: heights[0] },
-    ];
+  if (open && open.row > 0) {
+    const ends = [spots.get(open)!, { x: open.x, y: open.y, z: heights[0] }];
     const foot = moving(
       'transform',
       (seen) =>
@@ -757,16 +815,44 @@ export function layersScene(
   const icon = (DIAGRAM_ICON_PX + 1) / zoom;
   const iconRoom = new Room();
   // A walkway is what a line without an icon is taken for.
-  const iconRank = ({ link, lit: own, faded }: (typeof icons)[number]) =>
-    Number(faded) * 4 + Number(!own) * 2 + Number(link.mode === WALKWAY);
+  const iconRank = ({ line, lit: own, faded }: (typeof icons)[number]) =>
+    Number(faded) * 4 + Number(!own) * 2 + Number(line.mode === WALKWAY);
   icons.sort((a, b) => iconRank(a) - iconRank(b));
-  const iconMarks = icons.flatMap(({ link, faded, spotIn }) => {
+  const iconMarks = icons.flatMap(({ line, faded, spotIn }) => {
+    const { mode, isMixed, connections } = line;
     const { x, y } = spotIn(frame);
-    return iconRoom.claim([
-      { x: x - icon / 2, y: y - icon / 2, w: icon, h: icon },
-    ])
-      ? `<g ${moving('transform', (seen) => pinAt(spotIn(seen), seen))}${pathwayAttributes(link)}${faded ? ` opacity="${FADED}"` : ''}>${modeIcon(link.mode)}</g>`
+    const w = badgeW(connections.length) / zoom;
+    const attributes = `${pathwayAttributes(connections)}${faded ? ` opacity="${FADED}"` : ''}`;
+    // A number makes a badge wider on its right.
+    const aside = (DIAGRAM_ICON_PX - badgeW(connections.length)) / 2;
+    return iconRoom.claim([{ x: x - w / 2, y: y - icon / 2, w, h: icon }])
+      ? `<g ${moving('transform', (seen) => pinAt(spotIn(seen), seen))}${attributes}><g transform="translate(${f(aside)})">${modeIcon(mode, connections.length, isMixed)}</g></g>`
       : [];
+  });
+  const arrowMarks = icons.flatMap(({ line, faded, spotIn, turnIn, half }) => {
+    if (!line.isOneWay || half * zoom < ARROW_ROOM) {
+      return [];
+    }
+    const { mode, connections } = line;
+    const away =
+      ((ARROW_AWAY.icon + (connections.length > 1 ? ARROW_AWAY.number : 0)) *
+        DIAGRAM_ICON_PX) /
+      GRID;
+    const at = (seen: Frame): Point => {
+      const { x, y } = spotIn(seen);
+      const turn = turnIn(seen);
+      const far = away / seen.zoom;
+      return { x: x + Math.cos(turn) * far, y: y + Math.sin(turn) * far };
+    };
+    const { x, y } = at(frame);
+    const side = icon / 2;
+    iconRoom.take({ x: x - side / 2, y: y - side / 2, w: side, h: side });
+    const place = moving(
+      'transform',
+      (seen) =>
+        `${pinAt(at(seen), seen)} rotate(${f((turnIn(seen) * 180) / Math.PI)})`
+    );
+    return `<g ${place}${pathwayAttributes(connections)}${faded ? ` opacity="${FADED}"` : ''}>${pathwayArrow(mode)}</g>`;
   });
 
   const litNodes = lit
@@ -777,32 +863,27 @@ export function layersScene(
     : [];
 
   /**
-   * The focus and its direct neighbours are named whatever is in the way; what
-   * is on a level or within a shape can be a crowd, and is named by room.
+   * Which names there are is the map's rule: the focus whatever is in the way,
+   * and platforms, entrances and the station by room. Off the focus only the
+   * station keeps its name.
    */
-  const isOwn = (node: PlacedNode) =>
-    node === focusNode ||
-    (Boolean(lit) && focus.type !== 'level' && focus.type !== 'shape');
+  const isOwn = (node: PlacedNode) => node === focusNode;
+  const isStation = ({ stop }: PlacedNode) => stop === graph.station;
   const rank = (node: PlacedNode): number =>
-    node === focusNode
-      ? 0
-      : locationType(node) === 0
-        ? 1
-        : isLandmark(node)
-          ? 2
-          : 3;
+    isOwn(node) ? 0 : [2, 1, 3][locationType(node)];
   const named = [...layout.nodes.values()]
-    .filter((node) =>
-      !lit
-        ? isLandmark(node)
-        : isLit(node) && (focus.type !== 'level' || isLandmark(node))
+    .filter(
+      (node) =>
+        mapName(graph, node) !== null &&
+        (isOwn(node) || isLandmark(node)) &&
+        (isLit(node) || isStation(node))
     )
     .sort((a, b) => rank(a) - rank(b));
   const markRoom = new Room();
   for (const [node, { x, y }] of marks) {
     // Behind a focus the other nodes are too pale to matter.
     if (!lit || isLit(node)) {
-      const half = (nodeRadius(node) - 2) / zoom;
+      const half = (radiusOf(node) - 2) / zoom;
       markRoom.take({ x: x - half, y: y - half, w: half * 2, h: half * 2 });
     }
   }
@@ -863,25 +944,30 @@ export function layersScene(
       x + w < Math.max(width, left + room.w + margin) &&
       y > options.top - 8 &&
       y + h < Math.max(height, top + room.h));
-  /** A second name that reads the same tells nothing apart. */
-  const said = new Set<string>();
+  /** What a large mark, or the ring around the focus, adds to a distance. */
+  const moreRoom = (node: PlacedNode) =>
+    Math.max(0, radiusOf(node) - NODE_REACH + 2) +
+    (node === focusNode ? STATE_RING.gap : 0);
   const placeName = (
     node: PlacedNode
   ): { lines: string[]; place: Rect } | null => {
-    const full = ownName(graph, node);
+    const full = mapName(graph, node)!;
     const own = isOwn(node);
     const wrapped = NAME_WIDTHS.map((w) => wrapText(full, w, LABEL_SIZE));
     // What the focus is about is complete.
     const tries = own
       ? wrapped
-      : [
-          ...wrapped.filter((lines) => lines.length <= MOST_LINES),
-          [shortenMiddle(full, SHORT_NAME)],
-        ].filter((lines) => !said.has(lines.join(' ')));
+      : wrapped.filter((lines) => lines.length <= MOST_LINES);
     const options = tries.map((lines) => {
       const w = widest(lines, LABEL_SIZE) / zoom;
       const h = (lines.length * LABEL_LINE + 1) / zoom;
-      const places = placesFor(marks.get(node)!, w, h, own ? FAR : NEAR);
+      const more = moreRoom(node);
+      const places = placesFor(
+        marks.get(node)!,
+        w,
+        h,
+        (own ? FAR : NEAR).map((far) => far + more)
+      );
       return { lines, w, h, places: places.filter(isOnPane) };
     });
     const isClear = (place: Rect) =>
@@ -921,7 +1007,6 @@ export function layersScene(
       return '';
     }
     const { lines, place } = found;
-    said.add(lines.join(' '));
     const spot = spots.get(node)!;
     const mark = marks.get(node)!;
     const from = { x: place.x - mark.x, y: place.y - mark.y };
@@ -930,7 +1015,7 @@ export function layersScene(
       y: Math.min(Math.max(0, from.y), from.y + place.h),
     };
     const leader =
-      Math.hypot(near.x, near.y) * zoom > 18
+      Math.hypot(near.x, near.y) * zoom > 18 + moreRoom(node)
         ? `<path ${moving('d', (seen) => {
             const { x, y } = seen.project(spot);
             return pathOf([
@@ -948,7 +1033,7 @@ export function layersScene(
           0,
           LABEL_SIZE,
           LABEL_LINE,
-          `font-size="${LABEL_SIZE}" font-weight="${locationType(node) === 1 ? 700 : 400}" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" pointer-events="none" style="fill:${PAGE_TEXT};stroke:${PAGE_HALO}"`
+          `font-size="${LABEL_SIZE}" font-weight="${locationType(node) === 1 ? 700 : 400}" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" pointer-events="none"${isLit(node) ? '' : ` opacity="${FADED_NAME}"`} style="fill:${PAGE_TEXT};stroke:${PAGE_HALO}"`
         ),
         '',
         from
@@ -964,16 +1049,13 @@ export function layersScene(
           .filter(isLit)
           .map((node) => marks.get(node)!),
       ]
-    : [];
-  const focusLink =
-    focusPathway === null
-      ? undefined
-      : links.find(
-          ({ connection: { row } }) => row.pathway_id === focusPathway
-        );
+    : open
+      ? [marks.get(open)!]
+      : [];
+  const focusLink = lines.find(isFocused);
   const focusSpot = (): Spot | null => {
-    if (focusNode && lit) {
-      return spots.get(focusNode)!;
+    if (open) {
+      return spots.get(open)!;
     }
     if (focusLink) {
       const { from, to } = focusLink;
@@ -1012,12 +1094,11 @@ export function layersScene(
     }
     return found;
   };
-  const anchor =
-    focusNode && lit
-      ? marks.get(focusNode)!
-      : shapeBox
-        ? { x: shapeBox.x + shapeBox.w / 2, y: shapeBox.y + shapeBox.h / 2 }
-        : litMarks[0];
+  const anchor = open
+    ? marks.get(open)!
+    : shapeBox
+      ? { x: shapeBox.x + shapeBox.w / 2, y: shapeBox.y + shapeBox.h / 2 }
+      : litMarks[0];
   const start = {
     x: Math.min(0, box.x - margin),
     y: Math.min(top, box.y),
@@ -1038,6 +1119,7 @@ export function layersScene(
       ...names,
       ...focusMarks,
       ...strongLast,
+      ...arrowMarks,
       ...iconMarks,
       ...litNodes,
       ...labels,

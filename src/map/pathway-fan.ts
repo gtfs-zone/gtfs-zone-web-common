@@ -50,6 +50,9 @@ export interface Place {
 const metersPerDegLng = (lat: number): number =>
   METERS_PER_DEG_LNG_EQUATOR * Math.cos((lat * Math.PI) / 180);
 
+export const distanceBetween = (a: Coord, b: Coord): number =>
+  Math.hypot(...metersBetween(a, b));
+
 /** From `a` to `b` in meters, east and north. */
 function metersBetween(a: Coord, b: Coord): Coord {
   return [

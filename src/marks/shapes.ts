@@ -4,6 +4,7 @@
  */
 
 import {
+  ARROW_CASING,
   BADGE_NUMBER,
   CATEGORY_COLORS,
   GRID,
@@ -200,6 +201,15 @@ export function pathwayShapes(
   const { category, glyph } = modeMark(mode);
   return badgeShapes(category, glyph, look, count);
 }
+
+/** A head pointing right, for the way that a one-way pathway runs. */
+export const arrowShapes = (color: string, casing: string): Shape[] => {
+  const head = 'M6.5 4.5 18.5 12 6.5 19.5z';
+  return [
+    { d: head, stroke: casing, width: 2 * ARROW_CASING },
+    { d: head, fill: color },
+  ];
+};
 
 /** The badge that says added, changed or removed. */
 export const signShapes = (

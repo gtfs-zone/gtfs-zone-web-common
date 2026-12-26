@@ -1,11 +1,12 @@
-/** What is in focus at a station, and what a view lights for it: all else is dimmed. */
+/**
+ * What is in focus at a station, and what a view lights for it: all else is
+ * dimmed. For a stop and a pathway that is the rule of `touching.ts`, which the
+ * map follows too; levels and OSM shapes are the diagram's own.
+ */
 
-import {
-  linksOf,
-  parentOf,
-  type Connection,
-  type StationGraph,
-} from './station-graph';
+import { parentOf, type Connection, type StationGraph } from './station-graph';
+import { touchedBy, type OpenObject } from './touching';
+import { pathwayIds, rowsOfLine } from '../pathway-connections';
 import { stopsWithin } from './shape-relations';
 import type { StationShape, StationShapes } from './station-shapes';
 
@@ -34,7 +35,10 @@ export interface Spotlight {
   pathway: string | null;
   /** The focused OSM shape. */
   shape: string | null;
-  /** The focus and its neighbours; null when nothing is dimmed. */
+  /**
+   * The focus and what it touches, a pathway by each of its rows; null when
+   * nothing is dimmed.
+   */
   lit: { nodes: ReadonlySet<string>; pathways: ReadonlySet<string> } | null;
 }
 
@@ -45,8 +49,25 @@ export const NO_SPOTLIGHT: Spotlight = {
   lit: null,
 };
 
-const drawnIds = (connections: readonly Connection[]) =>
-  new Set(connections.map(({ row }) => row.pathway_id));
+const idsOf = (connections: readonly Connection[]) =>
+  new Set(pathwayIds(rowsOfLine(connections)));
+
+function touchedIn(graph: StationGraph, open: OpenObject): Spotlight['lit'] {
+  const ways = graph.connections
+    .map((connection) => ({
+      stop_ids: [connection.row.from_stop_id, connection.row.to_stop_id],
+      pathway_ids: pathwayIds(rowsOfLine([connection])),
+    }))
+    // A pathway with an end that the station lacks is not drawn.
+    .filter(({ stop_ids }) => stop_ids.every((id) => graph.stops.has(id)));
+  const touched = touchedBy(open, ways, (id) => {
+    const stop = graph.stops.get(id);
+    const parent = stop && parentOf(graph, stop);
+    const children = graph.children.get(id) ?? [];
+    return [...(parent ? [parent] : []), ...children].map((own) => own.stop_id);
+  });
+  return touched && { nodes: touched.stop_ids, pathways: touched.pathway_ids };
+}
 
 /** @param shape the shape in focus, once it is loaded */
 export function spotlightOf(
@@ -59,33 +80,19 @@ export function spotlightOf(
       return { ...NO_SPOTLIGHT, node: graph.station.stop_id };
     case 'node': {
       const { id } = focus;
-      const links = linksOf(graph, id);
-      const stop = graph.stops.get(id);
-      const parent = stop && parentOf(graph, stop);
+      const isStation = id === graph.station.stop_id;
       return {
         ...NO_SPOTLIGHT,
         node: id,
-        lit: {
-          nodes: new Set([
-            id,
-            ...links.map(({ otherId }) => otherId),
-            ...(graph.children.get(id) ?? []).map(({ stop_id }) => stop_id),
-            ...(parent ? [parent.stop_id] : []),
-          ]),
-          pathways: drawnIds(links.map(({ connection }) => connection)),
-        },
+        lit: isStation ? null : touchedIn(graph, { type: 'stop', id }),
       };
     }
     case 'pathway': {
-      const connection = graph.pathways.get(focus.id);
-      const row = connection?.row;
+      const { id } = focus;
       return {
         ...NO_SPOTLIGHT,
-        pathway: row?.pathway_id ?? null,
-        lit: {
-          nodes: new Set(row ? [row.from_stop_id, row.to_stop_id] : []),
-          pathways: drawnIds(connection ? [connection] : []),
-        },
+        pathway: graph.pathways.get(id)?.row.pathway_id ?? null,
+        lit: touchedIn(graph, { type: 'pathway', id }),
       };
     }
     case 'level': {
@@ -99,7 +106,7 @@ export function spotlightOf(
         lit: {
           nodes,
           // Either end is enough, so that the stairs off the level stay lit.
-          pathways: drawnIds(
+          pathways: idsOf(
             graph.connections.filter(
               ({ row }) =>
                 nodes.has(row.from_stop_id) || nodes.has(row.to_stop_id)

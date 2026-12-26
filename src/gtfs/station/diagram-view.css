@@ -89,11 +89,23 @@
   outline-offset: -2px;
 }
 
-/* The hovered state of a node, as on the map. */
-.station-diagram .node-hover {
+/* The hovered state of a node and of a pathway, as on the map. */
+.station-diagram :is(.node-hover, .way-hover) {
   opacity: 0;
 }
 
-.station-diagram [data-node]:is(:hover, :focus-visible) .node-hover {
+.station-diagram
+  :is([data-node], [data-pathway]):is(:hover, :focus-visible, .is-hovered) {
   opacity: 1;
+}
+
+.station-diagram
+  [data-node]:is(:hover, :focus-visible, .is-hovered)
+  .node-hover,
+.station-diagram [data-pathway]:is(:hover, .is-hovered) .way-hover {
+  opacity: 1;
+}
+
+.station-diagram .is-over-node {
+  cursor: pointer;
 }

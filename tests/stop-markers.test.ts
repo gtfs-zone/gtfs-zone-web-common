@@ -224,6 +224,24 @@ describe('stopNames', () => {
   });
 });
 
+describe('stopLabel', () => {
+  it('has the code of a platform, and only of one inside a station', () => {
+    const stops = {
+      ids: ['S', 'P1', 'P2', 'Alone', 'Exit'],
+      types: [1, 0, 0, 0, 2],
+      parents: ['', 'S', 'S', '', 'S'],
+    };
+    const names = ['Alex', 'Alex', 'Track two', 'Bus stop', 'North'];
+    assert.deepEqual(stopNames(stops, names, ['', '3 ', '', 'B', '9']), [
+      'Alex',
+      '3',
+      'Track two',
+      'Bus stop',
+      'North',
+    ]);
+  });
+});
+
 describe('stopTileProperties', () => {
   const station = {
     stop_id: 'S',

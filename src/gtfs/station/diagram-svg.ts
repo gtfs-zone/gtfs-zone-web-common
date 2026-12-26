@@ -1,7 +1,12 @@
 /** Marks both diagrams share, as SVG markup. Strings only, no DOM. */
 
-import { modeMark, roleOf } from '../../marks/glyphs';
-import { nodeMarkup, pathwayMarkup, pathwayPageCasing } from '../../marks/svg';
+import { modeMark, roleOf, type NodeRole } from '../../marks/glyphs';
+import {
+  arrowMarkup,
+  nodeMarkup,
+  pathwayMarkup,
+  pathwayPageCasing,
+} from '../../marks/svg';
 import {
   CASING_PX,
   CATEGORY_COLORS,
@@ -15,9 +20,10 @@ import { escapeHtml } from '../../util/escape-html';
 import { t } from '../../i18n/messages';
 import type { Orbit, Pose } from './diagram-camera';
 import { modeName, stopLevel, stopName, stopType } from './station-labels';
-import type { LayoutLink, PlacedNode } from './diagram-layout';
-import type { StopRow } from './station-rows';
-import type { StationGraph } from './station-graph';
+import type { PlacedNode } from './diagram-layout';
+import type { Connection, StationGraph } from './station-graph';
+import { pathwayIds, rowsOfLine } from '../pathway-connections';
+import { stopLabel } from '../stop-markers';
 
 /** CSS colors: theme variables on the page. */
 export interface Palette {
@@ -55,12 +61,12 @@ export interface Scene {
 export const f = (value: number): string =>
   String(Math.round(value * 100) / 100);
 
-/** The mode's icon, with a number of several; the glyph is centred on 0, 0. */
-export const modeIcon = (
-  mode: string,
-  count = 1,
-  size = DIAGRAM_ICON_PX
-): string => pathwayMarkup(mode, size, count);
+/**
+ * The mode's icon, with a number of several, or the number alone where their
+ * modes differ; the glyph is centred on 0, 0.
+ */
+export const modeIcon = (mode: string, count = 1, isMixed = false): string =>
+  pathwayMarkup(mode, DIAGRAM_ICON_PX, count, isMixed);
 
 export const modeColor = (mode: string): string =>
   CATEGORY_COLORS[modeMark(mode).category];
@@ -79,26 +85,18 @@ export function pathwayLine(
   const line = (color: string, extra: number) =>
     `<path ${path} stroke-width="${width + extra}" style="stroke:${color}"/>`;
   return (
-    (focused ? line(palette.accent, PATHWAY_LINE.accent) : '') +
+    (focused
+      ? line(palette.accent, PATHWAY_LINE.accent)
+      : // Seen while the line is pointed at, see diagram-view.css.
+        `<g class="way-hover">${line(palette.accent, PATHWAY_LINE.hovered)}</g>`) +
     line(pathwayPageCasing(mode), CASING_PX) +
     line(modeColor(mode), 0)
   );
 }
 
-/** Which way a pathway can be walked, as `arrowHead`. */
+/** Which way a pathway can be walked: points along +x, centred on 0, 0. */
 export const pathwayArrow = (mode: string): string =>
-  arrowHead(modeColor(mode), 1.4, pathwayPageCasing(mode));
-
-export const isOneWay = ({ connection: { row, back } }: LayoutLink): boolean =>
-  !back && row.is_bidirectional !== '1';
-
-/** Points along +x, centred on 0, 0. */
-export function arrowHead(color: string, scale = 1, casing = ''): string {
-  const outline = casing
-    ? ` stroke-width="${CASING_PX / scale}" stroke-linejoin="round" paint-order="stroke" style="stroke:${casing}"`
-    : '';
-  return `<path transform="scale(${scale})" d="M-3.5 -4.5 4.5 0 -3.5 4.5z" fill="${color}"${outline}/>`;
-}
+  arrowMarkup(mode, DIAGRAM_ICON_PX);
 
 /** How the station is turned and tilted, in an 80 by 80 box around 0, 0. */
 export function orbitMark({ yaw, pitch }: Orbit, palette: Palette): string {
@@ -112,7 +110,7 @@ export function orbitMark({ yaw, pitch }: Orbit, palette: Palette): string {
     `<ellipse rx="${radius}" ry="${f(radius * flat)}" fill="${text}" fill-opacity="0.08" stroke="${text}" stroke-opacity="0.5"/>` +
     `<path d="M0 0V${f(up)}" stroke="${text}" stroke-opacity="0.5" stroke-width="1.5"/>` +
     `<path d="M${f(-x)} ${f(-y)}L${f(x)} ${f(y)}" stroke="${text}" stroke-width="1.5"/>` +
-    `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(turn)})">${arrowHead(text)}</g>` +
+    `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(turn)})"><path d="M-3.5 -4.5 4.5 0 -3.5 4.5z" fill="${text}"/></g>` +
     `<text x="${f(x * 1.3)}" y="${f(y * 1.3 + (y < 0 ? 1 : 7))}" text-anchor="middle" font-size="11" font-weight="700" fill="${text}">${escapeHtml(t('diagram.northLetter'))}</text>`
   );
 }
@@ -120,40 +118,54 @@ export function orbitMark({ yaw, pitch }: Orbit, palette: Palette): string {
 export interface NodeLook {
   estimated: boolean;
   focused: boolean;
+  /** The colours of the station's lines, `#rrggbb`. */
+  ring?: readonly string[];
 }
 
-/** A node's mark, centred on 0, 0; dashed where the position is a guess. */
+const sizeOf = (role: NodeRole, ring: readonly string[] = []): number =>
+  DIAGRAM_PX[role === 'station' && ring.length > 1 ? 'interchange' : role];
+
+/**
+ * A node's mark, centred on 0, 0; dashed where the position is a guess. As on
+ * the map, a station with lines of several colours is larger.
+ */
 export function nodeMark(
   locationType: number,
-  { estimated, focused }: NodeLook,
+  { estimated, focused, ring }: NodeLook,
   palette: Palette
 ): string {
   const role = estimated ? 'unlocated' : roleOf(locationType);
-  const size = DIAGRAM_PX[role];
-  const ring = `r="${f(size / 2 + STATE_RING.gap)}" stroke="${palette.accent}"`;
+  const size = sizeOf(role, ring);
+  const around = `r="${f(size / 2 + STATE_RING.gap)}" stroke="${palette.accent}"`;
   const state = focused
-    ? `<circle ${ring} stroke-width="${STATE_RING.selected}" fill="${palette.accent}" fill-opacity="${STATE_RING.fill}"/>`
+    ? `<circle ${around} stroke-width="${STATE_RING.selected}" fill="${palette.accent}" fill-opacity="${STATE_RING.fill}"/>`
     : // Seen while the pointer is on the node, see diagram-view.css.
-      `<circle class="node-hover" ${ring} stroke-width="${STATE_RING.hovered}" fill="none" pointer-events="none"/>`;
-  return state + nodeMarkup(role, size);
+      `<circle class="node-hover" ${around} stroke-width="${STATE_RING.hovered}" fill="none" pointer-events="none"/>`;
+  return state + nodeMarkup(role, size, ring);
 }
 
 /** The same mark in front of a name, in the size of a list. */
-export const nodeChipMark = (locationType: number): string => {
+export const nodeChipMark = (
+  locationType: number,
+  ring?: readonly string[]
+): string => {
   const role = roleOf(locationType);
-  return nodeMarkup(role, LIST_PX[role]);
+  return nodeMarkup(role, LIST_PX[role], ring);
 };
 
-/** Half of a node's mark in pixels. */
-export const nodeRadius = (node: PlacedNode): number =>
-  DIAGRAM_PX[node.estimated ? 'unlocated' : roleOf(locationType(node))] / 2;
+/** Half of a node's mark in pixels, see `nodeMark`. */
+export const nodeRadius = (
+  node: PlacedNode,
+  ring?: readonly string[]
+): number =>
+  sizeOf(node.estimated ? 'unlocated' : roleOf(locationType(node)), ring) / 2;
 
 export const locationType = ({ stop }: PlacedNode): number =>
   Number(stop.location_type || 0);
 
-/** Platforms and entrances are named wherever there is room. */
+/** As on the map, these are named wherever there is room. */
 export const isLandmark = (node: PlacedNode): boolean =>
-  [0, 2].includes(locationType(node));
+  [0, 1, 2].includes(locationType(node));
 
 /** Shown at once beside the pointer or the keyboard focus. */
 export const tip = (...lines: string[]): string =>
@@ -167,58 +179,46 @@ export function nodeAttributes(graph: StationGraph, node: PlacedNode): string {
   return `data-node="${escapeHtml(node.id)}" tabindex="0" role="button" aria-label="${escapeHtml(`${name}, ${type}`)}"${tip(name, about)}`;
 }
 
-/** Attributes for the line or the icon of a pathway, or of `count` alike. */
-export function pathwayAttributes(
-  { connection, mode }: LayoutLink,
-  count = 1
-): string {
-  const { pathway_id: id, pathway_name: name = '' } = connection.row;
-  return (
-    (id ? ` data-pathway="${escapeHtml(id)}"` : '') +
-    (count > 1 ? tip(`${modeName(mode)}: ${count}`) : tip(modeName(mode), name))
-  );
-}
-
-const ownNames = new WeakMap<StationGraph, Map<StopRow, string>>();
-
 /**
- * A node's name without the station's in front of it, where a separator says
- * that it is only that ("Porter - Red Line", not "Porter Square"), and where
- * no other node is called what is left. The full name is in the tooltip.
+ * Attributes for what stands for some pathways, a line or an icon: its id by the
+ * first of them, as on the map, and all of them for a click.
  */
-export function ownName(graph: StationGraph, { stop }: PlacedNode): string {
-  let names = ownNames.get(graph);
-  if (!names) {
-    names = makeOwnNames(graph);
-    ownNames.set(graph, names);
+export function pathwayAttributes(connections: readonly Connection[]): string {
+  const rows = rowsOfLine(connections);
+  const ids = pathwayIds(rows);
+  const counts = new Map<string, number>();
+  for (const { row } of connections) {
+    const name = modeName(row.pathway_mode);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  return names.get(stop) ?? stopName(graph, stop);
+  const lines =
+    connections.length > 1
+      ? [...counts].map(([name, many]) => `${name}: ${many}`)
+      : [modeName(rows[0].pathway_mode), rows[0].pathway_name];
+  return (
+    (ids.length
+      ? ` data-pathway="${escapeHtml(ids[0])}" data-pathways="${escapeHtml(JSON.stringify(ids))}"`
+      : '') + tip(...lines)
+  );
 }
 
-function makeOwnNames(graph: StationGraph): Map<StopRow, string> {
-  const station = graph.station.stop_name ?? '';
-  const full = new Map(
-    [...graph.stops.values()].map((stop) => [stop, stopName(graph, stop)])
-  );
-  const cut = (name: string) => {
-    const rest = name.slice(station.length);
-    return station && name.startsWith(station) && /^\s*[-:,]\s/.test(rest)
-      ? rest.replace(/^\s*[-:,]\s+/, '') || name
-      : name;
-  };
-  const meanings = new Map<string, Set<string>>();
-  for (const name of full.values()) {
-    for (const said of [name, cut(name)]) {
-      meanings.set(said, (meanings.get(said) ?? new Set()).add(name));
-    }
-  }
-  return new Map(
-    [...full].map(([stop, name]) => [
-      stop,
-      meanings.get(cut(name))!.size > 1 ? name : cut(name),
-    ])
-  );
-}
+/** What the map calls a node, by the same rule; null where it says nothing. */
+export const mapName = (
+  { station }: StationGraph,
+  { stop }: PlacedNode
+): string | null =>
+  stopLabel(
+    {
+      type: Number(stop.location_type || 0),
+      name: stop.stop_name,
+      platform_code: stop.platform_code,
+    },
+    stop === station ? null : { name: station.stop_name }
+  ) ?? null;
+
+/** The same for the graph, where every node has to be told from the others. */
+export const chipName = (graph: StationGraph, node: PlacedNode): string =>
+  mapName(graph, node) ?? stopName(graph, node.stop);
 
 /** Lines of text from a baseline; `attributes` go on the text element. */
 export function textLines(

@@ -65,7 +65,12 @@ The public surface, the app shell and the four edits a consumer needs are in
   escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
   this). A pathway that ends where it starts is in the stack of its place, a
   number on the stop's marker. Every row is in one line or one stack
-  (`pathway_ids`), so a click can always reach it.
+  (`pathway_ids`), so a click can always reach it. An arrow beside the icon says
+  that all of a line is walked one way.
+- The map and the station diagram follow the same rules through the same
+  functions: `drawnLines`, `stopLabel` and `touchedBy`
+  (`gtfs/station/touching.ts`: what an open stop or pathway does not touch
+  fades). Change the function, never one view.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 

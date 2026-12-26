@@ -18,12 +18,11 @@ import {
   around,
   f,
   isLandmark,
-  isOneWay,
   locationType,
   modeIcon,
   nodeAttributes,
   nodeChipMark,
-  ownName,
+  chipName,
   pathwayArrow,
   pathwayAttributes,
   pathwayLine,
@@ -34,6 +33,7 @@ import {
   type Rect,
   type Scene,
 } from './diagram-svg';
+import { isOneWay, sharedMode } from '../pathway-connections';
 import { textWidth, widest, wrapText } from './diagram-text';
 import { t } from '../../i18n/messages';
 import { levelName, nodeCount, noLevelName, stopName } from './station-labels';
@@ -49,6 +49,10 @@ export interface GraphOptions {
   expanded: ReadonlySet<string>;
   /** The OSM shape in focus, of which only the nodes within it show. */
   shape?: StationShape | null;
+  /** The colours of the station's lines, `#rrggbb`, for its mark. */
+  ring?: readonly string[];
+  /** Whether a level can be chosen, by its name. */
+  hasLevelButtons?: boolean;
   palette: Palette;
 }
 
@@ -129,12 +133,12 @@ function makeBox(
   const nameWidth = Math.min(CHIP_NAME, room - 2 * PAD - 90);
   const box = { group, hidden: nodes.length - named.length, x: 0, y: 0 };
   if (nodes.length === 1) {
-    const chip = chipOf(lead, ownName(graph, lead), nameWidth);
+    const chip = chipOf(lead, chipName(graph, lead), nameWidth);
     const { w, h } = chip;
     return { ...box, title: [], chips: [chip], hidden: 0, bus: 0, w, h };
   }
   const title = wrapText(
-    ownName(graph, lead),
+    chipName(graph, lead),
     Math.min(TITLE_NAME, nameWidth),
     TITLE
   );
@@ -155,7 +159,7 @@ function makeBox(
   if (rest.length < named.length) {
     const chip = chipOf(
       hub,
-      ownName(graph, hub!),
+      chipName(graph, hub!),
       Math.min(HUB_NAME, room - 2 * PAD - 90)
     );
     [chip.x, chip.y] = [PAD, y];
@@ -165,7 +169,7 @@ function makeBox(
   }
   const bus = y - 10;
   const cells = rest.map((node) =>
-    chipOf(node, ownName(graph, node), nameWidth)
+    chipOf(node, chipName(graph, node), nameWidth)
   );
   if (box.hidden || expanded) {
     const text = box.hidden
@@ -388,7 +392,16 @@ export function graphScene(
   graph: StationGraph,
   layout: StationLayout,
   focus: StationFocus,
-  { width, height, top, expanded, shape, palette }: GraphOptions
+  {
+    width,
+    height,
+    top,
+    expanded,
+    shape,
+    ring,
+    hasLevelButtons = false,
+    palette,
+  }: GraphOptions
 ): Scene {
   const { rows, groups, nodes, links } = layout;
   if (!rows.length) {
@@ -401,9 +414,13 @@ export function graphScene(
     lit,
   } = spotlightOf(graph, focus, shape);
   const focusNode = focusId ? (nodes.get(focusId) ?? null) : null;
+  /** The focused node, also one that touches nothing and so dims nothing. */
+  const open = focusNode?.stop === graph.station ? null : focusNode;
   // A level lights whole boxes; a node or a pathway opens them.
-  const opens = Boolean(lit) && focus.type !== 'level';
-  const litNodes = [...(lit?.nodes ?? [])].flatMap((id) => nodes.get(id) ?? []);
+  const opens = Boolean(lit ?? open) && focus.type !== 'level';
+  const litNodes = [...(lit?.nodes ?? (open ? [open.id] : []))].flatMap(
+    (id) => nodes.get(id) ?? []
+  );
   const connects = new Set(opens ? litNodes : []);
 
   const isLit = ({ connection: { row } }: LayoutLink) =>
@@ -419,7 +436,7 @@ export function graphScene(
     (isLandmark(node) ? 0 : 1);
   const inOrder = (list: PlacedNode[]) =>
     list
-      .map((node) => ({ node, rank: rank(node), name: ownName(graph, node) }))
+      .map((node) => ({ node, rank: rank(node), name: chipName(graph, node) }))
       .sort(
         (a, b) =>
           a.rank - b.rank ||
@@ -518,7 +535,7 @@ export function graphScene(
         h: lines.length * LINE,
       });
       y += lines.length * LINE + 4;
-      return `<g${id && ` data-level="${escapeHtml(id)}" tabindex="0" role="button" aria-label="${escapeHtml(text)}"`}>${label}</g>`;
+      return `<g${id && hasLevelButtons ? ` data-level="${escapeHtml(id)}" tabindex="0" role="button" aria-label="${escapeHtml(text)}"` : ''}>${label}</g>`;
     });
     bandNames.push(...texts);
     return `<rect x="${f(band.x)}" y="${f(band.y)}" width="${f(band.w)}" height="${f(band.h)}" rx="10" fill="${palette.surface}" fill-opacity="${chosen ? 0.95 : 0.55}" stroke="${chosen ? palette.accent : palette.text}" stroke-opacity="${chosen ? 0.9 : 0.1}" stroke-width="${chosen ? 2 : 1}"/>`;
@@ -552,14 +569,20 @@ export function graphScene(
   };
 
   const icons: string[] = [];
+  const iconOf = (links: readonly LayoutLink[]) => {
+    const rows = links.map(({ connection: { row } }) => row);
+    const { pathway_mode, is_mixed } = sharedMode(rows);
+    return modeIcon(String(pathway_mode), links.length, is_mixed);
+  };
   const drawIcons = (
-    counts: Array<{ link: LayoutLink; count: number }>,
+    modes: readonly LayoutLink[][],
     at: { x: number; y: number }
   ) => {
     let { x } = at;
-    for (const { link, count } of counts) {
+    for (const links of modes) {
+      const count = links.length;
       icons.push(
-        `<g${pathwayAttributes(link, count)}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${modeIcon(link.mode, count)}</g></g>`
+        `<g${pathwayAttributes(links.map(({ connection }) => connection))}><g transform="translate(${f(x + 9)} ${f(at.y + 9)})">${iconOf(links)}</g></g>`
       );
       x += iconW(count);
     }
@@ -684,40 +707,52 @@ export function graphScene(
     `<path d="${d}" stroke="#000" stroke-opacity="0" stroke-width="${HIT_PX}"/>`;
 
   const drawBundle = ({ a, b, lit: own, links: joined }: Bundle): string => {
-    const counts = new Map<string, { link: LayoutLink; count: number }>();
+    const byMode = new Map<string, LayoutLink[]>();
     for (const link of joined) {
-      const seen = counts.get(link.mode);
-      if (seen) {
-        seen.count++;
+      const same = byMode.get(link.mode);
+      if (same) {
+        same.push(link);
       } else {
-        counts.set(link.mode, { link, count: 1 });
+        byMode.set(link.mode, [link]);
       }
     }
-    const modes = [...counts.values()].sort((x, y) => y.count - x.count);
-    const [{ link, count }] = modes;
+    const modes = [...byMode.values()].sort((x, y) => y.length - x.length);
+    const [[link]] = modes;
     const route = routeOf(a, b);
     const shown = !lit || own;
     if (shown) {
-      const w = modes.reduce((sum, mode) => sum + iconW(mode.count), 0);
-      const places = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((share) => {
-        const { x, y } = route.point(share);
-        return { x: x - w / 2, y: y - 9, w, h: 18 };
-      });
-      drawIcons(modes, iconRoom.claim(places) ?? places[0]);
+      const placesFor = (w: number) =>
+        [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((share) => {
+          const { x, y } = route.point(share);
+          return { x: x - w / 2, y: y - 9, w, h: 18 };
+        });
+      const w = modes.reduce((sum, mode) => sum + iconW(mode.length), 0);
+      const place = iconRoom.claim(placesFor(w));
+      if (place || modes.length === 1) {
+        drawIcons(modes, place ?? placesFor(w)[0]);
+      } else {
+        // Their number takes less room than an icon for each mode.
+        const places = placesFor(iconW(joined.length));
+        drawIcons([joined], iconRoom.claim(places) ?? places[0]);
+      }
     }
     const focused = joined.some(
       ({ connection: { row } }) => row.pathway_id === focusPathway
     );
     const startsAtA = (one: LayoutLink) => endOf(one.from).key === a.key;
-    const forward = joined.every((one) => isOneWay(one) && startsAtA(one));
-    const back = joined.every((one) => isOneWay(one) && !startsAtA(one));
+    const forward = joined.every(
+      (one) => isOneWay(one.connection) && startsAtA(one)
+    );
+    const back = joined.every(
+      (one) => isOneWay(one.connection) && !startsAtA(one)
+    );
     const at = route.point(back ? 0.12 : 0.88);
     const arrow =
       shown && (forward || back)
         ? `<g transform="translate(${f(at.x)} ${f(at.y)}) rotate(${f(at.angle + (back ? 180 : 0))})">${pathwayArrow(link.mode)}</g>`
         : '';
     return (
-      `<g fill="none" stroke-linejoin="round"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(link, count)}>` +
+      `<g fill="none" stroke-linejoin="round"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(joined.map(({ connection }) => connection))}>` +
       pathwayLine(link.mode, `d="${route.d}"`, focused, palette) +
       `${catcher(route.d)}${arrow}</g>`
     );
@@ -740,16 +775,16 @@ export function graphScene(
     const d = `M${f(out)} ${f(a.y + a.h)}V${f(bus)}H${f(lane)}V${f(y)}H${f(b.x)}`;
     const focused = connection.row.pathway_id === focusPathway;
     if (mode !== WALKWAY || focused) {
-      drawIcons([{ link, count: 1 }], {
+      drawIcons([[link]], {
         x: lane + 2 + nth * ICON - (mode === WALKWAY ? 10 : 0),
         y: y - 9,
       });
     }
-    const arrow = isOneWay(link)
+    const arrow = isOneWay(connection)
       ? `<g transform="translate(${f(b.x - 6)} ${f(y)})${to === other ? '' : ' rotate(180)'}">${pathwayArrow(mode)}</g>`
       : '';
     return (
-      `<g fill="none" stroke-linejoin="round"${pathwayAttributes(link)}>` +
+      `<g fill="none" stroke-linejoin="round"${pathwayAttributes([connection])}>` +
       `${pathwayLine(mode, `d="${d}"`, focused, palette)}${catcher(d)}${arrow}</g>`
     );
   };
@@ -780,7 +815,7 @@ export function graphScene(
         focused ? palette.accent : palette.text,
         focused ? 1 : 0.3
       ) +
-      `<g${faint ? ` opacity="${FADED}"` : ''}><g transform="translate(${f(at.x + 12)} ${f(at.y + CHIP_PAD + 7)})">${nodeChipMark(locationType(node))}</g>` +
+      `<g${faint ? ` opacity="${FADED}"` : ''}><g transform="translate(${f(at.x + 12)} ${f(at.y + CHIP_PAD + 7)})">${nodeChipMark(locationType(node), node.stop === graph.station ? ring : [])}</g>` +
       `${text(CHIP_LEAD, focused ? palette.onAccent : palette.text, focused ? 700 : 500)}</g></g>`
     );
   };
@@ -826,7 +861,7 @@ export function graphScene(
     { x: rect.x, y: rect.y },
     { x: rect.x + rect.w, y: rect.y + rect.h },
   ];
-  const focusBox = lit
+  const focusBox = litNodes.length
     ? around(
         opens
           ? litNodes.flatMap((node) =>
