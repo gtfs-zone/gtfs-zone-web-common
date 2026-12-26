@@ -1,14 +1,25 @@
+// @vitest-environment happy-dom
 /**
  * Holds the invariants of the station internals: the ground blob clears every
- * node of its station by its radius, and a pathway is drawn only between two
- * nodes of the same station. Documented in src/map/station-hull.ts and
+ * node of its station by its radius; a pathway is drawn only between two nodes
+ * of the same station; every such pathway is in exactly one line or one stack;
+ * and any of them can be focused by its id. Documented in src/map/station-hull.ts and
  * src/map/station-internals.ts.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
+import type { LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
 import { roundedHull } from '../src/map/station-hull';
-import { buildStationInternals } from '../src/map/station-internals';
+import {
+  PATHWAYS_SOURCE,
+  STATION_INTERNALS_LAYERS,
+  STATION_STACKS_LAYER,
+  StationInternalsLayers,
+  buildStationInternals,
+  connectionCount,
+} from '../src/map/station-internals';
+import { buildStopCoordResolver } from '../src/gtfs/stop-coords';
 
 const M_PER_DEG_LAT = 110540;
 
@@ -126,5 +137,233 @@ describe('buildStationInternals', () => {
       ground.features.map((f) => f.properties?.station_id).sort(),
       ['A', 'B']
     );
+  });
+});
+
+/** A node of station S this many meters east of it; none without `east`. */
+const node = (stop_id: string, east?: number) => ({
+  stop_id,
+  location_type: '3',
+  parent_station: 'S',
+  stop_lat: east === undefined ? '' : '0',
+  stop_lon: east === undefined ? '' : String(east / 111320),
+});
+const row = (
+  pathway_id: string,
+  from_stop_id: string,
+  to_stop_id: string,
+  pathway_mode = '1'
+) => ({ pathway_id, from_stop_id, to_stop_id, pathway_mode });
+
+const STATION = [
+  { stop_id: 'S', location_type: '1', stop_lat: '0', stop_lon: '0' },
+  node('a1', 20),
+  node('a2', 20),
+  node('b1', 60),
+  node('b2', 60),
+  node('c', 90),
+];
+const ROWS = [
+  row('walk2', 'b1', 'a1'),
+  row('walk1', 'a1', 'b1'),
+  row('walk3', 'a2', 'b2'),
+  row('stairs', 'a1', 'b1', '2'),
+  row('lift', 'a1', 'a2', '5'),
+  row('self', 'c', 'c'),
+];
+const props = <P>({ features }: { features: Array<{ properties: P }> }): P[] =>
+  features.map(({ properties }) => properties);
+
+describe('lines and stacks', () => {
+  it('has one line per mode between two places', () => {
+    const { pathways } = buildStationInternals(STATION, ROWS);
+    assert.deepEqual(props(pathways), [
+      {
+        pathway_id: 'stairs',
+        pathway_ids: '["stairs"]',
+        count: 1,
+        station_id: 'S',
+        pathway_mode: 2,
+        is_stub: false,
+      },
+      {
+        pathway_id: 'walk1',
+        pathway_ids: '["walk1","walk2","walk3"]',
+        count: 2,
+        station_id: 'S',
+        pathway_mode: 1,
+        is_stub: false,
+      },
+    ]);
+  });
+
+  it('draws the same whatever the order of the rows', () => {
+    const { pathways, stacks } = buildStationInternals(STATION, ROWS);
+    const other = buildStationInternals(
+      [...STATION].reverse(),
+      [...ROWS].reverse()
+    );
+    assert.deepEqual(props(other.pathways), props(pathways));
+    assert.deepEqual(other.stacks, stacks);
+  });
+
+  it('stacks a place with several nodes or a pathway to itself', () => {
+    const { stacks } = buildStationInternals(STATION, ROWS);
+    assert.deepEqual(
+      props(stacks).map(({ stop_ids, pathway_ids, count }) => [
+        stop_ids,
+        pathway_ids,
+        count,
+      ]),
+      [
+        ['["a1","a2"]', '["lift"]', 2],
+        ['["b1","b2"]', '[]', 2],
+        ['["c"]', '["self"]', 1],
+      ]
+    );
+  });
+
+  it('gives a station and its one node at the same place no number', () => {
+    const at = { stop_lat: '1', stop_lon: '1' };
+    const child = (stop_id: string) => ({
+      stop_id,
+      location_type: '0',
+      parent_station: 'T',
+      ...at,
+    });
+    const station = { stop_id: 'T', location_type: '1', ...at };
+    const stacks = (...nodes: string[]) =>
+      props(
+        buildStationInternals([station, ...nodes.map(child)], []).stacks
+      ).map(({ stop_ids, count }) => [stop_ids, count]);
+    assert.deepEqual(stacks('x'), []);
+    assert.deepEqual(stacks('x', 'y'), [['["T","x","y"]', 2]]);
+  });
+
+  it('counts a pair of nodes once per direction, and duplicates', () => {
+    const count = (...ends: string[]) =>
+      connectionCount(ends.map((end) => row('p', end[0], end[1])));
+    assert.equal(count('ab'), 1);
+    assert.equal(count('ab', 'ba'), 1);
+    assert.equal(count('ab', 'ab'), 2);
+    assert.equal(count('ab', 'ba', 'ab'), 2);
+    assert.equal(count('ab', 'ab', 'ba', 'ba'), 2);
+    assert.equal(count('ab', 'cb', 'bc', 'ac'), 3);
+  });
+});
+
+describe('buildStopCoordResolver', () => {
+  it('puts a laid out stop on another one that is close, and no real one', () => {
+    const resolve = buildStopCoordResolver(
+      [...STATION, node('d', 94), node('close'), node('between')],
+      [
+        row('1', 'c', 'close'),
+        row('2', 'close', 'd'),
+        row('3', 'b1', 'between'),
+        row('4', 'between', 'c'),
+      ]
+    );
+    const east = (id: string) => Math.round(resolve(id)![0] * 111320);
+    assert.ok([90, 94].includes(east('close')));
+    assert.equal(east('between'), 75);
+    assert.equal(east('c'), 90);
+    assert.equal(east('d'), 94);
+  });
+});
+
+function fakeMap() {
+  const layers = new Map<string, LayerSpecification>();
+  const sources = new Map<string, { setData: () => void }>();
+  const focused = new Set<string>();
+  const map = {
+    hasImage: () => true,
+    setMissingStyleImageResolver: () => undefined,
+    getSource: (id: string) => sources.get(id),
+    addSource: (id: string) => sources.set(id, { setData: () => undefined }),
+    removeSource: (id: string) => sources.delete(id),
+    getLayer: (id: string) => layers.get(id),
+    addLayer: (layer: LayerSpecification) => layers.set(layer.id, layer),
+    removeLayer: (id: string) => layers.delete(id),
+    setFilter: (id: string, filter: unknown) =>
+      Object.assign(layers.get(id)!, { filter }),
+    setPaintProperty: (id: string, name: string, value: unknown) =>
+      Object.assign(layers.get(id)!.paint!, { [name]: value }),
+    setLayoutProperty: (id: string, name: string, value: unknown) =>
+      Object.assign(layers.get(id)!.layout!, { [name]: value }),
+    setLayerZoomRange: (id: string, minzoom: number) =>
+      Object.assign(layers.get(id)!, { minzoom }),
+    setFeatureState: (
+      { source, id }: { source: string; id: string },
+      state: { focused: boolean }
+    ) => {
+      assert.equal(source, PATHWAYS_SOURCE);
+      if (state.focused) {
+        focused.add(id);
+      } else {
+        focused.delete(id);
+      }
+    },
+  };
+  return { map: map as unknown as MapLibreMap, layers, sources, focused };
+}
+
+describe('StationInternalsLayers', () => {
+  const setUp = () => {
+    const fake = fakeMap();
+    const internals = new StationInternalsLayers(fake.map, {
+      groundBefore: () => undefined,
+      pathwaysBefore: () => undefined,
+      clickable: true,
+    });
+    internals.setData(buildStationInternals(STATION, ROWS));
+    internals.addLayers();
+    const badge = () =>
+      JSON.stringify(fake.layers.get(STATION_STACKS_LAYER)!.layout);
+    return { ...fake, internals, badge };
+  };
+  const LIFT = JSON.stringify('["a1","a2"]');
+
+  it('focuses any row by its line or its stack', () => {
+    const { internals, focused, badge } = setUp();
+    internals.setFocusedPathway('walk3');
+    assert.deepEqual([...focused], ['walk1']);
+    internals.setFocusedPathway('lift');
+    assert.deepEqual([...focused], []);
+    assert.ok(badge().includes(LIFT));
+    internals.setFocusedPathway('stairs');
+    assert.deepEqual([...focused], ['stairs']);
+    assert.ok(!badge().includes(LIFT));
+    internals.setFocusedPathway(null);
+    assert.deepEqual([...focused], []);
+  });
+
+  it('keeps the focus through new data and a style change', () => {
+    const { internals, layers, sources, focused, badge } = setUp();
+    internals.setFocusedPathway('walk3');
+    internals.setData(buildStationInternals(STATION, ROWS.slice(2)));
+    assert.deepEqual([...focused], ['walk3']);
+    for (const lost of [layers, sources, focused]) {
+      lost.clear();
+    }
+    internals.addLayers();
+    assert.deepEqual([...focused], ['walk3']);
+    internals.setFocusedPathway('lift');
+    layers.clear();
+    sources.clear();
+    internals.addLayers();
+    assert.ok(badge().includes(LIFT));
+  });
+
+  it('narrows every layer to the expanded station, and removes them all', () => {
+    const { internals, layers, sources } = setUp();
+    assert.deepEqual([...layers.keys()], STATION_INTERNALS_LAYERS);
+    assert.equal(layers.get(STATION_STACKS_LAYER)!.minzoom, 16);
+    internals.setExpandedStation('S');
+    for (const layer of layers.values()) {
+      assert.match(JSON.stringify(layer), /"station_id"\],"S"/);
+    }
+    assert.equal(layers.get(STATION_STACKS_LAYER)!.minzoom, 0);
+    internals.remove();
+    assert.equal(layers.size + sources.size, 0);
   });
 });

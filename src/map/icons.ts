@@ -1,4 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { contrastTextColor } from '../gtfs/route-colors';
+import { drawMissingImages, type DrawnImage } from './missing-images';
 import {
   PATHWAY_CATEGORY_STYLES,
   PATHWAY_ICON_INK,
@@ -19,6 +21,19 @@ const SIZE = 30;
 /** Pixels per unit of the box: layers show the icons larger than their size. */
 const SCALE = 2;
 const PIXEL_RATIO = 2.4 * SCALE;
+
+/** Then the icon and the number of connections: `pathway-walk|12`. */
+export const PATHWAY_COUNT_IMAGE_PREFIX = 'pathway-count|';
+/** Then the `#rrggbb` of the badge and the number of stops: `#0f172a|12`. */
+export const STACK_IMAGE_PREFIX = 'stack-count|';
+
+const COUNT_FONT = '700 21px system-ui, sans-serif';
+
+const STACK_FONT = '700 11px system-ui, sans-serif';
+const STACK_HEIGHT = 16;
+/** Transparent, so the badge is easier to hit than it is large. */
+const STACK_MARGIN = 3;
+const STACK_PIXEL_RATIO = 3;
 
 type Draw = (ctx: CanvasRenderingContext2D, s: number) => void;
 
@@ -162,15 +177,24 @@ const GLYPHS: Record<string, Glyph> = {
   },
 };
 
-function render({ draw, disc }: Glyph): ImageData | null {
-  const canvas = document.createElement('canvas');
-  canvas.width = SIZE * SCALE;
-  canvas.height = SIZE * SCALE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+function canvasContext(): CanvasRenderingContext2D | null {
+  return document
+    .createElement('canvas')
+    .getContext('2d', { willReadFrequently: true });
+}
+
+/** The glyph, on a disc that reaches to the right to hold `count` if given. */
+function render({ draw, disc }: Glyph, count = ''): DrawnImage | null {
+  const ctx = canvasContext();
   if (!ctx) {
     return null;
   }
-
+  ctx.font = COUNT_FONT;
+  const text = count && Math.ceil(ctx.measureText(count).width);
+  const width = SIZE + (text ? text + 5 : 0);
+  const { canvas } = ctx;
+  canvas.width = width * SCALE;
+  canvas.height = SIZE * SCALE;
   ctx.scale(SCALE, SCALE);
 
   if (disc) {
@@ -178,22 +202,71 @@ function render({ draw, disc }: Glyph): ImageData | null {
     ctx.strokeStyle = PATHWAY_ICON_INK;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1, 0, Math.PI * 2);
+    ctx.roundRect(1, 1, width - 2, SIZE - 2, SIZE / 2 - 1);
     ctx.fill();
     ctx.stroke();
   }
 
   ctx.strokeStyle = disc ? PATHWAY_ICON_INK : '#ffffff';
   ctx.fillStyle = ctx.strokeStyle;
+  if (count) {
+    ctx.font = COUNT_FONT;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(count, SIZE - 4, SIZE / 2 + 1);
+  }
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   draw(ctx, SIZE);
 
-  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return {
+    data: ctx.getImageData(0, 0, canvas.width, canvas.height),
+    pixelRatio: PIXEL_RATIO,
+  };
+}
+
+function renderStack(color: string, count: string): DrawnImage | null {
+  const ctx = canvasContext();
+  if (!ctx) {
+    return null;
+  }
+  ctx.font = STACK_FONT;
+  const pill = Math.max(
+    STACK_HEIGHT,
+    Math.ceil(ctx.measureText(count).width) + 9
+  );
+  const { canvas } = ctx;
+  canvas.width = (pill + 2 * STACK_MARGIN) * STACK_PIXEL_RATIO;
+  canvas.height = (STACK_HEIGHT + 2 * STACK_MARGIN) * STACK_PIXEL_RATIO;
+  ctx.scale(STACK_PIXEL_RATIO, STACK_PIXEL_RATIO);
+  ctx.translate(STACK_MARGIN, STACK_MARGIN);
+  ctx.beginPath();
+  ctx.roundRect(0.6, 0.6, pill - 1.2, STACK_HEIGHT - 1.2, STACK_HEIGHT / 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.font = STACK_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = contrastTextColor(color);
+  ctx.fillText(count, pill / 2, STACK_HEIGHT / 2 + 0.5);
+  return {
+    data: ctx.getImageData(0, 0, canvas.width, canvas.height),
+    pixelRatio: STACK_PIXEL_RATIO,
+  };
 }
 
 export function ensureMapIcons(map: MapLibreMap): void {
+  drawMissingImages(map, PATHWAY_COUNT_IMAGE_PREFIX, (id) => {
+    const [, icon, count] = id.split('|');
+    return render(GLYPHS[icon], count);
+  });
+  drawMissingImages(map, STACK_IMAGE_PREFIX, (id) => {
+    const [, color, count] = id.split('|');
+    return renderStack(color, count);
+  });
   for (const [name, glyph] of Object.entries(GLYPHS)) {
     if (map.hasImage(name)) {
       continue;
@@ -203,10 +276,6 @@ export function ensureMapIcons(map: MapLibreMap): void {
       console.warn(`[map/icons] Could not render ${name}`);
       continue;
     }
-    map.addImage(
-      name,
-      { width: image.width, height: image.height, data: image.data },
-      { pixelRatio: PIXEL_RATIO }
-    );
+    map.addImage(name, image.data, { pixelRatio: image.pixelRatio });
   }
 }

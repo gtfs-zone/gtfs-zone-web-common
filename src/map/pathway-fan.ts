@@ -1,8 +1,7 @@
 /**
- * Where each pathway of a station runs. One on its own is a straight line.
- * Several on the same path (between the same two places) fan out as smooth
- * curves that meet at their nodes, and pathways that end where they start (a
- * lift between two levels) become loops around the node.
+ * Where each line between two places of a station runs. One on its own is
+ * straight. Several between the same two places fan out as smooth curves that
+ * meet at their nodes.
  */
 
 type Coord = [number, number];
@@ -10,7 +9,7 @@ type Coord = [number, number];
 const METERS_PER_DEG_LAT = 110540;
 const METERS_PER_DEG_LNG_EQUATOR = 111320;
 
-/** Nodes this close are one place: a line between them would not show. */
+/** Nodes closer than this are one place: a line between them would not show. */
 const SAME_PLACE_M = 1;
 /** Below this length a lone pathway is too short to carry an icon. */
 const STUB_LENGTH_M = 4;
@@ -23,18 +22,12 @@ const FAN_WIDTH_SHARE = 0.4;
 const FAN_SPACING_MIN_M = 2.6;
 const FAN_SPACING_MAX_M = 7;
 
-const LOOP_REACH_MIN_M = 3.5;
-const LOOP_REACH_MAX_M = 25;
-const LOOP_HALF_ANGLE_MAX = Math.PI / 5;
-
 const CURVE_STEPS = 20;
 
 /** The zoom from which the icons of one fan no longer overlap, anywhere. */
 export const PATHWAY_ICONS_CLEAR_ZOOM = 19;
 
 export interface FanEdge {
-  /** Orders the pathways of a fan, whatever the order of their rows. */
-  id: string;
   from: Coord;
   to: Coord;
 }
@@ -46,8 +39,10 @@ export interface FanPath {
   stub: boolean;
 }
 
-interface Place {
+/** Where one or more nodes of a station are. */
+export interface Place {
   at: Coord;
+  stop_ids: string[];
 }
 
 const metersPerDegLng = (lat: number): number =>
@@ -67,24 +62,33 @@ const compare = <T extends number | string>(a: T, b: T): number =>
 const comparePoints = (a: Coord, b: Coord): number =>
   compare(a[0], b[0]) || compare(a[1], b[1]);
 
-/** One place per cluster of points, the same whatever order they come in. */
-function placesOf(edges: readonly FanEdge[]): Map<Coord, Place> {
-  const points = edges
-    .flatMap(({ from, to }) => [from, to])
-    .sort(comparePoints);
+/**
+ * The places of one station's nodes from west to east, the same whatever order
+ * the nodes come in.
+ */
+export function placesOf(nodes: ReadonlyMap<string, Coord>): Place[] {
   const places: Place[] = [];
-  const found = new Map<Coord, Place>();
-  for (const point of points) {
-    let place = places.find(
-      ({ at }) => Math.hypot(...metersBetween(at, point)) < SAME_PLACE_M
-    );
-    if (!place) {
-      place = { at: point };
-      places.push(place);
+  const sorted = [...nodes].sort(
+    (a, b) => comparePoints(a[1], b[1]) || compare(a[0], b[0])
+  );
+  for (const [stop_id, at] of sorted) {
+    let place: Place | undefined;
+    for (let i = places.length - 1; i >= 0 && !place; i--) {
+      const [east, north] = metersBetween(places[i].at, at);
+      if (east >= SAME_PLACE_M) {
+        break;
+      }
+      if (Math.hypot(east, north) < SAME_PLACE_M) {
+        place = places[i];
+      }
     }
-    found.set(point, place);
+    if (place) {
+      place.stop_ids.push(stop_id);
+    } else {
+      places.push({ at, stop_ids: [stop_id] });
+    }
   }
-  return found;
+  return places;
 }
 
 /** A cubic from `a` to `b` whose controls are given in meters from each end. */
@@ -105,98 +109,43 @@ function curve(a: Coord, b: Coord, outA: Coord, outB: Coord): Coord[] {
   return coords;
 }
 
-/** Loop `index` of `count` around one place, the first one to the north. */
-function loop({ from, to }: FanEdge, index: number, count: number): Coord[] {
-  const turn = (2 * Math.PI) / count;
-  const reach =
-    count === 1
-      ? LOOP_REACH_MIN_M
-      : Math.min(
-          LOOP_REACH_MAX_M,
-          Math.max(
-            LOOP_REACH_MIN_M,
-            FAN_SPACING_MIN_M / (2 * Math.sin(turn / 2))
-          )
-        );
-  const half = Math.min(LOOP_HALF_ANGLE_MAX, turn * 0.4);
-  // A cubic gets three quarters of the way to its controls.
-  const out = reach / (0.75 * Math.cos(half));
-  const at = (angle: number): Coord => [
-    out * Math.sin(angle),
-    out * Math.cos(angle),
-  ];
-  return curve(from, to, at(index * turn - half), at(index * turn + half));
-}
-
-/** The path of every edge, in the order given. */
-export function fanPathways(edges: readonly FanEdge[]): FanPath[] {
-  const placeOf = placesOf(edges);
-  const paths = new Map<FanEdge, FanPath>();
-
-  const fans = new Map<Place, Map<Place, FanEdge[]>>();
-  for (const edge of edges) {
-    const [a, b] = [placeOf.get(edge.from)!, placeOf.get(edge.to)!].sort(
-      (one, two) => comparePoints(one.at, two.at)
-    );
-    let fromA = fans.get(a);
-    if (!fromA) {
-      fromA = new Map();
-      fans.set(a, fromA);
+/**
+ * The paths of the lines between two places, side by side in the order given.
+ * An edge may run either way and start and end at any node of its place.
+ */
+export function fanPathways(
+  a: Coord,
+  b: Coord,
+  edges: readonly FanEdge[]
+): FanPath[] {
+  const [dx, dy] = metersBetween(a, b);
+  const length = Math.hypot(dx, dy);
+  const spacing = Math.min(
+    FAN_SPACING_MAX_M,
+    Math.max(
+      FAN_SPACING_MIN_M,
+      length * Math.min(FAN_SPACING_SHARE, FAN_WIDTH_SHARE / (edges.length - 1))
+    )
+  );
+  return edges.map(({ from, to }, index) => {
+    const aside = (index - (edges.length - 1) / 2) * spacing;
+    if (aside === 0) {
+      const stub = edges.length === 1 && length < STUB_LENGTH_M;
+      return { coords: [from, to], stub };
     }
-    const fan = fromA.get(b);
-    if (fan) {
-      fan.push(edge);
-    } else {
-      fromA.set(b, [edge]);
-    }
-  }
-
-  for (const [a, fromA] of fans) {
-    for (const [b, fan] of fromA) {
-      fan.sort((one, two) => compare(one.id, two.id));
-      if (a === b) {
-        fan.forEach((edge, index) =>
-          paths.set(edge, {
-            coords: loop(edge, index, fan.length),
-            stub: false,
-          })
-        );
-        continue;
-      }
-      const [dx, dy] = metersBetween(a.at, b.at);
-      const length = Math.hypot(dx, dy);
-      const spacing = Math.min(
-        FAN_SPACING_MAX_M,
-        Math.max(
-          FAN_SPACING_MIN_M,
-          length *
-            Math.min(FAN_SPACING_SHARE, FAN_WIDTH_SHARE / (fan.length - 1))
-        )
-      );
-      fan.forEach((edge, index) => {
-        const { from, to } = edge;
-        const aside = (index - (fan.length - 1) / 2) * spacing;
-        if (aside === 0) {
-          const stub = fan.length === 1 && length < STUB_LENGTH_M;
-          paths.set(edge, { coords: [from, to], stub });
-          return;
-        }
-        // Off the fan's own axis, not the edge's: a row the other way round
-        // would otherwise land on its sibling's side.
-        const out = aside / 0.75;
-        const [nx, ny] = [(-dy / length) * out, (dx / length) * out];
-        const [ex, ey] = metersBetween(from, to);
-        paths.set(edge, {
-          coords: curve(
-            from,
-            to,
-            [nx + ex / 4, ny + ey / 4],
-            [nx - ex / 4, ny - ey / 4]
-          ),
-          stub: false,
-        });
-      });
-    }
-  }
-  return edges.map((edge) => paths.get(edge)!);
+    // Off the fan's own axis, not the edge's: a row the other way round would
+    // otherwise land on its sibling's side.
+    const out = aside / 0.75;
+    const [nx, ny] = [(-dy / length) * out, (dx / length) * out];
+    const [ex, ey] = metersBetween(from, to);
+    return {
+      coords: curve(
+        from,
+        to,
+        [nx + ex / 4, ny + ey / 4],
+        [nx - ex / 4, ny - ey / 4]
+      ),
+      stub: false,
+    };
+  });
 }

@@ -1,6 +1,7 @@
 /**
- * A station's internals on the map: the ground blob under its nodes and its
- * pathway graph. Every station is built at once and faded in by zoom, so
+ * A station's internals on the map: the ground blob under its nodes, its
+ * pathway graph and a count at each place that holds more than one node. Every
+ * station is built at once and faded in by zoom, so
  * zooming into any station shows its insides; an app that expands one station
  * (the editor, on focus) narrows the layers to it at full opacity.
  *
@@ -19,12 +20,17 @@ import {
   type CoordStop,
   type PathwayEdge,
 } from '../gtfs/stop-coords';
-import { ensureMapIcons } from './icons';
+import { resolveThemeColor } from '../util/theme-color';
+import {
+  PATHWAY_COUNT_IMAGE_PREFIX,
+  STACK_IMAGE_PREFIX,
+  ensureMapIcons,
+} from './icons';
 import {
   PATHWAY_ICONS_CLEAR_ZOOM,
   fanPathways,
-  type FanEdge,
-  type FanPath,
+  placesOf,
+  type Place,
 } from './pathway-fan';
 import {
   STATION_INTERNALS_ZOOM_MAX,
@@ -32,6 +38,7 @@ import {
 } from './layer-specs';
 import {
   PATHWAY_CATEGORY_STYLES,
+  PATHWAY_ICON_INK,
   PATHWAY_MODE_STYLES,
   type PathwayModeStyle,
 } from './pathway-style';
@@ -39,10 +46,13 @@ import { roundedHull } from './station-hull';
 
 export const STATION_GROUND_SOURCE = 'station-ground';
 export const PATHWAYS_SOURCE = 'pathways';
+export const STATION_STACKS_SOURCE = 'station-stacks';
 export const STATION_GROUND_FILL_LAYER = 'station-ground-fill';
 export const STATION_GROUND_LINE_LAYER = 'station-ground-line';
 export const PATHWAYS_ICONS_LAYER = 'pathways-icons';
 export const PATHWAYS_CLICKAREA_LAYER = 'pathways-clickarea';
+/** Drawn over the stops, and its own hit test layer. */
+export const STATION_STACKS_LAYER = 'station-stacks';
 
 /** A paint property the fade drives. */
 type FadedProperty =
@@ -59,6 +69,7 @@ export const STATION_INTERNALS_LAYERS: readonly string[] = [
   PATHWAYS_CORE_LAYER,
   PATHWAYS_ICONS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
+  STATION_STACKS_LAYER,
 ];
 
 /** How far the ground blob reaches past the outermost node. */
@@ -74,6 +85,10 @@ const PATHWAY_CASING_COLOR = '#0f172a';
 const PATHWAY_CASING_OPACITY = 0.6;
 const PATHWAY_HIT_WIDTH_PX = 16;
 
+/** Up and to the right, on the rim of a stop's marker and of a station's. */
+const STACK_OFFSET_PX = 11;
+const STATION_STACK_OFFSET_PX = 16;
+
 /**
  * In tile units, the most MapLibre takes. A line cut at the edge of a tile has
  * its icon at the centre of what is left, off its place in the fan and twice.
@@ -81,6 +96,8 @@ const PATHWAY_HIT_WIDTH_PX = 16;
 const PATHWAYS_TILE_BUFFER = 512;
 
 const MAX_PARENT_HOPS = 5;
+/** The most a layer takes. */
+const MAX_ZOOM = 24;
 
 type Coord = [number, number];
 
@@ -93,23 +110,170 @@ export interface InternalsStop extends CoordStop {
 export interface InternalsPathway extends PathwayEdge {
   pathway_id?: unknown;
   pathway_mode?: unknown;
-  is_bidirectional?: unknown;
 }
 
+/** MapLibre turns array properties into strings, so the lists are JSON. */
 export interface StationInternalsData {
   ground: GeoJSON.FeatureCollection;
-  pathways: GeoJSON.FeatureCollection;
+  pathways: GeoJSON.FeatureCollection<GeoJSON.LineString, PathwayLine>;
+  stacks: GeoJSON.FeatureCollection<GeoJSON.Point, StationStack>;
+}
+
+/** All rows of one `pathway_mode` between the same two places of a station. */
+export interface PathwayLine {
+  /** The first of `pathway_ids`, and the feature id. */
+  pathway_id: string;
+  /** JSON array of every row in the line, sorted. */
+  pathway_ids: string;
+  /** Connections, see `connectionCount`. */
+  count: number;
+  station_id: string;
+  pathway_mode: number;
+  /** Too short to carry an icon; one with a number has it anyway. */
+  is_stub: boolean;
+}
+
+/** A place with several nodes, or with pathways that start and end there. */
+export interface StationStack {
+  station_id: string;
+  /** JSON array, sorted. */
+  stop_ids: string;
+  /** JSON array of the pathways that start and end here, sorted. */
+  pathway_ids: string;
+  /** Of the stops, the station itself left out. */
+  count: number;
 }
 
 const EMPTY: StationInternalsData = {
   ground: { type: 'FeatureCollection', features: [] },
   pathways: { type: 'FeatureCollection', features: [] },
+  stacks: { type: 'FeatureCollection', features: [] },
 };
 
+const sortedIds = (rows: readonly InternalsPathway[]): string[] =>
+  rows.map(({ pathway_id }) => String(pathway_id ?? '')).sort();
+
 /**
- * The ground blob of every station with at least one placed member, and every
- * pathway whose two ends belong to the same station. Each feature carries its
- * `station_id`. `resolve` defaults to `buildStopCoordResolver` over the same
+ * How many ways through `rows` are. Feeds often write one way once per
+ * direction, so two rows between the same two nodes are one connection if they
+ * run opposite ways and two if they run the same way.
+ */
+export function connectionCount(rows: readonly InternalsPathway[]): number {
+  const directions = new Map<string, number>();
+  const key = (from: unknown, to: unknown) =>
+    JSON.stringify([String(from), String(to)]);
+  let count = 0;
+  for (const { from_stop_id, to_stop_id } of rows) {
+    const there = key(from_stop_id, to_stop_id);
+    const same = (directions.get(there) ?? 0) + 1;
+    directions.set(there, same);
+    if (same > (directions.get(key(to_stop_id, from_stop_id)) ?? 0)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/** The pathways of one station, by where they are drawn. */
+function drawPathways(
+  station_id: string,
+  places: readonly Place[],
+  nodes: ReadonlyMap<string, Coord>,
+  rows: readonly InternalsPathway[]
+): Pick<StationInternalsData, 'pathways' | 'stacks'> {
+  const placeOf = new Map<string, number>();
+  places.forEach(({ stop_ids }, index) =>
+    stop_ids.forEach((stop_id) => placeOf.set(stop_id, index))
+  );
+  const inside = new Map<number, InternalsPathway[]>();
+  /** By the two places, the western one first, then by mode. */
+  const pairs = new Map<
+    string,
+    { a: Place; b: Place; modes: Map<number, InternalsPathway[]> }
+  >();
+  for (const row of rows) {
+    const ends = [row.from_stop_id, row.to_stop_id].map((stop_id) =>
+      placeOf.get(String(stop_id))!
+    );
+    const [a, b] = ends.sort((one, two) => one - two);
+    if (a === b) {
+      push(inside, a, row);
+      continue;
+    }
+    let pair = pairs.get(`${a}|${b}`);
+    if (!pair) {
+      pair = { a: places[a], b: places[b], modes: new Map() };
+      pairs.set(`${a}|${b}`, pair);
+    }
+    push(pair.modes, Number(row.pathway_mode) || 1, row);
+  }
+
+  const lines: StationInternalsData['pathways']['features'] = [];
+  for (const { a, b, modes } of pairs.values()) {
+    const fan = [...modes]
+      .map(([mode, members]) => ({ mode, members, ids: sortedIds(members) }))
+      .sort((one, two) => (one.ids[0] < two.ids[0] ? -1 : 1));
+    const paths = fanPathways(
+      a.at,
+      b.at,
+      fan.map(({ members: [{ from_stop_id, to_stop_id }] }) => ({
+        from: nodes.get(String(from_stop_id))!,
+        to: nodes.get(String(to_stop_id))!,
+      }))
+    );
+    fan.forEach(({ mode, members, ids }, index) =>
+      lines.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: paths[index].coords },
+        properties: {
+          pathway_id: ids[0],
+          pathway_ids: JSON.stringify(ids),
+          count: connectionCount(members),
+          station_id,
+          pathway_mode: mode,
+          is_stub: paths[index].stub,
+        },
+      })
+    );
+  }
+
+  const stacks: StationInternalsData['stacks']['features'] = [];
+  places.forEach(({ at, stop_ids }, index) => {
+    const pathway_ids = sortedIds(inside.get(index) ?? []);
+    // The station's own marker already opens its page, which lists its nodes.
+    const count = stop_ids.filter((stop_id) => stop_id !== station_id).length;
+    if (count > 1 || pathway_ids.length > 0) {
+      stacks.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: at },
+        properties: {
+          station_id,
+          stop_ids: JSON.stringify([...stop_ids].sort()),
+          pathway_ids: JSON.stringify(pathway_ids),
+          count,
+        },
+      });
+    }
+  });
+  return {
+    pathways: { type: 'FeatureCollection', features: lines },
+    stacks: { type: 'FeatureCollection', features: stacks },
+  };
+}
+
+function push<K, V>(lists: Map<K, V[]>, key: K, value: V): void {
+  const list = lists.get(key);
+  if (list) {
+    list.push(value);
+  } else {
+    lists.set(key, [value]);
+  }
+}
+
+/**
+ * The ground blob of every station with at least one placed member, the lines
+ * of every pathway whose two ends belong to the same station, and the stacks of
+ * its places. Each feature carries its `station_id`. `resolve` defaults to `buildStopCoordResolver` over the same
  * rows; pass the one the stop layer uses so both agree.
  */
 export function buildStationInternals(
@@ -150,97 +314,71 @@ export function buildStationInternals(
     return found;
   };
 
-  const nodes = new Map<string, Coord[]>();
-  const members = new Map<string, number>();
-  for (const stop of rows) {
-    const id = String(stop.stop_id);
+  /** By station, the position of each of its nodes. */
+  const nodes = new Map<string, Map<string, Coord>>();
+  for (const id of byId.keys()) {
     const station = stationOf(id);
-    if (!station) {
-      continue;
-    }
-    const coord = resolveCoord(id);
+    const coord = station ? resolveCoord(id) : null;
     if (!coord) {
       continue;
     }
-    let list = nodes.get(station);
-    if (!list) {
-      list = [];
-      nodes.set(station, list);
+    let placed = nodes.get(station);
+    if (!placed) {
+      placed = new Map();
+      nodes.set(station, placed);
     }
-    list.push(coord);
-    if (id !== station) {
-      members.set(station, (members.get(station) ?? 0) + 1);
+    placed.set(id, coord);
+  }
+
+  const rowsOf = new Map<string, InternalsPathway[]>();
+  for (const row of pathways) {
+    const from = String(row.from_stop_id ?? '');
+    const to = String(row.to_stop_id ?? '');
+    const station = stationOf(from);
+    const placed = nodes.get(station);
+    if (station === stationOf(to) && placed?.has(from) && placed.has(to)) {
+      push(rowsOf, station, row);
     }
   }
 
   const ground: GeoJSON.Feature[] = [];
-  for (const [station, coords] of nodes) {
-    if (!members.get(station)) {
-      continue;
+  const lines: StationInternalsData['pathways']['features'] = [];
+  const stacks: StationInternalsData['stacks']['features'] = [];
+  for (const [station_id, placed] of nodes) {
+    if (placed.size > (placed.has(station_id) ? 1 : 0)) {
+      const ring = roundedHull([...placed.values()], GROUND_BUFFER_M);
+      if (ring) {
+        ground.push({
+          type: 'Feature',
+          geometry: { type: 'Polygon', coordinates: [ring] },
+          properties: { station_id },
+        });
+      }
     }
-    const ring = roundedHull(coords, GROUND_BUFFER_M);
-    if (ring) {
-      ground.push({
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [ring] },
-        properties: { station_id: station },
-      });
-    }
+    const drawn = drawPathways(
+      station_id,
+      placesOf(placed),
+      placed,
+      rowsOf.get(station_id) ?? []
+    );
+    lines.push(...drawn.pathways.features);
+    stacks.push(...drawn.stacks.features);
   }
-
-  const drawn: InternalsPathway[] = [];
-  const edges = new Map<string, FanEdge[]>();
-  const edgeOf = new Map<InternalsPathway, FanEdge>();
-  for (const pw of pathways) {
-    const fromId = String(pw.from_stop_id ?? '');
-    const toId = String(pw.to_stop_id ?? '');
-    const station = stationOf(fromId);
-    if (!station || station !== stationOf(toId)) {
-      continue;
-    }
-    const from = resolveCoord(fromId);
-    const to = resolveCoord(toId);
-    if (!from || !to) {
-      continue;
-    }
-    const edge = { id: String(pw.pathway_id ?? ''), from, to };
-    drawn.push(pw);
-    edgeOf.set(pw, edge);
-    const list = edges.get(station);
-    if (list) {
-      list.push(edge);
-    } else {
-      edges.set(station, [edge]);
-    }
-  }
-  const pathOf = new Map<FanEdge, FanPath>();
-  for (const list of edges.values()) {
-    fanPathways(list).forEach((path, index) => pathOf.set(list[index], path));
-  }
-
-  const lines = drawn.map((pw): GeoJSON.Feature => {
-    const { coords, stub } = pathOf.get(edgeOf.get(pw)!)!;
-    const fromId = String(pw.from_stop_id);
-    return {
-      type: 'Feature',
-      geometry: { type: 'LineString', coordinates: coords },
-      properties: {
-        pathway_id: String(pw.pathway_id),
-        station_id: stationOf(fromId),
-        from_stop_id: fromId,
-        to_stop_id: String(pw.to_stop_id),
-        pathway_mode: Number(pw.pathway_mode) || 1,
-        is_bidirectional: pw.is_bidirectional,
-        is_stub: stub,
-      },
-    };
-  });
 
   return {
     ground: { type: 'FeatureCollection', features: ground },
     pathways: { type: 'FeatureCollection', features: lines },
+    stacks: { type: 'FeatureCollection', features: stacks },
   };
 }
+
+const WHEN_CLEAR = [
+  'step',
+  ['zoom'],
+  false,
+  PATHWAY_ICONS_CLEAR_ZOOM,
+  true,
+] as unknown as ExpressionSpecification;
 
 /** A value per `pathway_mode`; an unknown mode gets that of a walkway. */
 function byMode(
@@ -277,6 +415,9 @@ export class StationInternalsLayers {
   private data: StationInternalsData = EMPTY;
   private expanded: string | null = null;
   private focusedPathway: string | null = null;
+  /** What `focusedPathway` is drawn as: the id of a line, or a stack's stops. */
+  private focusedLine: string | null = null;
+  private focusedStack: string | null = null;
 
   constructor(
     private readonly map: MapLibreMap,
@@ -291,8 +432,12 @@ export class StationInternalsLayers {
     (this.map.getSource(PATHWAYS_SOURCE) as GeoJSONSource | undefined)?.setData(
       data.pathways
     );
+    (
+      this.map.getSource(STATION_STACKS_SOURCE) as GeoJSONSource | undefined
+    )?.setData(data.stacks);
+    this.applyFocus();
     console.log(
-      `[StationInternals] ${data.ground.features.length} stations, ${data.pathways.features.length} pathways`
+      `[StationInternals] ${data.ground.features.length} stations, ${data.pathways.features.length} pathway lines, ${data.stacks.features.length} stacks`
     );
   }
 
@@ -301,7 +446,6 @@ export class StationInternalsLayers {
     // setStyle drops every registered image, so re-register before the icon
     // layer is added.
     ensureMapIcons(this.map);
-    let fresh = false;
     if (!this.map.getSource(STATION_GROUND_SOURCE)) {
       this.map.addSource(STATION_GROUND_SOURCE, {
         type: 'geojson',
@@ -315,7 +459,13 @@ export class StationInternalsLayers {
         promoteId: 'pathway_id',
         buffer: PATHWAYS_TILE_BUFFER,
       });
-      fresh = true;
+      this.markLine(true);
+    }
+    if (!this.map.getSource(STATION_STACKS_SOURCE)) {
+      this.map.addSource(STATION_STACKS_SOURCE, {
+        type: 'geojson',
+        data: this.data.stacks,
+      });
     }
     this.addGroundLayers();
     this.addPathwayLineLayers();
@@ -323,12 +473,7 @@ export class StationInternalsLayers {
     if (this.options.clickable) {
       this.addClickAreaLayer();
     }
-    if (fresh && this.focusedPathway !== null) {
-      this.map.setFeatureState(
-        { source: PATHWAYS_SOURCE, id: this.focusedPathway },
-        { focused: true }
-      );
-    }
+    this.addStackLayer();
   }
 
   /**
@@ -346,25 +491,62 @@ export class StationInternalsLayers {
         this.map.setFilter(id, this.filterFor(id));
       }
     }
+    if (this.map.getLayer(STATION_STACKS_LAYER)) {
+      this.map.setLayerZoomRange(
+        STATION_STACKS_LAYER,
+        this.stackMinZoom(),
+        MAX_ZOOM
+      );
+    }
     this.applyOpacity();
   }
 
+  /** Highlight the line that the row is in, or the stack it is inside. */
   setFocusedPathway(pathway_id: string | null): void {
     if (this.focusedPathway === pathway_id) {
       return;
     }
-    const source = this.map.getSource(PATHWAYS_SOURCE);
-    if (source && this.focusedPathway !== null) {
-      this.map.setFeatureState(
-        { source: PATHWAYS_SOURCE, id: this.focusedPathway },
-        { focused: false }
-      );
-    }
     this.focusedPathway = pathway_id;
-    if (source && pathway_id !== null) {
+    this.applyFocus();
+  }
+
+  /** Run again after new data, where the row can be drawn as something else. */
+  private applyFocus(): void {
+    const { pathways, stacks } = this.data;
+    const holds = ({ properties }: { properties: { pathway_ids: string } }) =>
+      (JSON.parse(properties.pathway_ids) as unknown[]).includes(
+        this.focusedPathway
+      );
+    const focused = this.focusedPathway !== null;
+    const line = focused ? pathways.features.find(holds) : undefined;
+    const stack = focused && !line ? stacks.features.find(holds) : undefined;
+
+    const lineId = line?.properties.pathway_id ?? null;
+    if (lineId !== this.focusedLine) {
+      this.markLine(false);
+      this.focusedLine = lineId;
+      this.markLine(true);
+    }
+    const stackId = stack?.properties.stop_ids ?? null;
+    if (stackId !== this.focusedStack) {
+      this.focusedStack = stackId;
+      if (this.map.getLayer(STATION_STACKS_LAYER)) {
+        for (const [name, value] of Object.entries(this.stackFocusLayout())) {
+          this.map.setLayoutProperty(
+            STATION_STACKS_LAYER,
+            name as keyof ReturnType<typeof this.stackFocusLayout>,
+            value
+          );
+        }
+      }
+    }
+  }
+
+  private markLine(focused: boolean): void {
+    if (this.focusedLine !== null && this.map.getSource(PATHWAYS_SOURCE)) {
       this.map.setFeatureState(
-        { source: PATHWAYS_SOURCE, id: pathway_id },
-        { focused: true }
+        { source: PATHWAYS_SOURCE, id: this.focusedLine },
+        { focused }
       );
     }
   }
@@ -376,7 +558,11 @@ export class StationInternalsLayers {
         this.map.removeLayer(id);
       }
     }
-    for (const id of [STATION_GROUND_SOURCE, PATHWAYS_SOURCE]) {
+    for (const id of [
+      STATION_GROUND_SOURCE,
+      PATHWAYS_SOURCE,
+      STATION_STACKS_SOURCE,
+    ]) {
       if (this.map.getSource(id)) {
         this.map.removeSource(id);
       }
@@ -395,11 +581,20 @@ export class StationInternalsLayers {
       'interpolate',
       ['linear'],
       ['zoom'],
-      this.options.fadeMin ?? STATION_INTERNALS_ZOOM_MIN,
+      this.fadeMin(),
       0,
       this.options.fadeMax ?? STATION_INTERNALS_ZOOM_MAX,
       full,
     ] as unknown as ExpressionSpecification;
+  }
+
+  private fadeMin(): number {
+    return this.options.fadeMin ?? STATION_INTERNALS_ZOOM_MIN;
+  }
+
+  /** A hit test finds a symbol whatever its opacity. */
+  private stackMinZoom(): number {
+    return this.expanded === null ? this.fadeMin() : 0;
   }
 
   private stationFilter(): FilterSpecification | null {
@@ -420,7 +615,11 @@ export class StationInternalsLayers {
 
   private ownFilter(layerId: string): FilterSpecification | null {
     if (layerId === PATHWAYS_ICONS_LAYER) {
-      return ['!=', ['get', 'is_stub'], true] as FilterSpecification;
+      return [
+        'any',
+        ['!', ['get', 'is_stub']],
+        ['>', ['get', 'count'], 1],
+      ] as unknown as FilterSpecification;
     }
     return null;
   }
@@ -434,6 +633,7 @@ export class StationInternalsLayers {
       [PATHWAYS_CORE_LAYER, 'line-opacity', 1],
       [PATHWAYS_ICONS_LAYER, 'icon-opacity', 1],
       [PATHWAYS_CLICKAREA_LAYER, 'line-width', PATHWAY_HIT_WIDTH_PX],
+      [STATION_STACKS_LAYER, 'icon-opacity', 1],
     ];
   }
 
@@ -545,21 +745,14 @@ export class StationInternalsLayers {
   }
 
   /**
-   * Mode glyph at the center of each pathway, the outermost point of a curve.
-   * This is what names the mode: the line color only says which category it
-   * belongs to.
+   * Mode glyph at the center of each line, the outermost point of a curve, with
+   * the number of connections if there are several. This is what names the mode:
+   * the line color only says which category it belongs to.
    */
   private addPathwayIconLayer(): void {
     if (this.map.getLayer(PATHWAYS_ICONS_LAYER)) {
       return;
     }
-    const clear = [
-      'step',
-      ['zoom'],
-      false,
-      PATHWAY_ICONS_CLEAR_ZOOM,
-      true,
-    ] as unknown as ExpressionSpecification;
     this.map.addLayer(
       {
         id: PATHWAYS_ICONS_LAYER,
@@ -567,12 +760,21 @@ export class StationInternalsLayers {
         source: PATHWAYS_SOURCE,
         ...this.withFilter(PATHWAYS_ICONS_LAYER),
         layout: {
-          'icon-image': byMode(({ icon }) => icon),
+          'icon-image': [
+            'case',
+            ['>', ['get', 'count'], 1],
+            [
+              'concat',
+              byMode(({ icon }) => `${PATHWAY_COUNT_IMAGE_PREFIX}${icon}|`),
+              ['get', 'count'],
+            ],
+            byMode(({ icon }) => icon),
+          ] as unknown as ExpressionSpecification,
           'symbol-placement': 'line-center',
           // Below this zoom the curves of a short fan are closer together than
           // their icons are wide: draw those that have room.
-          'icon-allow-overlap': clear,
-          'icon-ignore-placement': clear,
+          'icon-allow-overlap': WHEN_CLEAR,
+          'icon-ignore-placement': WHEN_CLEAR,
           'icon-padding': 0,
           'icon-rotation-alignment': 'viewport',
           'icon-size': [
@@ -611,5 +813,64 @@ export class StationInternalsLayers {
       },
       this.options.pathwaysBefore()
     );
+  }
+
+  /** The focused badge in the accent colour, and placed before all others. */
+  private stackFocusLayout() {
+    const byFocus = (focused: () => unknown, other: unknown) =>
+      this.focusedStack === null
+        ? other
+        : [
+            'case',
+            ['==', ['get', 'stop_ids'], this.focusedStack],
+            focused(),
+            other,
+          ];
+    return {
+      'icon-image': [
+        'concat',
+        STACK_IMAGE_PREFIX,
+        byFocus(
+          () => resolveThemeColor('--color-primary', '#3b82f6'),
+          PATHWAY_ICON_INK
+        ),
+        '|',
+        ['get', 'count'],
+      ] as unknown as ExpressionSpecification,
+      'symbol-sort-key': byFocus(
+        () => -1e6,
+        ['-', 0, ['get', 'count']]
+      ) as ExpressionSpecification,
+    };
+  }
+
+  /** On top of the stops, where names make room for it. */
+  private addStackLayer(): void {
+    if (this.map.getLayer(STATION_STACKS_LAYER)) {
+      return;
+    }
+    this.map.addLayer({
+      id: STATION_STACKS_LAYER,
+      type: 'symbol',
+      source: STATION_STACKS_SOURCE,
+      minzoom: this.stackMinZoom(),
+      ...this.withFilter(STATION_STACKS_LAYER),
+      layout: {
+        ...this.stackFocusLayout(),
+        'icon-offset': [
+          'case',
+          [
+            'in',
+            ['concat', '"', ['get', 'station_id'], '"'],
+            ['get', 'stop_ids'],
+          ],
+          ['literal', [STATION_STACK_OFFSET_PX, -STATION_STACK_OFFSET_PX]],
+          ['literal', [STACK_OFFSET_PX, -STACK_OFFSET_PX]],
+        ] as unknown as ExpressionSpecification,
+        'icon-allow-overlap': WHEN_CLEAR,
+        'icon-padding': 0,
+      },
+      paint: { 'icon-opacity': this.fade(1) },
+    });
   }
 }
