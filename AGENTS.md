@@ -76,6 +76,11 @@ The public surface, the app shell and the four edits a consumer needs are in
   functions: `drawnLines`, `stopLabel` and `touchedBy`
   (`gtfs/station/touching.ts`: what an open stop or pathway does not touch
   fades). Change the function, never one view.
+- The views of an open station are shared too: the switch and the drawings
+  (`gtfs/station/station-pane.ts`), what a click means (`map/station-click.ts`,
+  `gtfs/station/station-choice.ts`) and the rows of a page
+  ([README.md](README.md#station-views)). An app adds what only it has through
+  their options.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 

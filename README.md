@@ -434,6 +434,46 @@ How it is made, for whoever changes it:
   that has no room is left out until the reader zooms in, as on the map. The name
   of a level stays in the pane, at its left edge if need be.
 
+## Station views
+
+An app that opens a station has the same views of it: the map, the layers and the
+graph, with one open object. The app owns that object, the rows and the URL.
+
+```ts
+const pane = new StationPane(document.getElementById('map')!, {
+  mapOnly: ['auto-zoom-mount'], // ids of what hides with the map
+  onPick: (kind) => {}, // the switch: 'map', 'layers' or 'graph'
+  onOpen: (targets) => {}, // the rows that were clicked
+  onEmpty: () => {}, // one click on empty space, not the first of two
+  onHover: (targets) => {}, // the rest is optional
+  onLevel: (level_id) => {}, // for an app with pages of levels
+  onShape: (shape_id) => {}, // for one that shows OSM shapes
+  isDismissal: () => false, // true for a press that only closes an editor
+});
+pane.show({ station_id, kind, rows, key, focus, ring, shapes, notice });
+```
+
+- `gtfs/station/station-pane.ts` hosts the switch and the `DiagramView`, whose
+  content (above) it passes on. `pane.bar` has room for more buttons. `show`
+  returns whether it uncovered the map.
+- `gtfs/station/station-views.ts` has the pure part: `viewInParams` and
+  `withViewParam` for `view=` in the hash, absent for the map.
+- `map/station-click.ts`: `stationClickAt(map, point, stops.clickLayer)` gives the
+  rows that a click on the map means, as `onOpen` does for a drawing: a stop on
+  its marker, else the nearest line, all rows of a badge or a shared line. A host
+  with layers of its own over the station's passes them as an overlay.
+- `gtfs/station/station-choice.ts`: `chooseTarget(targets, lookup)` lets the reader
+  pick one of several, and answers at once for one.
+- On the map, `StationInternalsLayers` marks and fades by `setFocusedPathway`,
+  `setFocusedStop` and `setHoveredPathway`; `setSpotlight` is for a focus that is
+  neither, such as a level. Its `onTouched` goes to `StopMarkerLayers.setSpotlight`.
+- `gtfs/station/hover-rows.ts` marks in the views what is pointed at in the rows of
+  a page, and the other way round.
+- `gtfs/station/pathway-direction.ts` is how a pathway's page shows its direction:
+  an arrow between its ends, the words, and a switch between the two rows of one
+  published once per direction.
+- `gtfs/stop-mark.ts` has the icon of a stop in a list and the size of its mark.
+
 ## GTFS spec
 
 `gtfs/spec/` is the GTFS Schedule reference as data, plus the Google overlay:

@@ -485,6 +485,19 @@ describe('StationInternalsLayers', () => {
     assert.deepEqual(touched.at(-1), ['a1', 'c']);
     internals.setFocusedPathway('gone');
     assert.deepEqual(dimmed(), []);
+    internals.setFocusedPathway(null);
+    internals.setSpotlight({
+      stop_ids: new Set(['c']),
+      pathway_ids: new Set(['way']),
+    });
+    assert.deepEqual(dimmed(), FADED);
+    assert.deepEqual(touched.at(-1), ['c']);
+    internals.setFocusedStop('a1');
+    assert.notDeepEqual(touched.at(-1), ['c']);
+    internals.setFocusedStop(null);
+    assert.deepEqual(touched.at(-1), ['c']);
+    internals.setSpotlight(null);
+    assert.deepEqual(dimmed(), []);
   });
 
   it('counts a boarding area and its platform as touching', () => {

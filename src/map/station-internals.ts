@@ -500,6 +500,7 @@ export class StationInternalsLayers {
   private focusedStack: string | null = null;
   private hoveredLine: string | null = null;
   private touched: Touched | null = null;
+  private spotlit: Touched | null = null;
 
   constructor(
     private readonly map: MapLibreMap,
@@ -620,6 +621,18 @@ export class StationInternalsLayers {
     this.applyTouched();
   }
 
+  /**
+   * What stays at full strength while something else than a stop or a pathway is
+   * open, such as a level; null when nothing fades. An open stop or pathway goes
+   * before it.
+   */
+  setSpotlight(spotlit: Touched | null): void {
+    if (this.spotlit !== spotlit) {
+      this.spotlit = spotlit;
+      this.applyTouched();
+    }
+  }
+
   /** The id of the line that a row is in; null for one inside a stack. */
   private lineOf(pathway_id: string): string | null {
     const line = this.data.pathways.features.find(({ properties }) =>
@@ -638,7 +651,7 @@ export class StationInternalsLayers {
           ? { type: 'stop', id: focusedStop }
           : null;
     const before = this.touched;
-    this.touched = open && this.touchedBy(open);
+    this.touched = open ? this.touchedBy(open) : this.spotlit;
     if (before || this.touched) {
       this.applyOpacity();
       this.options.onTouched?.(
