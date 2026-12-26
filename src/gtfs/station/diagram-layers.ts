@@ -3,6 +3,8 @@
  * SVG for a pane of a given size, and what it takes to turn it. No DOM.
  */
 
+import { PAGE_HALO, PAGE_TEXT } from '../../marks/svg';
+import { DIAGRAM_ICON_PX, FADED, HIT_PX } from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
 import {
   farthestFirst,
@@ -24,17 +26,18 @@ import { isWithin, nearestOnLine } from './diagram-pivot';
 import { stackPlates } from './diagram-stack';
 import {
   around,
-  arrowHead,
   f,
   isLandmark,
   isOneWay,
   locationType,
-  modeColor,
   modeIcon,
   nodeAttributes,
   nodeMark,
+  nodeRadius,
   ownName,
+  pathwayArrow,
   pathwayAttributes,
+  pathwayLine,
   Room,
   textLines,
   tip,
@@ -55,7 +58,7 @@ import {
   type PlateShapes,
   type Shaft,
 } from './plate-shapes';
-import { SHAPE_LOOKS } from './shape-look';
+import { SHAPE_LOOKS, shapePageColor } from './shape-look';
 import { spotlightOf, type StationFocus } from './spotlight';
 import type { LevelRow } from './station-rows';
 import type { StationGraph } from './station-graph';
@@ -81,8 +84,16 @@ export interface LayersOptions {
 
 /** Above this many walkways only those of the focus are drawn. */
 const WALKWAY_LIMIT = 250;
-/** Above this many other pathways they are drawn thinner, without arrows. */
-const CROWDED = 60;
+/** Above this many pathways only those of the focus have arrows. */
+const CROWDED = 120;
+/**
+ * Between the middles of neighbouring links that join the same two nodes: in
+ * pixels, so that two icons have room, and as a share of their length, of which
+ * all together take no more than the last.
+ */
+const FAN_PX = 24;
+const FAN_SHARE = 0.2;
+const FAN_WIDTH_SHARE = 0.4;
 const MARGIN = 28;
 const NARROW_MARGIN = 14;
 const LABEL_COLUMN = 190;
@@ -94,8 +105,8 @@ const NAME_ABOVE = 22;
 const LEAST_HEIGHT = 340;
 /** Pixels at the lower right that the orbit control covers. */
 const CORNER = 88;
-const LABEL_SIZE = 11;
-const LABEL_LINE = 13;
+const LABEL_SIZE = 12;
+const LABEL_LINE = 14;
 /** Widths that a name is wrapped to, the first that finds room. */
 const NAME_WIDTHS = [175, 240, 120];
 /** Lines of a name that is not about the focus. */
@@ -104,8 +115,8 @@ const MOST_LINES = 2;
 const SHORT_NAME = 26;
 /** Pixels between a marker and its name, the first that finds room. */
 const [NEAR, FAR] = [
-  [10, 18],
-  [10, 24, 44, 70, 110, 160, 220],
+  [13, 20],
+  [13, 24, 44, 70, 110, 160, 220],
 ];
 
 /** Pixels around a marker to look for room, when all of these are taken. */
@@ -342,7 +353,7 @@ export function layersScene(
     }
     const faint = focusShape !== null || isFaint(row);
     return (
-      (faint ? `<g opacity="0.35">${markup}</g>` : markup) +
+      (faint ? `<g opacity="${FADED}">${markup}</g>` : markup) +
       hitMarkup(plate, plane)
     );
   };
@@ -350,7 +361,7 @@ export function layersScene(
   const standFlight = ({ id, attributes, line, rows: ends }: Flight): void => {
     const focused = id === focusShape;
     const faint = focusShape === null ? ends.every(isFaint) : !focused;
-    const { color } = SHAPE_LOOKS.stairs;
+    const color = shapePageColor('stairs');
     const fixed = 'vector-effect="non-scaling-stroke"';
     const [first, last] = ends.map((row) => heights[row]);
     const pieces = flightPieces(
@@ -386,11 +397,11 @@ export function layersScene(
       const drawn = runs.map(
         (run) =>
           `<path class="ramp" ${facesOf([run])} fill="${palette.surface}" fill-opacity="0.85"/>` +
-          `<path class="rim" ${linesOf(run.edges)} stroke="${color}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" ${fixed}/>` +
-          `<path ${linesOf(run.steps)} stroke="${color}" stroke-width="1.2" ${fixed}/>`
+          `<path class="rim" ${linesOf(run.edges)} style="stroke:${color}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" ${fixed}/>` +
+          `<path ${linesOf(run.steps)} style="stroke:${color}" stroke-width="1.2" ${fixed}/>`
       );
       const markup =
-        `<g class="shape-flight${focused ? ' is-focused' : ''}" ${attributes} fill="none"${faint ? ' opacity="0.35"' : ''}>` +
+        `<g class="shape-flight${focused ? ' is-focused' : ''}" ${attributes} fill="none"${faint ? ` opacity="${FADED}"` : ''}>` +
         drawn.join('') +
         // Seen from its side a flight is too thin to point at.
         `<path ${facesOf(runs)} fill="#000" fill-opacity="0" stroke="#000" stroke-opacity="0" stroke-width="9" ${fixed}/></g>`;
@@ -408,7 +419,7 @@ export function layersScene(
     const [first, last] = ends;
     const joined = [...heights.keys()].slice(first, last + 1);
     const faint = focusShape === null ? joined.every(isFaint) : !focused;
-    const { color } = SHAPE_LOOKS.stairs;
+    const color = shapePageColor('stairs');
     const fixed = 'vector-effect="non-scaling-stroke"';
     for (const row of joined.slice(0, -1)) {
       const [above, below] = [heights[row], heights[row + 1]];
@@ -438,9 +449,9 @@ export function layersScene(
         )
       );
       const markup =
-        `<g class="shape-shaft${focused ? ' is-focused' : ''}" ${attributes}${faint ? ' opacity="0.35"' : ''}>` +
-        `<path class="walls" ${faces} fill="${color}" fill-opacity="0.25"/>` +
-        `<path class="rim" ${corners} fill="none" stroke="${color}" stroke-opacity="0.8" stroke-width="1" ${fixed}/></g>`;
+        `<g class="shape-shaft${focused ? ' is-focused' : ''}" ${attributes}${faint ? ` opacity="${FADED}"` : ''}>` +
+        `<path class="walls" ${faces} fill="${SHAPE_LOOKS.stairs.color}" fill-opacity="0.25"/>` +
+        `<path class="rim" ${corners} fill="none" style="stroke:${color}" stroke-width="1" ${fixed}/></g>`;
       if (focused) {
         focusMarks.push(markup);
       } else {
@@ -451,14 +462,22 @@ export function layersScene(
   };
   shapes?.shafts.forEach(standShaft);
 
-  const walkways = links.filter(({ mode }) => mode === WALKWAY).length;
-  const crossings = links.length - walkways;
-  const tooMany = walkways > WALKWAY_LIMIT;
+  const tooMany =
+    links.filter(({ mode }) => mode === WALKWAY).length > WALKWAY_LIMIT;
 
-  const sides = new Map<string, number>();
+  const pairOf = ({ from, to }: LayoutLink) =>
+    [from.id, to.id].sort().join('\n');
+  /** How many links join the same two nodes, and how many of them are drawn. */
+  const siblings = new Map<string, { all: number; drawn: number }>();
+  for (const link of links) {
+    const pair = siblings.get(pairOf(link)) ?? { all: 0, drawn: 0 };
+    pair.all++;
+    siblings.set(pairOf(link), pair);
+  }
   const icons: Array<{
     link: LayoutLink;
     lit: boolean;
+    faded: boolean;
     spotIn: (seen: Frame) => Point;
   }> = [];
   const crosses = (link: LayoutLink) => link.from.row !== link.to.row;
@@ -473,16 +492,20 @@ export function layersScene(
       return [];
     }
     const [a, b] = [spots.get(from)!, spots.get(to)!];
-    // Stairs beside an escalator join the same two nodes.
-    const pair = [from.id, to.id].sort().join('\n');
-    const nth = sides.get(pair) ?? 0;
-    sides.set(pair, nth + 1);
-    const sign = from.id < to.id ? 1 : -1;
-    const aside = sign * Math.ceil(nth / 2) * (nth % 2 ? 1 : -1);
+    // Stairs beside an escalator join the same two nodes. As on the map they
+    // bow apart, symmetric around the straight line.
+    const pair = siblings.get(pairOf(link))!;
+    const side = pair.drawn++ - (pair.all - 1) / 2;
+    const aside = from.id < to.id ? side : -side;
+    const share = Math.min(
+      FAN_SHARE,
+      FAN_WIDTH_SHARE / Math.max(1, pair.all - 1)
+    );
     const curveIn = (seen: Frame): [Point, Point, Point] => {
       const [p, q] = [seen.project(a), seen.project(b)];
       const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-      const bend = aside * Math.min(22, long / 3);
+      // The middle of the curve is half as far out as this.
+      const bend = 2 * aside * Math.min(FAN_PX, long * share);
       return [
         p,
         {
@@ -493,35 +516,21 @@ export function layersScene(
       ];
     };
     const strong = Boolean(lit) && shown && focus.type !== 'level';
-    const line = focused
-      ? 5
-      : walkway
-        ? strong
-          ? 2
-          : 1.1
-        : strong
-          ? 3
-          : crossings > CROWDED
-            ? 1.6
-            : 2.4;
-    const opacity = !shown ? 0.1 : strong ? 1 : walkway ? 0.6 : 0.85;
-    const color = modeColor(mode);
-    if (!walkway && shown) {
-      icons.push({
-        link,
-        lit: strong,
-        spotIn: (seen) => {
-          const [p, middle, q] = curveIn(seen);
-          return {
-            x: (p.x + q.x) / 4 + middle.x / 2,
-            y: (p.y + q.y) / 4 + middle.y / 2,
-          };
-        },
-      });
-    }
+    icons.push({
+      link,
+      lit: strong,
+      faded: !shown,
+      spotIn: (seen) => {
+        const [p, middle, q] = curveIn(seen);
+        return {
+          x: (p.x + q.x) / 4 + middle.x / 2,
+          y: (p.y + q.y) / 4 + middle.y / 2,
+        };
+      },
+    });
     const arrowAt = 0.72;
     const hasArrow =
-      shown && isOneWay(link) && (strong || links.length < CROWDED * 2);
+      shown && isOneWay(link) && (strong || links.length < CROWDED);
     const arrow = () =>
       `<g ${moving('transform', (seen) => {
         const [p, , q] = curveIn(seen);
@@ -531,7 +540,7 @@ export function layersScene(
           y: p.y + (q.y - p.y) * arrowAt,
         };
         return `${pinAt(tip, seen)} rotate(${f(turn)})`;
-      })}>${arrowHead(color)}</g>`;
+      })}>${pathwayArrow(mode)}</g>`;
     const cuts = whole
       ? []
       : heights
@@ -556,16 +565,12 @@ export function layersScene(
             ]);
       });
       const fixed = 'vector-effect="non-scaling-stroke"';
-      const casing =
-        focused || strong
-          ? `<path ${d} stroke="${palette.text}" stroke-width="${line + 2.5}" stroke-opacity="${focused ? 0.7 : 0.25}" ${fixed}/>`
-          : '';
       return {
         middle,
         markup:
-          `<g fill="none" opacity="${opacity}"${pathwayAttributes(link)}>` +
-          `${casing}<path ${d} stroke="${color}" stroke-width="${line}" ${fixed}/>` +
-          `<path ${d} stroke="#000" stroke-opacity="0" stroke-width="11" ${fixed}/>` +
+          `<g fill="none"${shown ? '' : ` opacity="${FADED}"`}${pathwayAttributes(link)}>` +
+          pathwayLine(mode, `${d} ${fixed}`, focused, palette) +
+          `<path ${d} stroke="#000" stroke-opacity="0" stroke-width="${HIT_PX}" ${fixed}/>` +
           `${hasArrow && arrowAt >= start && arrowAt < end ? arrow() : ''}</g>`,
       };
     });
@@ -589,13 +594,13 @@ export function layersScene(
     const shown = isLit(node);
     return pin(
       spots.get(node)!,
-      `<circle r="11" fill="#000" fill-opacity="0"/>` +
+      `<circle r="${f(Math.max(HIT_PX / 2, nodeRadius(node)))}" fill="#000" fill-opacity="0"/>` +
         nodeMark(
           locationType(node),
           { estimated: node.estimated, focused: node === focusNode },
           palette
         ),
-      `${nodeAttributes(graph, node)}${shown ? '' : ' opacity="0.35"'}`
+      `${nodeAttributes(graph, node)}${shown ? '' : ` opacity="${FADED}"`}`
     );
   };
 
@@ -749,16 +754,18 @@ export function layersScene(
       `<circle r="9" ${foot} fill="none" stroke="${palette.accent}" stroke-width="1.3" vector-effect="non-scaling-stroke"/>`;
   }
 
-  const iconSize = crossings > CROWDED ? 13 : 16;
-  const icon = (iconSize + 1) / zoom;
+  const icon = (DIAGRAM_ICON_PX + 1) / zoom;
   const iconRoom = new Room();
-  icons.sort((a, b) => Number(b.lit) - Number(a.lit));
-  const iconMarks = icons.flatMap(({ link, spotIn }) => {
+  // A walkway is what a line without an icon is taken for.
+  const iconRank = ({ link, lit: own, faded }: (typeof icons)[number]) =>
+    Number(faded) * 4 + Number(!own) * 2 + Number(link.mode === WALKWAY);
+  icons.sort((a, b) => iconRank(a) - iconRank(b));
+  const iconMarks = icons.flatMap(({ link, faded, spotIn }) => {
     const { x, y } = spotIn(frame);
     return iconRoom.claim([
       { x: x - icon / 2, y: y - icon / 2, w: icon, h: icon },
     ])
-      ? `<g ${moving('transform', (seen) => pinAt(spotIn(seen), seen))}${pathwayAttributes(link)}${lit && !linkLit(link) ? ' opacity="0.2"' : ''}>${modeIcon(link.mode, iconSize)}</g>`
+      ? `<g ${moving('transform', (seen) => pinAt(spotIn(seen), seen))}${pathwayAttributes(link)}${faded ? ` opacity="${FADED}"` : ''}>${modeIcon(link.mode)}</g>`
       : [];
   });
 
@@ -795,7 +802,7 @@ export function layersScene(
   for (const [node, { x, y }] of marks) {
     // Behind a focus the other nodes are too pale to matter.
     if (!lit || isLit(node)) {
-      const half = 4 / zoom;
+      const half = (nodeRadius(node) - 2) / zoom;
       markRoom.take({ x: x - half, y: y - half, w: half * 2, h: half * 2 });
     }
   }
@@ -941,7 +948,7 @@ export function layersScene(
           0,
           LABEL_SIZE,
           LABEL_LINE,
-          `font-size="${LABEL_SIZE}" font-weight="${node === focusNode ? 700 : 500}" fill="${palette.text}" stroke="${palette.surface}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" pointer-events="none"`
+          `font-size="${LABEL_SIZE}" font-weight="${locationType(node) === 1 ? 700 : 400}" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" pointer-events="none" style="fill:${PAGE_TEXT};stroke:${PAGE_HALO}"`
         ),
         '',
         from
