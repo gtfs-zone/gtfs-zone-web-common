@@ -1,3 +1,9 @@
+## v14.2.0 (2026-12-27)
+
+### Feat
+
+- **ui**: link the data pages from the shell and the load modal
+
 ## v14.1.0 (2026-12-24)
 
 ### Feat
