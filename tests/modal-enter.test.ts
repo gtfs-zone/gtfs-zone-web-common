@@ -7,7 +7,8 @@
  * and is left alone where a control owns it, during IME composition, with a
  * modifier, on repeat, or once prevented. A second Enter while an action is
  * pending does not run it again. An open colour or date popover takes Enter
- * to close itself instead. Documented on `showModal` in
+ * to close itself instead. A modal without actions has no bottom bar and still
+ * closes on Escape. Documented on `showModal` in
  * `src/ui/modal-utils.ts` and in AGENTS.md (UI conventions).
  */
 import { afterEach, describe, it, vi } from 'vitest';
@@ -402,5 +403,18 @@ describe('Enter with a popover open over a modal', () => {
     assert.equal(document.querySelector('.calendar-input-popover'), null);
     pressEnter(input);
     assert.equal(primary.calls, 1);
+  });
+});
+
+describe('showModal without actions', () => {
+  it('has no bottom bar, no warning, and closes on Escape', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { modal, done } = open({ actions: [], escapeAction: 0 });
+    assert.equal(modal.querySelector('.modal-action'), null);
+    assert.ok(modal.querySelector('[data-dismiss]'));
+    assert.equal(warn.mock.calls.length, 0);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await done;
+    assert.ok(!modal.isConnected);
   });
 });
