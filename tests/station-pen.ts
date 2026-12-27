@@ -46,7 +46,7 @@ function penFor(drawn: Drawn): Pen {
     area: (rings, { color, alpha }) => put(rings.flat(), color, alpha),
     cased: (line, { color, alpha }) => put(line, color, alpha),
     mark(mark, at, alpha, turn = 0) {
-      expect(mark.shapes('light').length).toBeGreaterThan(0);
+      expect(mark.shapes(INKS).length).toBeGreaterThan(0);
       expect(turn).not.toBeNaN();
       put([at], undefined, alpha);
       drawn.marks.push(mark.key);

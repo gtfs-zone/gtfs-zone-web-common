@@ -62,11 +62,14 @@ function shapeMarkup(shape: Shape): string {
     const { text, x, y, size, fill } = shape;
     return `<text x="${x}" y="${y}" dy=".36em" text-anchor="middle" font-size="${size}" font-weight="700" font-family="system-ui,sans-serif" stroke="none" style="fill:${fill}">${text}</text>`;
   }
-  const { d, fill, stroke, width, dash } = shape;
+  const { d, fill, stroke, width, dash, at } = shape;
+  const place = at
+    ? ` transform="translate(${at.x} ${at.y}) scale(${at.scale})"`
+    : '';
   const line = stroke
     ? `;stroke:${stroke}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash.join(' ')}"` : ' stroke-linecap="round" stroke-linejoin="round"'}`
     : ';stroke:none"';
-  return `<path d="${d}" style="fill:${fill ?? 'none'}${line}/>`;
+  return `<path d="${d}"${place} style="fill:${fill ?? 'none'}${line}/>`;
 }
 
 const markup = (shapes: readonly Shape[]): string =>

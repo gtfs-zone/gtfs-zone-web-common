@@ -32,15 +32,21 @@ test('a hole is not within its area', () => {
   expect(isInRings(rings, { x: 40, y: 15 })).toBe(false);
 });
 
-const piece = (thing: Thing, isPlate = false): Piece => ({
+const piece = (
+  thing: Thing,
+  isPlate = false,
+  hit: true | 'near' = true
+): Piece => ({
   thing,
   isPlate,
   paint: () => {},
-  holds: () => true,
+  holds: () => hit,
 });
 const [node, way, shape, level] = (
   ['node', 'pathway', 'shape', 'level'] as const
 ).map((kind) => piece(thing(kind, kind)));
+const number = piece(thing('stack', 'stack'));
+const beside = piece(thing('node', 'beside'), false, 'near');
 const plate = piece(thing(null, 'plate'), true);
 
 test.each([
@@ -48,7 +54,10 @@ test.each([
   ['a name lets a pathway through', [plate, way, level], way],
   ['a plate lets nothing through', [node, plate, shape], shape],
   ['a plate covers what is below', [node, plate], plate],
-  ['a node is over a pathway', [way, node], node],
+  ['a node is over a pathway, whichever is drawn last', [node, way], node],
+  ['a pathway wins beside a node', [way, beside], way],
+  ['a number wins over all', [number, node, way], number],
+  ['a plate covers a number too', [number, plate, way], way],
 ])('%s', (_, pieces, found) => {
   expect(pieceAt(pieces, { x: 0, y: 0 }, {} as Sight)).toBe(found);
 });

@@ -210,12 +210,9 @@ test('three and more between two nodes are one line that has all their ids', () 
     drawnOf(layersOf(rows, { type: 'station' })).filter(
       ({ thing, marks }) => thing.kind === 'pathway' && !marks.length
     );
-  expect(linesIn(PORTER).map(({ thing }) => thing.pathway_ids)).toContainEqual([
-    'a',
-    'b',
-    'c',
-    'd',
-  ]);
+  expect(
+    linesIn(PORTER).map(({ thing }) => thing.targets.map(({ key }) => key))
+  ).toContainEqual(['a', 'b', 'c', 'd']);
   const lines = (count: number) => {
     const pathways = PORTER.pathways.slice(2, 2 + count);
     return linesIn({ ...PORTER, pathways }).length;

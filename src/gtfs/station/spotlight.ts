@@ -5,7 +5,7 @@
  */
 
 import { parentOf, type Connection, type StationGraph } from './station-graph';
-import { touchedBy, type OpenObject } from './touching';
+import { touchedBy, type OpenObject, type Way } from './touching';
 import { pathwayIds, rowsOfLine } from '../pathway-connections';
 import { stopsWithin } from './shape-relations';
 import type { StationShape, StationShapes } from './station-shapes';
@@ -52,14 +52,21 @@ export const NO_SPOTLIGHT: Spotlight = {
 const idsOf = (connections: readonly Connection[]) =>
   new Set(pathwayIds(rowsOfLine(connections)));
 
-function touchedIn(graph: StationGraph, open: OpenObject): Spotlight['lit'] {
-  const ways = graph.connections
+/** What the graph draws; the layers join pathways to lines of their own. */
+const waysOf = (graph: StationGraph): Way[] =>
+  graph.connections
     .map((connection) => ({
       stop_ids: [connection.row.from_stop_id, connection.row.to_stop_id],
       pathway_ids: pathwayIds(rowsOfLine([connection])),
     }))
     // A pathway with an end that the station lacks is not drawn.
     .filter(({ stop_ids }) => stop_ids.every((id) => graph.stops.has(id)));
+
+function touchedIn(
+  graph: StationGraph,
+  open: OpenObject,
+  ways: readonly Way[]
+): Spotlight['lit'] {
   const touched = touchedBy(open, ways, (id) => {
     const stop = graph.stops.get(id);
     const parent = stop && parentOf(graph, stop);
@@ -69,11 +76,15 @@ function touchedIn(graph: StationGraph, open: OpenObject): Spotlight['lit'] {
   return touched && { nodes: touched.stop_ids, pathways: touched.pathway_ids };
 }
 
-/** @param shape the shape in focus, once it is loaded */
+/**
+ * @param shape the shape in focus, once it is loaded
+ * @param ways what is drawn between the stops
+ */
 export function spotlightOf(
   graph: StationGraph,
   focus: StationFocus,
-  shape: StationShape | null = null
+  shape: StationShape | null = null,
+  ways: readonly Way[] = waysOf(graph)
 ): Spotlight {
   switch (focus.type) {
     case 'station':
@@ -84,7 +95,7 @@ export function spotlightOf(
       return {
         ...NO_SPOTLIGHT,
         node: id,
-        lit: isStation ? null : touchedIn(graph, { type: 'stop', id }),
+        lit: isStation ? null : touchedIn(graph, { type: 'stop', id }, ways),
       };
     }
     case 'pathway': {
@@ -92,7 +103,7 @@ export function spotlightOf(
       return {
         ...NO_SPOTLIGHT,
         pathway: graph.pathways.get(id)?.row.pathway_id ?? null,
-        lit: touchedIn(graph, { type: 'pathway', id }),
+        lit: touchedIn(graph, { type: 'pathway', id }, ways),
       };
     }
     case 'level': {

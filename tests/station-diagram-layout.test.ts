@@ -128,25 +128,25 @@ test('nodes without coordinates land between their neighbours, marked', () => {
   expect(y.y).toBeLessThan(b.y);
 });
 
-test('a station without any coordinates still gets distinct places', () => {
+test('what the map cannot place still gets places of its own', () => {
   const ids = ['a', 'b', 'c', 'd'];
   const { nodes } = layoutOf(
     ids.map((id) => stop(id, 'low', null)),
-    [way('a', 'b')]
+    [way('a', 'b'), way('c', 'd')]
   );
   const places = ids.map((id) => nodes.get(id)!);
   expect(places.every(({ x, y }) => Number.isFinite(x + y))).toBe(true);
   expect(new Set(places.map(({ x, y }) => `${x} ${y}`)).size).toBe(4);
 });
 
-test('nodes that share a point are moved apart on one row only', () => {
+test('nodes that share a point stay there', () => {
   const { nodes } = layoutOf([
     stop('a', 'low', HERE),
     stop('b', 'low', HERE),
     stop('c', 'street', HERE),
   ]);
   const [a, b, c] = ['a', 'b', 'c'].map((id) => nodes.get(id)!);
-  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1);
+  expect([b.x, b.y]).toEqual([a.x, a.y]);
   expect([c.x, c.y]).toEqual([a.x, a.y]);
   expect(b.estimated).toBe(false);
 });

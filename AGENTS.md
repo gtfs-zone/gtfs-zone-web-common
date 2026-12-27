@@ -67,15 +67,21 @@ The public surface, the app shell and the four edits a consumer needs are in
   connection between two places is a straight line, two are a bowed line each
   (`map/pathway-fan.ts`), symmetric and in the order of their ids, and from
   three on they share one line with their number, without an icon if their modes
-  differ. A way published once per direction is one connection, except for
+  differ. Every line has its icon, however short it is or crowded the station,
+  the rarer kinds on top (`pathwayIconRank`). A way published once per direction is one connection, except for
   escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
   this). A pathway that ends where it starts is in the stack of its place, a
   number on the stop's marker. Every row is in one line or one stack
-  (`pathway_ids`), so a click can always reach it. An arrow beside the icon says
+  (`pathway_ids`), so a click can always reach it. Stops are one place only where
+  the feed gives them equal coordinates, with no distance threshold (`placesOf`);
+  in the layers each level has places of its own. A stop without coordinates is
+  never one place with another: `gtfs/unplaced-stops.ts` puts it somewhere apart,
+  the same in every view. An arrow beside the icon says
   that all of a line is walked one way. Its line, icon and arrow are one thing to
   the pointer and light up together in every view.
 - The map and the station diagram follow the same rules through the same
-  functions: `drawnLines`, `stopLabel` and `touchedBy`
+  functions: `joinPlaces` (`gtfs/station/places.ts`), `buildStopCoordResolver`,
+  `stopLabel` and `touchedBy`
   (`gtfs/station/touching.ts`: what an open stop or pathway does not touch
   fades). Change the function, never one view.
 - The views of an open station are shared too: the switch and the drawings

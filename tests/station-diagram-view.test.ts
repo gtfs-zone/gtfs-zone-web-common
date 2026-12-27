@@ -20,12 +20,16 @@ import {
   GRID,
   PATHWAY_LINE,
 } from '../src/marks/tokens';
+import type { StationTarget } from '../src/gtfs/station/station-views';
 import { DEEP } from './station-fixture';
+
+const rowsOf = (table: StationTarget['table'], ...keys: string[]) =>
+  keys.map((key) => ({ table, key }));
 
 let root: HTMLElement;
 let view: DiagramView;
 const onSelect =
-  vi.fn<(focus: StationFocus | null, pathway_ids: string[]) => void>();
+  vi.fn<(focus: StationFocus | null, targets: StationTarget[]) => void>();
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout'] });
@@ -116,29 +120,32 @@ test('a click tells the host what it was on, and nothing changes here', () => {
   show();
   const before = root.innerHTML;
   const [a, b] = ['deep-mezzanine', 'deep-red'].map(middleOf);
-  for (const [at, focus, pathway_ids] of [
-    [b, { type: 'node', id: 'deep-red' }, []],
+  for (const [at, focus, targets] of [
+    [b, { type: 'node', id: 'deep-red' }, rowsOf('stops', 'deep-red')],
     [
       { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
       { type: 'pathway', id: 'deep-p4' },
-      ['deep-p4'],
+      rowsOf('pathways', 'deep-p4'),
     ],
     [{ x: 990, y: 10 }, null, []],
   ] as const) {
     send('click', at);
-    expect(onSelect).toHaveBeenLastCalledWith(focus, pathway_ids);
+    expect(onSelect).toHaveBeenLastCalledWith(focus, targets);
   }
   expect(root.innerHTML).toBe(before);
   // By the keyboard or a reader.
   press('[data-node="deep-red"]');
   expect(onSelect).toHaveBeenLastCalledWith(
     { type: 'node', id: 'deep-red' },
-    []
+    rowsOf('stops', 'deep-red')
   );
   const loop = { pathway_id: 'q', from_stop_id: 'deep', to_stop_id: 'far' };
   show({ rows: { ...edited(FAR), pathways: [loop] } });
   press('[data-node="deep"]');
-  expect(onSelect).toHaveBeenLastCalledWith({ type: 'station' }, []);
+  expect(onSelect).toHaveBeenLastCalledWith(
+    { type: 'station' },
+    rowsOf('stops', 'deep')
+  );
 });
 
 test.each(['layers', 'graph'] as const)(
@@ -158,7 +165,7 @@ test.each(['layers', 'graph'] as const)(
 );
 
 const onHover =
-  vi.fn<(focus: StationFocus | null, pathway_ids: string[]) => void>();
+  vi.fn<(focus: StationFocus | null, targets: StationTarget[]) => void>();
 const pointable = () => {
   onHover.mockReset();
   root = document.createElement('div');
@@ -174,7 +181,7 @@ test('what is pointed at is told once', () => {
   send('pointermove', { x: x - 2, y });
   send('pointermove', { x: 990, y: 10 });
   expect(onHover.mock.calls).toEqual([
-    [{ type: 'node', id: 'deep-red' }, []],
+    [{ type: 'node', id: 'deep-red' }, rowsOf('stops', 'deep-red')],
     [null, []],
   ]);
   expect(
@@ -200,9 +207,10 @@ test('a pathway of the layers is one thing: its line, its icon and its arrow', (
   expect(lit[0].length).toBeGreaterThan(0);
   expect(lit[1]).toEqual(lit[0]);
   expect(lit[2]).toEqual(lit[0]);
-  expect(onHover).toHaveBeenLastCalledWith({ type: 'pathway', id: 'deep-p5' }, [
-    'deep-p5',
-  ]);
+  expect(onHover).toHaveBeenLastCalledWith(
+    { type: 'pathway', id: 'deep-p5' },
+    rowsOf('pathways', 'deep-p5')
+  );
   send('pointermove', { x: 990, y: 10 });
   const elsewhere = litBy(() =>
     view.setHovered({ type: 'pathway', id: 'deep-p5' })
@@ -229,7 +237,7 @@ test('of two bowed lines only the one that is pointed at lights up', () => {
   for (const [i, lit] of [one, other].entries()) {
     const middle = lit[0][lit[0].length / 2 - 0.5];
     expect(litBy(() => send('pointermove', middle))).toEqual(lit);
-    expect(onHover.mock.lastCall![1]).toEqual([ids[i]]);
+    expect(onHover.mock.lastCall![1]).toEqual(rowsOf('pathways', ids[i]));
   }
 });
 
@@ -300,7 +308,7 @@ test('the compass lets a click through to a node under it', () => {
   send('click', middleOf('deep-red'), compass);
   expect(onSelect).toHaveBeenLastCalledWith(
     { type: 'node', id: 'deep-red' },
-    []
+    rowsOf('stops', 'deep-red')
   );
   onSelect.mockReset();
   press(compass);

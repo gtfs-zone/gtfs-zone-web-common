@@ -32,9 +32,16 @@ import {
   STOP_NAME_ZOOM,
 } from '../gtfs/stop-markers';
 import { paintShapes, type ShapeContext } from '../marks/canvas';
-import { textOn } from '../marks/contrast';
 import type { DiffState, NodeRole } from '../marks/glyphs';
-import { PALE, nodeShapes, signShapes, type Shape } from '../marks/shapes';
+import {
+  PALE,
+  lineBadges,
+  nodeShapes,
+  signShapes,
+  type Badge,
+  type Measure,
+  type Shape,
+} from '../marks/shapes';
 import {
   FADED,
   FADED_NAME,
@@ -43,6 +50,7 @@ import {
   INK,
   INSIDE_PX,
   INTERCHANGE_PX,
+  NAME_PX,
   NODE,
   PAPER,
   STATE_RING,
@@ -361,15 +369,6 @@ const glyphImageId = (ground: MapGround, size: StopImageSize) => [
 ];
 
 const TEXT_ZOOMS = [12, 14, 15, 16, 17, 19];
-const STATION_TEXT: Array<[number, number]> = [
-  [12, 11.5],
-  [14, 13],
-  [19, 16],
-];
-const STOP_TEXT: Array<[number, number]> = [
-  [15, 11],
-  [19, 13],
-];
 
 /** What both the names and the selected stop's name have in common. */
 function nameLayout(ground: MapGround, isSelected = false) {
@@ -415,11 +414,11 @@ function nameLayout(ground: MapGround, isSelected = false) {
     'match',
     KIND,
     STOP_KIND.interchange,
-    clear(1, STATION_TEXT, zoom),
+    clear(1, NAME_PX.station, zoom),
     STOP_KIND.station,
-    clear(STATION_SHARE, STATION_TEXT, zoom),
+    clear(STATION_SHARE, NAME_PX.station, zoom),
     STOP_KIND.stop,
-    clear(STOP_SHARE, STOP_TEXT, zoom),
+    clear(STOP_SHARE, NAME_PX.stop, zoom),
     1.3,
   ];
   return {
@@ -445,8 +444,8 @@ function nameLayout(ground: MapGround, isSelected = false) {
     'text-size': ramp(TEXT_ZOOMS, (zoom) => [
       'case',
       IS_STATION,
-      round(atZoom(STATION_TEXT, zoom)),
-      round(atZoom(STOP_TEXT, zoom)),
+      round(atZoom(NAME_PX.station, zoom)),
+      round(atZoom(NAME_PX.stop, zoom)),
     ]),
     'text-variable-anchor': ['left', 'right', 'top', 'bottom'] as Array<
       'left' | 'right' | 'top' | 'bottom'
@@ -837,27 +836,26 @@ export function plainStopPaint(
   };
 }
 
-/** The parts of a 2D canvas context the pictures are drawn with. */
-export type MarkerContext = ShapeContext &
-  Pick<CanvasRenderingContext2D, 'beginPath' | 'roundRect'>;
-
 export interface MarkerImage {
   /** Size in px. */
   width: number;
   height: number;
   /** Pixels to draw per px, before the screen's own ratio. */
   density: number;
-  draw(context: MarkerContext): void;
+  draw(context: ShapeContext): void;
 }
-
-const BADGE_FONT = '700 11px system-ui, sans-serif';
-const BADGE_HEIGHT = 15;
-const BADGE_GAP = 3;
 
 const markImage = (shapes: Shape[], density: number): MarkerImage => ({
   width: MARK_IMAGE,
   height: MARK_IMAGE,
   density,
+  draw: (c) => paintShapes(c, shapes),
+});
+
+const badgesImage = ({ width, height, shapes }: Badge): MarkerImage => ({
+  width,
+  height,
+  density: 2,
   draw: (c) => paintShapes(c, shapes),
 });
 
@@ -879,52 +877,13 @@ function roleImage(
   );
 }
 
-function badgesImage(
-  parts: string[],
-  { text, halo, edge }: { text: string; halo: string; edge: string },
-  measure: (text: string, font: string) => number
-): MarkerImage {
-  const pills = parts.map((part) => {
-    const [label, fill, ink] = part.split('~');
-    return {
-      label,
-      fill: fill ? `#${fill}` : halo,
-      ink: ink ? `#${ink}` : fill ? textOn(`#${fill}`) : text,
-      width: Math.max(BADGE_HEIGHT, Math.ceil(measure(label, BADGE_FONT)) + 8),
-    };
-  });
-  return {
-    width: pills.reduce((sum, { width }) => sum + width + BADGE_GAP, 0),
-    height: BADGE_HEIGHT + 2,
-    density: 2,
-    draw(c) {
-      let x = 1;
-      c.font = BADGE_FONT;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      for (const { label, fill, ink, width } of pills) {
-        c.beginPath();
-        c.roundRect(x, 1, width, BADGE_HEIGHT, 4);
-        c.fillStyle = fill;
-        c.fill();
-        c.strokeStyle = edge;
-        c.lineWidth = 1.5;
-        c.stroke();
-        c.fillStyle = ink;
-        c.fillText(label, x + width / 2, 1 + BADGE_HEIGHT / 2 + 0.5);
-        x += width + BADGE_GAP;
-      }
-    },
-  };
-}
-
 /**
  * The picture of an id with `STOP_IMAGE_PREFIX`, or null for one the layers
- * never ask for. `measure` gives the width of a text in a CSS font.
+ * never ask for.
  */
 export function stopMarkerImage(
   id: string,
-  measure: (text: string, font: string) => number
+  measure: Measure
 ): MarkerImage | null {
   if (!id.startsWith(STOP_IMAGE_PREFIX)) {
     return null;
@@ -942,7 +901,7 @@ export function stopMarkerImage(
     case 'sign':
       return markImage(signShapes(parts[0] as DiffState, look), 0.6);
     case 'badges':
-      return badgesImage(parts, look, measure);
+      return badgesImage(lineBadges(parts.join('|'), look, measure));
     case 'room':
       return {
         width: MARK_IMAGE,

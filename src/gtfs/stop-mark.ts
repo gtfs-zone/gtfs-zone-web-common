@@ -9,14 +9,12 @@ import {
   INSIDE_PX,
   INTERCHANGE_PX,
   NODE,
+  OVERLAY,
   STOP_SHARE,
   atZoom,
 } from '../marks/tokens';
 import { hasValidCoords } from './stop-coords';
 import { STOP_KIND, type StopKind } from './stop-markers';
-
-/** Less than this and the colour inside a mark cannot be told. */
-const MARK_MIN_PX = 14;
 
 /** A feed has far more stops than kinds of them. */
 const icons = new Map<string, string>();
@@ -65,7 +63,7 @@ export function stopMarkPx(kind: StopKind, zoom: number): number {
     unlocated: atZoom(INSIDE_PX.platform, zoom),
   }[stopRole(kind)];
   return Math.max(
-    MARK_MIN_PX,
+    OVERLAY.leastStop,
     kind === STOP_KIND.platform ? atZoom(INSIDE_PX.platform, zoom) : size
   );
 }

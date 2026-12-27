@@ -13,6 +13,7 @@ import { graphScene, keptBoxes } from './diagram-graph';
 import { pieceAt } from './diagram-hit';
 import { layersScene } from './diagram-layers';
 import {
+  layersLayout,
   layoutStation,
   type DiagramKind,
   type Point,
@@ -40,6 +41,8 @@ import { pivotAt, pivotInSight } from './diagram-pivot';
 import { placeAt } from './diagram-place';
 import type { Palette, Rect, Scene } from './diagram-svg';
 import {
+  isAlike,
+  isLitBy,
   isSame,
   thing,
   thingElement,
@@ -47,6 +50,7 @@ import {
   type Thing,
 } from './diagram-thing';
 import { STEPS, ZoomMotion } from './diagram-zoom';
+import type { DiagramOverlay } from './diagram-overlay';
 import { t } from '../../i18n/messages';
 import { shapesOnPlates, type PlateShapes } from './plate-shapes';
 import { OSM_CREDIT } from './shape-look';
@@ -56,18 +60,19 @@ import { buildGraph, type StationGraph } from './station-graph';
 import { diagramName } from './station-labels';
 import type { LevelRow, Place, StationRows } from './station-rows';
 import type { ShapeKind, StationShapes } from './station-shapes';
+import type { StationTarget } from './station-views';
 
 export interface DiagramOptions {
   /**
-   * What was clicked, the station for its own node; null for empty space. For a
-   * pathway `pathway_ids` has the row of the focus and every other one that the
-   * line or the icon stands for, sorted; else it is empty.
+   * What was clicked, and every row that a click there means on the map, sorted:
+   * one, or several of a line or a place. The focus is null for a number, for a
+   * mark of the overlay and, without rows, for empty space.
    */
-  onSelect: (focus: StationFocus | null, pathway_ids: string[]) => void;
+  onSelect: (focus: StationFocus | null, targets: StationTarget[]) => void;
   /** Makes buttons of the levels, which are only looked at without it. */
   onSelectLevel?: (level_id: string) => void;
-  /** What is pointed at, as `onSelect`; null once it is nothing. */
-  onHover?: (focus: StationFocus | null, pathway_ids: string[]) => void;
+  /** What is pointed at, as `onSelect`. */
+  onHover?: (focus: StationFocus | null, targets: StationTarget[]) => void;
   /**
    * False for no tooltips, for a host whose map has none. Those of OSM shapes,
    * which have no names in the drawing, stay.
@@ -97,6 +102,13 @@ export interface DiagramContent {
    * marker on the map; ink without any.
    */
   ring?: readonly string[];
+  /** The lines beside its name in the layers, the `badges` of that marker. */
+  badges?: string;
+  /**
+   * What the host marks over the layers. Another object is drawn anew, and
+   * another `extra` lays the station out anew.
+   */
+  overlay?: DiagramOverlay | null;
   /** What OSM has there, on the feed's floors (`moveShapes`). */
   shapes?: StationShapes | null;
   /** What to say while there are no rows. */
@@ -105,8 +117,8 @@ export interface DiagramContent {
 
 interface Drawn {
   graph: StationGraph;
-  /** Made once it is first drawn. */
-  layout: StationLayout | null;
+  /** Made once it is first drawn; the layers have more places than the graph. */
+  layouts: Map<DiagramOverlay['extra'] | DiagramKind, StationLayout>;
 }
 
 /** Theme variables, so that a change of theme needs no new graph. */
@@ -216,6 +228,8 @@ export class DiagramView {
   /** What the host says is pointed at. */
   private marked: StationFocus | null = null;
   private ring: readonly string[] = [];
+  private badges = '';
+  private overlay: DiagramOverlay | null = null;
   private readonly gestures: Gestures;
   private readonly motion = new ZoomMotion(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -281,6 +295,8 @@ export class DiagramView {
     key = rows?.station.stop_id,
     focus,
     ring = [],
+    badges = '',
+    overlay = null,
     shapes = null,
     notice = '',
   }: DiagramContent): void {
@@ -293,9 +309,10 @@ export class DiagramView {
       kind === 'layers' &&
       !isNew &&
       !isMoved &&
-      shapes !== null &&
-      this.shapes !== null &&
-      shapes.floors !== this.shapes.floors;
+      ((shapes !== null &&
+        this.shapes !== null &&
+        shapes.floors !== this.shapes.floors) ||
+        overlay?.extra !== this.overlay?.extra);
     const before = !isNew && (isEdited || isShifted) ? this.scene : null;
     this.pivot = null;
     if (isNew) {
@@ -321,6 +338,8 @@ export class DiagramView {
     this.shapes = shapes;
     this.stationFocus = focus;
     this.ring = ring;
+    this.badges = badges;
+    this.overlay = overlay;
     const layout = opened && this.layout();
     if (layout) {
       this.expanded = keptBoxes(this.expanded, opened, layout);
@@ -399,22 +418,37 @@ export class DiagramView {
   private drawnFrom(rows: StationRows): Drawn {
     let drawn = this.known.get(rows);
     // Rows that come back, as by an undo, can have been laid out elsewhere.
-    if (drawn?.layout && this.origin && drawn.layout.origin !== this.origin) {
-      drawn = { ...drawn, layout: null };
+    const [known] = drawn?.layouts.values() ?? [];
+    if (drawn && known && this.origin && known.origin !== this.origin) {
+      drawn = { ...drawn, layouts: new Map() };
     }
-    drawn ??= { graph: buildGraph(rows), layout: null };
+    drawn ??= { graph: buildGraph(rows), layouts: new Map() };
     this.known.set(rows, drawn);
     return drawn;
   }
 
   private layout(): StationLayout | null {
-    const { drawn } = this;
+    const { drawn, kind } = this;
     if (!drawn) {
       return null;
     }
-    drawn.layout ??= layoutStation(drawn.graph, this.origin);
-    this.origin ??= drawn.layout.origin;
-    return drawn.layout;
+    const { graph, layouts } = drawn;
+    const extra = this.overlay?.extra;
+    const key = kind === 'layers' ? (extra ?? kind) : 'graph';
+    let layout = layouts.get(key);
+    if (!layout) {
+      layout =
+        kind === 'layers'
+          ? layersLayout(graph, extra ?? null, this.origin)
+          : layoutStation(graph, this.origin);
+      if (extra) {
+        // Only the last one of an overlay is asked for again.
+        layouts.clear();
+      }
+      layouts.set(key, layout);
+    }
+    this.origin ??= layout.origin;
+    return layout;
   }
 
   private plateShapes(layout: StationLayout): PlateShapes | null {
@@ -477,6 +511,8 @@ export class DiagramView {
             shapes,
             shape,
             ring: this.ring,
+            badges: this.badges,
+            overlay: this.overlay,
             hasLevelButtons: Boolean(this.options.onSelectLevel),
           })
         : graphScene(graph, layout, this.stationFocus, {
@@ -839,6 +875,15 @@ export class DiagramView {
     return { thing, box: () => box!(this.sight()!) };
   }
 
+  /** The same with only the rows that are meant at a point. */
+  private targetAt(piece: Piece, at: Point, seen: Sight): Target {
+    const target = this.targetOfPiece(piece);
+    const targets = piece.meantAt?.(at, seen);
+    return targets
+      ? { ...target, thing: { ...target.thing, targets } }
+      : target;
+  }
+
   /** Every part of the drawing that stands for the same thing. */
   private targetsLike({ thing }: Pick<Target, 'thing'>): Target[] {
     const targets =
@@ -899,7 +944,7 @@ export class DiagramView {
     const { left, top } = this.svg.getBoundingClientRect();
     const at = { x: clientX - left, y: clientY - top };
     const piece = pieceAt(seen.pieces, at, seen);
-    return piece && this.targetOfPiece(piece);
+    return piece && this.targetAt(piece, at, seen);
   }
 
   /** @param on the element at the pointer, found anew where the drawing moved */
@@ -918,14 +963,14 @@ export class DiagramView {
   private hover(target: Target | null): void {
     const thing = target?.thing.kind ? target.thing : null;
     const before = this.hovered;
-    if (before !== thing && !(before && thing && isSame(before, thing))) {
+    if (!isAlike(before, thing)) {
       this.hovered = thing;
       for (const pane of [this.svg, this.orbitControl]) {
         pane.classList.toggle('is-over', thing !== null);
       }
       this.showHovered();
-      const { focus, pathway_ids } = this.meantBy(thing);
-      this.options.onHover?.(focus, pathway_ids);
+      const { focus, targets } = this.meantBy(thing);
+      this.options.onHover?.(focus, targets);
     }
     this.showTip(target);
   }
@@ -941,7 +986,7 @@ export class DiagramView {
     if (!part.kind) {
       return false;
     }
-    if ([hovered, focused].some((each) => each && isSame(part, each))) {
+    if ([hovered, focused].some((each) => each && isLitBy(part, each))) {
       return true;
     }
     switch (marked?.type) {
@@ -950,7 +995,9 @@ export class DiagramView {
       case 'node':
         return isSame(part, thing('node', marked.id));
       case 'pathway':
-        return part.pathway_ids.includes(marked.id);
+        return part.targets.some(
+          ({ table, key }) => table === 'pathways' && key === marked.id
+        );
       default:
         return false;
     }
@@ -1021,11 +1068,10 @@ export class DiagramView {
     );
   }
 
-  /** A node or a pathway below the compass, which it lets a click through to. */
+  /** What has rows below the compass, which it lets a click through to. */
   private overCompass(event: At): Target | null {
     const under = this.under(event);
-    const { kind } = under?.thing ?? {};
-    return kind === 'node' || kind === 'pathway' ? under : null;
+    return under?.thing.targets.length ? under : null;
   }
 
   private onClick(event: MouseEvent): void {
@@ -1078,24 +1124,24 @@ export class DiagramView {
     } else if (kind === 'box') {
       this.toggleBox(id!);
     } else if (kind || !repeated) {
-      const { focus, pathway_ids } = this.meantBy(thing);
-      onSelect(focus, pathway_ids);
+      const { focus, targets } = this.meantBy(thing);
+      onSelect(focus, targets);
     }
   }
 
   /** What a part of the drawing stands for, in the words of the host. */
   private meantBy(thing: Thing | null): {
     focus: StationFocus | null;
-    pathway_ids: string[];
+    targets: StationTarget[];
   } {
-    const { kind, id, pathway_ids = [] } = thing ?? {};
+    const { kind, id, targets = [] } = thing ?? {};
     const isStation = kind === 'node' && id === this.stationId();
     const focus: StationFocus | null = isStation
       ? { type: 'station' }
       : kind === 'node' || kind === 'pathway' || kind === 'shape'
         ? { type: kind, id: id! }
         : null;
-    return { focus, pathway_ids: [...pathway_ids] };
+    return { focus, targets: [...targets] };
   }
 }
 

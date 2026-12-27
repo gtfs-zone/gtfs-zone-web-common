@@ -17,16 +17,12 @@ import type {
 } from 'maplibre-gl';
 import {
   buildStopCoordResolver,
+  hasValidCoords,
   type CoordStop,
   type PathwayEdge,
 } from '../gtfs/stop-coords';
-import {
-  drawnLines,
-  isOneWay,
-  pathwayConnections,
-  rowsOfLine,
-  sharedMode,
-} from '../gtfs/pathway-connections';
+import { rowsOfLine, sharedMode } from '../gtfs/pathway-connections';
+import { joinPlaces } from '../gtfs/station/places';
 import {
   touchedBy,
   type OpenObject,
@@ -38,6 +34,7 @@ import {
   FADED,
   HIT_PX,
   PATHWAY_LINE,
+  STACK_AWAY,
 } from '../marks/tokens';
 import { mapAccent, mapGround } from './basemap-control';
 import {
@@ -49,7 +46,6 @@ import {
   pathwayIconSize,
 } from './icons';
 import {
-  PATHWAY_ICONS_CLEAR_ZOOM,
   distanceBetween,
   fanPathways,
   placesOf,
@@ -64,6 +60,7 @@ import {
   PATHWAY_ICON_INK,
   PATHWAY_MODE_STYLES,
   pathwayCasing,
+  pathwayIconRank,
   type PathwayModeStyle,
 } from './pathway-style';
 import { roundedHull } from './station-hull';
@@ -105,10 +102,6 @@ const GROUND_BUFFER_M = 14;
 const GROUND_COLOR = '#8ea3bd';
 const GROUND_FILL_OPACITY = 0.22;
 const GROUND_LINE_OPACITY = 0.45;
-
-/** Up and to the right, on the rim of a stop's marker and of a station's. */
-const STACK_OFFSET_PX = 11;
-const STATION_STACK_OFFSET_PX = 16;
 
 /**
  * In tile units, the most MapLibre takes. A line cut at the edge of a tile has
@@ -163,8 +156,6 @@ export interface PathwayLine {
   pathway_mode: number;
   /** Several modes, so the number is drawn without an icon. */
   is_mixed: boolean;
-  /** Too short to carry an icon; one with a number has it anyway. */
-  is_stub: boolean;
   /**
    * Where every row runs the way of the line and no row back: the zoom from
    * which the line has room for an arrow.
@@ -224,63 +215,22 @@ function drawPathways(
   nodes: ReadonlyMap<string, Coord>,
   rows: readonly InternalsPathway[]
 ): Omit<StationInternalsData, 'ground' | 'platforms'> {
-  const placeOf = new Map<string, number>();
-  places.forEach(({ stop_ids }, index) =>
-    stop_ids.forEach((stop_id) => placeOf.set(stop_id, index))
-  );
-  const inside = new Map<number, InternalsPathway[]>();
-  /** By the two places, the western one first. */
-  const pairs = new Map<
-    string,
-    { a: Place; b: Place; members: InternalsPathway[] }
-  >();
-  for (const row of rows) {
-    const ends = [row.from_stop_id, row.to_stop_id].map((stop_id) =>
-      placeOf.get(String(stop_id))!
-    );
-    const [a, b] = ends.sort((one, two) => one - two);
-    if (a === b) {
-      push(inside, a, row);
-      continue;
-    }
-    let pair = pairs.get(`${a}|${b}`);
-    if (!pair) {
-      pair = { a: places[a], b: places[b], members: [] };
-      pairs.set(`${a}|${b}`, pair);
-    }
-    pair.members.push(row);
-  }
-
+  const { pairs, stacks } = joinPlaces(station_id, places, rows);
   const lines: StationInternalsData['pathways']['features'] = [];
-  for (const { a, b, members } of pairs.values()) {
-    const drawn = drawnLines(
-      pathwayConnections(
-        members.sort((one, two) => (idOf(one) < idOf(two) ? -1 : 1))
-      )
-    );
-    const startOf = ({ from_stop_id }: InternalsPathway) =>
-      placeOf.get(String(from_stop_id));
+  for (const { a, b, lines: drawn } of pairs) {
+    const [from, to] = [places[a].at, places[b].at];
     const paths = fanPathways(
-      a.at,
-      b.at,
-      drawn.map(
-        ([
-          {
-            row: { from_stop_id, to_stop_id },
-          },
-        ]) => ({
-          from: nodes.get(String(from_stop_id))!,
-          to: nodes.get(String(to_stop_id))!,
-        })
-      )
+      from,
+      to,
+      drawn.map(({ connections: [{ row }] }) => ({
+        from: nodes.get(String(row.from_stop_id))!,
+        to: nodes.get(String(row.to_stop_id))!,
+      }))
     );
-    drawn.forEach((line, index) => {
-      const rows = rowsOfLine(line);
+    drawn.forEach(({ connections, isOneWay }, index) => {
+      const rows = rowsOfLine(connections);
       const ids = sortedIds(rows);
       const twin = drawn[1 - index];
-      const oneWay = line.every(
-        (each) => isOneWay(each) && startOf(each.row) === startOf(line[0].row)
-      );
       lines.push({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: paths[index].coords },
@@ -288,41 +238,33 @@ function drawPathways(
           pathway_id: ids[0],
           pathway_ids: JSON.stringify(ids),
           stop_ids: JSON.stringify(endsOf(rows)),
-          count: line.length,
+          count: connections.length,
           station_id,
           ...sharedMode(rows),
-          is_stub: paths[index].stub,
-          ...(oneWay && { arrow_zoom: arrowZoom(a.at, b.at) }),
+          ...(isOneWay && { arrow_zoom: arrowZoom(from, to) }),
           ...(twin && {
-            twin_ids: JSON.stringify(sortedIds(rowsOfLine(twin))),
+            twin_ids: JSON.stringify(sortedIds(rowsOfLine(twin.connections))),
             twin_gap_m: paths[index].gap,
           }),
         },
       });
     });
   }
-
-  const stacks: StationInternalsData['stacks']['features'] = [];
-  places.forEach(({ at, stop_ids }, index) => {
-    const pathway_ids = sortedIds(inside.get(index) ?? []);
-    // The station's own marker already opens its page, which lists its nodes.
-    const count = stop_ids.filter((stop_id) => stop_id !== station_id).length;
-    if (count > 1 || pathway_ids.length > 0) {
-      stacks.push({
+  return {
+    pathways: { type: 'FeatureCollection', features: lines },
+    stacks: {
+      type: 'FeatureCollection',
+      features: stacks.map(({ place, stop_ids, pathway_ids, count }) => ({
         type: 'Feature',
-        geometry: { type: 'Point', coordinates: at },
+        geometry: { type: 'Point', coordinates: places[place].at },
         properties: {
           station_id,
-          stop_ids: JSON.stringify([...stop_ids].sort()),
+          stop_ids: JSON.stringify(stop_ids),
           pathway_ids: JSON.stringify(pathway_ids),
           count,
         },
-      });
-    }
-  });
-  return {
-    pathways: { type: 'FeatureCollection', features: lines },
-    stacks: { type: 'FeatureCollection', features: stacks },
+      })),
+    },
   };
 }
 
@@ -427,7 +369,7 @@ export function buildStationInternals(
     }
     const drawn = drawPathways(
       station_id,
-      placesOf(placed),
+      placesOf(placed, (id) => !hasValidCoords(byId.get(id)!)),
       placed,
       rowsOf.get(station_id) ?? []
     );
@@ -443,29 +385,21 @@ export function buildStationInternals(
   };
 }
 
-const WHEN_CLEAR = [
-  'step',
-  ['zoom'],
-  false,
-  PATHWAY_ICONS_CLEAR_ZOOM,
-  true,
-] as unknown as ExpressionSpecification;
-
 const HOVERED = ['boolean', ['feature-state', 'hovered'], false];
 const IS_MIXED = ['==', ['get', 'is_mixed'], true];
 
 /** A value per `pathway_mode`; an unknown mode gets that of a walkway. */
 function byMode(
-  value: (style: PathwayModeStyle) => string
+  value: (style: PathwayModeStyle, mode: number) => string | number
 ): ExpressionSpecification {
   return [
     'match',
     ['get', 'pathway_mode'],
     ...Object.entries(PATHWAY_MODE_STYLES).flatMap(([mode, style]) => [
       Number(mode),
-      value(style),
+      value(style, Number(mode)),
     ]),
-    value(PATHWAY_MODE_STYLES[1]),
+    value(PATHWAY_MODE_STYLES[1], 1),
   ] as unknown as ExpressionSpecification;
 }
 
@@ -747,20 +681,18 @@ export class StationInternalsLayers {
 
   /**
    * `full` once zoomed past the band, 0 below it; `full` at any zoom when a
-   * station is expanded.
+   * station is expanded. A ramp either way: MapLibre can throw while a drawn layer
+   * goes from one kind of expression to another and a line's state changes.
    */
   private fade(
     full: number | ExpressionSpecification
-  ): ExpressionSpecification | number {
-    if (this.expanded !== null) {
-      return full;
-    }
+  ): ExpressionSpecification {
     return [
       'interpolate',
       ['linear'],
       ['zoom'],
       this.fadeMin(),
-      0,
+      this.expanded === null ? 0 : full,
       this.options.fadeMax ?? STATION_INTERNALS_ZOOM_MAX,
       full,
     ] as unknown as ExpressionSpecification;
@@ -774,7 +706,13 @@ export class StationInternalsLayers {
   ): number | ExpressionSpecification {
     const { touched, data } = this;
     if (!touched) {
-      return full;
+      // A value per line too, for the same reason as in `fade`.
+      return [
+        'case',
+        HOVERED,
+        full,
+        full,
+      ] as unknown as ExpressionSpecification;
     }
     const own = of === 'lines' ? touched.pathway_ids : touched.stop_ids;
     const list = of === 'lines' ? 'pathway_ids' : 'stop_ids';
@@ -833,13 +771,6 @@ export class StationInternalsLayers {
         '>=',
         ['zoom'],
         ['coalesce', ['get', 'arrow_zoom'], MAX_ZOOM + 1],
-      ] as unknown as FilterSpecification;
-    }
-    if (layerId === PATHWAYS_ICONS_LAYER) {
-      return [
-        'any',
-        ['!', ['get', 'is_stub']],
-        ['>', ['get', 'count'], 1],
       ] as unknown as FilterSpecification;
     }
     return null;
@@ -1055,10 +986,11 @@ export class StationInternalsLayers {
             byMode(({ icon }) => icon),
           ] as unknown as ExpressionSpecification,
           'symbol-placement': 'line-center',
-          // Below this zoom the curves of a short fan are closer together than
-          // their icons are wide: draw those that have room.
-          'icon-allow-overlap': WHEN_CLEAR,
-          'icon-ignore-placement': WHEN_CLEAR,
+          // All of them, however crowded: an icon that is missing looks like a
+          // pathway that is.
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'symbol-sort-key': byMode((_, mode) => pathwayIconRank(mode)),
           'icon-padding': 0,
           'icon-rotation-alignment': 'viewport',
           'icon-size': pathwayIconSize(),
@@ -1135,10 +1067,10 @@ export class StationInternalsLayers {
             ['concat', '"', ['get', 'station_id'], '"'],
             ['get', 'stop_ids'],
           ],
-          ['literal', [STATION_STACK_OFFSET_PX, -STATION_STACK_OFFSET_PX]],
-          ['literal', [STACK_OFFSET_PX, -STACK_OFFSET_PX]],
+          ['literal', [STACK_AWAY.station, -STACK_AWAY.station]],
+          ['literal', [STACK_AWAY.stop, -STACK_AWAY.stop]],
         ] as unknown as ExpressionSpecification,
-        'icon-allow-overlap': WHEN_CLEAR,
+        'icon-allow-overlap': true,
         'icon-padding': 0,
       },
       paint: { 'icon-opacity': this.fade(this.dim(1, 'stacks')) },

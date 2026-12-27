@@ -11,7 +11,6 @@ import type { DiagramOptions } from '../src/gtfs/station/diagram-view';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
 import { StationPane } from '../src/gtfs/station/station-pane';
 import {
-  targetsOfFocus,
   viewInParams,
   withViewParam,
   type ViewKind,
@@ -47,34 +46,6 @@ describe('view in the hash', () => {
   });
 });
 
-describe('what a click in a drawing means', () => {
-  const keys = (focus: StationFocus, pathway_ids: string[] = []) =>
-    targetsOfFocus(focus, pathway_ids, 'S').map(
-      ({ table, key }) => `${table} ${key}`
-    );
-
-  it('is the stop itself', () => {
-    expect(keys({ type: 'station' })).toEqual(['stops S']);
-    expect(keys({ type: 'node', id: 'A' })).toEqual(['stops A']);
-  });
-
-  it('is every pathway of the line, as on the map', () => {
-    expect(keys({ type: 'pathway', id: 'P1' }, ['P1'])).toEqual([
-      'pathways P1',
-    ]);
-    expect(keys({ type: 'pathway', id: 'P2' }, ['P1', 'P2', 'P3'])).toEqual([
-      'pathways P1',
-      'pathways P2',
-      'pathways P3',
-    ]);
-  });
-
-  it('is nothing for a level or a pathway without an id', () => {
-    expect(keys({ type: 'level', id: 'L' })).toEqual([]);
-    expect(keys({ type: 'pathway', id: '' })).toEqual([]);
-  });
-});
-
 describe('the pane', () => {
   const calls: string[] = [];
   let closes = false;
@@ -98,11 +69,14 @@ describe('the pane', () => {
     show(kind);
     return { pane, show };
   };
-  const click = (focus: StationFocus | null, pathway_ids: string[] = []) => {
+  const click = (focus: StationFocus | null, ...keys: string[]) => {
     document
       .getElementById('station-diagram')!
       .dispatchEvent(new Event('pointerdown'));
-    drawing.onSelect(focus, pathway_ids);
+    drawing.onSelect(
+      focus,
+      keys.map((key) => ({ table: 'stops', key }))
+    );
   };
   const isHidden = (id: string) =>
     document.getElementById(id)!.classList.contains('hidden');
@@ -141,11 +115,12 @@ describe('the pane', () => {
 
   it('opens what is clicked', () => {
     open('layers');
-    click({ type: 'station' });
-    click({ type: 'pathway', id: 'P1' }, ['P1', 'P2']);
+    click({ type: 'station' }, 'S');
+    click({ type: 'pathway', id: 'P1' }, 'P1', 'P2');
+    click(null, 'A', 'B');
     click({ type: 'shape', id: 'way/1' });
     vi.runAllTimers();
-    expect(calls).toEqual(['open S', 'open P1,P2', 'shape way/1']);
+    expect(calls).toEqual(['open S', 'open P1,P2', 'open A,B', 'shape way/1']);
   });
 
   it('goes up on one click on empty space, and not on two', () => {
@@ -163,7 +138,7 @@ describe('the pane', () => {
   it('ignores a click that closes something', () => {
     open('layers');
     closes = true;
-    click({ type: 'node', id: 'A' });
+    click({ type: 'node', id: 'A' }, 'A');
     click(null);
     vi.runAllTimers();
     expect(calls).toEqual([]);

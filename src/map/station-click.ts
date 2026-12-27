@@ -15,9 +15,10 @@ import {
   PATHWAYS_ICONS_LAYER,
   STATION_STACKS_LAYER,
 } from './station-internals';
+import { pathwayIconRank } from './pathway-style';
 
-/** Markers whose centres are this close cannot be told apart. */
-const SAME_SPOT_PX = 2;
+/** Less than a tile rounds a position by, so only one spot is one. */
+const SAME_SPOT_PX = 0.5;
 /** Pathways that cross are both meant where a click is this equally close. */
 const SAME_LINE_PX = 2;
 /** Below this the icons of two bowed pathways cover each other. */
@@ -216,9 +217,15 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
     return [rows[point.dist(start) <= point.dist(end) ? 0 : 1]];
   };
 
+  // MapLibre does not give them in the order that they are drawn in.
+  const iconsAt = (layer: string | undefined) => {
+    const rank = ({ properties }: MapGeoJSONFeature) =>
+      pathwayIconRank(properties.pathway_mode);
+    return hits(map, point, layer).sort((a, b) => rank(b) - rank(a));
+  };
   const [icon] = [
-    ...hits(map, point, overlay?.icons),
-    ...hits(map, point, PATHWAYS_ICONS_LAYER),
+    ...iconsAt(overlay?.icons),
+    ...iconsAt(PATHWAYS_ICONS_LAYER),
     ...hits(map, point, PATHWAYS_ARROWS_LAYER),
   ];
   const lines = icon

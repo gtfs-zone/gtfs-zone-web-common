@@ -1,12 +1,22 @@
 /** The marks of the layers and how each state of them looks, for a `Pen`. */
 
 import { casingFor } from '../../marks/contrast';
-import { modeMark, roleOf, type NodeRole } from '../../marks/glyphs';
+import {
+  modeMark,
+  roleOf,
+  type DiffState,
+  type NodeRole,
+} from '../../marks/glyphs';
 import {
   arrowShapes,
   badgeShapes,
+  labelBadge,
+  lineBadges,
   nodeShapes,
   pathwayWidth,
+  signShapes,
+  stackBadge,
+  type Badge,
 } from '../../marks/shapes';
 import {
   CATEGORY_COLORS,
@@ -14,14 +24,19 @@ import {
   DIAGRAM_PX,
   GRID,
   GROUNDS,
+  INK,
+  OVERLAY,
+  PAPER,
   PATHWAY_LINE,
   STATE_RING,
 } from '../../marks/tokens';
 import { t } from '../../i18n/messages';
 import type { Orbit } from './diagram-camera';
 import type { PlacedNode, Point } from './diagram-layout';
-import type { Mark, Pen } from './diagram-pen';
+import type { Inks, Mark, Pen } from './diagram-pen';
 import { locationType, modeColor } from './diagram-svg';
+import { badgeTextWidth } from './diagram-text';
+import type { StopRow } from './station-rows';
 
 const roleOfNode = (node: PlacedNode): NodeRole =>
   node.estimated ? 'unlocated' : roleOf(locationType(node));
@@ -38,9 +53,87 @@ export function nodeMark(node: PlacedNode, ring: readonly string[] = []): Mark {
   return {
     key: `${role} ${ring.join()}`,
     height: sizeOf(role, ring),
-    shapes: (theme) => nodeShapes(role, { ...GROUNDS[theme], ring }),
+    shapes: ({ theme }) => nodeShapes(role, { ...GROUNDS[theme], ring }),
   };
 }
+
+/** `any` has the size that it has in all inks. */
+function badgeMark(key: string, of: (inks: Inks) => Badge, any: Badge): Mark {
+  const { width, height } = any;
+  return {
+    key,
+    height,
+    gridWidth: width,
+    gridHeight: height,
+    shapes: (inks) => of(inks).shapes,
+  };
+}
+
+const { light } = GROUNDS;
+
+/** The lines at the station, from the `badges` of its marker. */
+export const linesMark = (badges: string): Mark =>
+  badgeMark(
+    `lines ${badges}`,
+    ({ theme }) => lineBadges(badges, GROUNDS[theme], badgeTextWidth),
+    lineBadges(badges, light, badgeTextWidth)
+  );
+
+/** The number of stops at one place, in a colour of its own for a state. */
+export const stackMark = (
+  count: number,
+  color: string | 'focused' = INK
+): Mark =>
+  badgeMark(
+    `stack ${count} ${color}`,
+    ({ theme, accent, onAccent }) => {
+      const { edge } = GROUNDS[theme];
+      const look =
+        color === 'focused'
+          ? { fill: accent, ink: onAccent, edge }
+          : { fill: color, edge };
+      return stackBadge(count, look, badgeTextWidth);
+    },
+    stackBadge(count, { fill: INK, edge: PAPER }, badgeTextWidth)
+  );
+
+/** A stop in a colour that says something about it, or the place it left. */
+export function filledMark(
+  stop: StopRow,
+  {
+    color,
+    isSlight,
+    isOld,
+  }: { color: string; isSlight?: boolean; isOld?: boolean }
+): Mark {
+  const own = roleOf(stop.location_type);
+  const role = isOld ? 'unlocated' : own;
+  const size = DIAGRAM_PX[own === 'station' ? 'interchange' : own];
+  const fill = isSlight && !isOld ? PAPER : color;
+  return {
+    key: `${role} ${own} ${fill}`,
+    height: isOld ? OVERLAY.oldStop : Math.max(OVERLAY.leastStop, size),
+    shapes: ({ theme }) => nodeShapes(role, { ...GROUNDS[theme], fill }),
+  };
+}
+
+export const signMark = (sign: DiffState, height: number): Mark => ({
+  key: `sign ${sign} ${height}`,
+  height,
+  shapes: ({ theme }) => signShapes(sign, GROUNDS[theme]),
+});
+
+export const labelMark = (text: string, state: DiffState, fill: string): Mark =>
+  badgeMark(
+    `label ${state} ${fill} ${text}`,
+    ({ theme }) =>
+      labelBadge(
+        text,
+        { state, fill, edge: GROUNDS[theme].edge },
+        badgeTextWidth
+      ),
+    labelBadge(text, { state, fill, edge: PAPER }, badgeTextWidth)
+  );
 
 /** Half of a node's mark in pixels, see `nodeMark`. */
 export const nodeRadius = (
@@ -59,7 +152,7 @@ export function iconMark(mode: string, count: number, isMixed: boolean): Mark {
     key: `${category} ${shown} ${count}`,
     height: DIAGRAM_ICON_PX,
     gridWidth: pathwayWidth(count),
-    shapes: (theme) =>
+    shapes: ({ theme }) =>
       badgeShapes(category, shown, GROUNDS[theme], count).shapes,
   };
 }
@@ -83,7 +176,7 @@ export function arrowMark(mode: string): Mark {
   return {
     key: `arrow ${category}`,
     height: DIAGRAM_ICON_PX,
-    shapes: (theme) =>
+    shapes: ({ theme }) =>
       arrowShapes(CATEGORY_COLORS[category], casingOf(mode, theme)),
   };
 }

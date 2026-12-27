@@ -43,26 +43,37 @@ export const isInBox = ({ x, y, w, h }: Rect, at: Point): boolean =>
   at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h;
 
 /**
- * The piece that is meant at a point. A node or a pathway wins over the name of
- * a level and an OSM shape over it, unless a plate covers it too.
+ * What wins where several are hit, as on the map: a number, a stop on its mark,
+ * a pathway, a stop beside its mark, and then what is on top.
  */
+function rankOf({ thing: { kind }, isStop }: Piece, hit: true | 'near') {
+  if (kind === 'stack') {
+    return 0;
+  }
+  if (kind === 'node' || isStop) {
+    return hit === 'near' ? 3 : 1;
+  }
+  return kind === 'pathway' || kind === 'mark' ? 2 : 4;
+}
+
+/** The piece that is meant at a point. A plate covers what is below it. */
 export function pieceAt(
   pieces: readonly Piece[],
   at: Point,
   seen: Sight
 ): Piece | null {
-  let top: Piece | null = null;
+  let best: { piece: Piece; rank: number } | null = null;
   for (const piece of [...pieces].reverse()) {
-    if (piece.holds?.(at, seen)) {
-      const { kind } = piece.thing;
-      if (kind === 'node' || kind === 'pathway') {
-        return piece;
+    const hit = piece.holds?.(at, seen);
+    if (hit) {
+      const rank = rankOf(piece, hit);
+      if (!best || rank < best.rank) {
+        best = { piece, rank };
       }
-      top ??= piece;
       if (piece.isPlate) {
         break;
       }
     }
   }
-  return top;
+  return best && best.piece;
 }

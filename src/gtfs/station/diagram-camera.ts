@@ -8,6 +8,7 @@ import type { Sight } from './diagram-look';
 import type { Pen } from './diagram-pen';
 import type { Rect } from './diagram-svg';
 import type { Thing } from './diagram-thing';
+import type { StationTarget } from './station-views';
 
 /** A place in the station: metres east, north and up. */
 export interface Spot extends Point {
@@ -101,9 +102,16 @@ export interface Piece {
   thing: Thing;
   /** Covers what is below it from the pointer. */
   isPlate?: boolean;
+  /** A stop's mark in the host's overlay, for the pointer as a node. */
+  isStop?: boolean;
   paint(pen: Pen, seen: Sight, isHovered: boolean): void;
-  /** Whether a point of the pane is on it; without it nothing is. */
-  holds?(at: Point, seen: Sight): boolean;
+  /**
+   * Whether a point of the pane is on it; without it nothing is. `near` is beside
+   * a stop's mark, where a pathway wins.
+   */
+  holds?(at: Point, seen: Sight): boolean | 'near';
+  /** Of what it stands for, the rows that are meant at a point. */
+  meantAt?(at: Point, seen: Sight): readonly StationTarget[];
   /** Around it, for what is shown beside it. */
   box?(seen: Sight): Rect;
 }

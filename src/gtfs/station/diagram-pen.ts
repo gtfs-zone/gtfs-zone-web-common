@@ -42,13 +42,14 @@ export interface NameStyle {
 
 /** A mark of `marks/shapes.ts`. */
 export interface Mark {
-  /** Tells it from others of the same theme. */
+  /** Tells it from others in the same inks. */
   key: string;
-  shapes: (theme: Inks['theme']) => readonly Shape[];
+  shapes: (inks: Inks) => readonly Shape[];
   /** In pixels; the middle of the mark is where it is drawn. */
   height: number;
-  /** On the grid of the marks, where it is no square. */
+  /** What its shapes are drawn on, where that is not the square grid. */
   gridWidth?: number;
+  gridHeight?: number;
 }
 
 export interface Pen {
@@ -180,17 +181,23 @@ export class CanvasPen implements Pen {
     this.line([line], { color, width, alpha });
   }
 
-  private imageOf({ key, shapes, height, gridWidth = GRID }: Mark) {
+  private imageOf({
+    key,
+    shapes,
+    height,
+    gridWidth = GRID,
+    gridHeight = GRID,
+  }: Mark) {
     let image = this.images.get(key);
     if (!image) {
       const { c } = this;
-      const scale = (height / GRID) * c.getTransform().a * OVERSAMPLED;
+      const scale = (height / gridHeight) * c.getTransform().a * OVERSAMPLED;
       image = document.createElement('canvas');
       image.width = Math.ceil(gridWidth * scale);
-      image.height = Math.ceil(GRID * scale);
+      image.height = Math.ceil(gridHeight * scale);
       const context = image.getContext('2d')!;
-      context.scale(image.width / gridWidth, image.height / GRID);
-      paintShapes(context, shapes(this.inks.theme));
+      context.scale(image.width / gridWidth, image.height / gridHeight);
+      paintShapes(context, shapes(this.inks));
       this.images.set(key, image);
     }
     return image;
@@ -198,8 +205,8 @@ export class CanvasPen implements Pen {
 
   mark(mark: Mark, { x, y }: Point, alpha = 1, turn = 0): void {
     const { c } = this;
-    const { height: h, gridWidth = GRID } = mark;
-    const w = (gridWidth * h) / GRID;
+    const { height: h, gridWidth = GRID, gridHeight = GRID } = mark;
+    const w = (gridWidth * h) / gridHeight;
     const image = this.imageOf(mark);
     c.globalAlpha = alpha;
     if (turn) {

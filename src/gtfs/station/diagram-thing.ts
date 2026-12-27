@@ -4,15 +4,25 @@
  */
 
 import { escapeHtml } from '../../util/escape-html';
+import type { StationTarget } from './station-views';
 
-const KINDS = ['node', 'pathway', 'level', 'box', 'shape'] as const;
+/** `stack` is the number at a place, `mark` a part of the host's overlay. */
+const KINDS = [
+  'node',
+  'pathway',
+  'stack',
+  'mark',
+  'level',
+  'box',
+  'shape',
+] as const;
 
 export interface Thing {
   /** Null for a part that only has a tip. */
   kind: (typeof KINDS)[number] | null;
   id: string;
-  /** For a pathway every row that the line or the icon stands for, sorted. */
-  pathway_ids: readonly string[];
+  /** Every row that a click on it can mean, as on the map. */
+  targets: readonly StationTarget[];
   /** Shown beside the pointer, line by line. */
   tip: string;
 }
@@ -21,11 +31,17 @@ export const thing = (
   kind: Thing['kind'],
   id: string,
   tip: ReadonlyArray<string | null | undefined> = [],
-  pathway_ids: readonly string[] = []
-): Thing => ({ kind, id, pathway_ids, tip: tip.filter(Boolean).join('\n') });
+  targets: readonly StationTarget[] = []
+): Thing => ({ kind, id, targets, tip: tip.filter(Boolean).join('\n') });
 
 /** Names what a thing is, the same in the next drawing. */
 export const keyOf = ({ kind, id }: Thing): string => `${kind} ${id}`;
+
+const isRow = (a: StationTarget, b: StationTarget): boolean =>
+  a.table === b.table && a.key === b.key && !a.removed && !b.removed;
+
+const sharesRow = (a: Thing, b: Thing): boolean =>
+  a.targets.some((one) => b.targets.some((other) => isRow(one, other)));
 
 /**
  * Whether two parts belong to one thing. The line of the graph can stand for
@@ -33,15 +49,32 @@ export const keyOf = ({ kind, id }: Thing): string => `${kind} ${id}`;
  */
 export const isSame = (a: Thing, b: Thing): boolean =>
   a.kind === 'pathway' && b.kind === 'pathway'
-    ? a.pathway_ids.some((id) => b.pathway_ids.includes(id))
+    ? sharesRow(a, b)
     : keyOf(a) === keyOf(b);
 
+/** Whether two parts mean the same rows, or neither anything. */
+export const isAlike = (a: Thing | null, b: Thing | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    keyOf(a) === keyOf(b) &&
+    JSON.stringify(a.targets) === JSON.stringify(b.targets));
+
+/** Whether a stop or a pathway lights up while something is pointed at. */
+export const isLitBy = (part: Thing, pointedAt: Thing): boolean =>
+  part.kind === 'node'
+    ? pointedAt.targets.some((target) =>
+        isRow(target, { table: 'stops', key: part.id })
+      )
+    : isSame(part, pointedAt) ||
+      (part.kind === 'pathway' && sharesRow(part, pointedAt));
+
 /** Makes an element stand for a thing. */
-export function thingAttributes({ kind, id, pathway_ids, tip }: Thing): string {
+export function thingAttributes({ kind, id, targets, tip }: Thing): string {
   return [
     kind && `data-${kind}="${escapeHtml(id)}"`,
-    kind === 'pathway' &&
-      `data-pathways="${escapeHtml(JSON.stringify(pathway_ids))}"`,
+    targets.length > 0 &&
+      `data-targets="${escapeHtml(JSON.stringify(targets))}"`,
     tip && `data-tip="${escapeHtml(tip)}"`,
   ]
     .filter(Boolean)
@@ -65,7 +98,7 @@ export function thingOf(element: SVGElement): Thing {
     own = {
       kind,
       id: kind ? dataset[kind]! : '',
-      pathway_ids: JSON.parse(dataset.pathways ?? '[]') as string[],
+      targets: JSON.parse(dataset.targets ?? '[]') as StationTarget[],
       tip: dataset.tip ?? '',
     };
     known.set(element, own);

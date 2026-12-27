@@ -335,13 +335,13 @@ turned, or as a graph. `DiagramView` is the pane:
 
 ```ts
 const view = new DiagramView(element, {
-  onSelect: (focus, pathway_ids) => {}, // what was clicked; null for empty space
+  onSelect: (focus, targets) => {}, // what was clicked, and the rows it means
   onSelectLevel: (level_id) => {}, // optional: levels are buttons with it only
-  onHover: (focus, pathway_ids) => {}, // optional: what is pointed at, or null
+  onHover: (focus, targets) => {}, // optional: the same for what is pointed at
   hasTips: true, // false for a host whose map has no tooltips
   top: 0, // pixels at the top that the host's own controls cover
 });
-view.show({ kind, rows, key, focus, ring, shapes, notice });
+view.show({ kind, rows, key, focus, ring, badges, overlay, shapes, notice });
 view.setHovered(focus); // what is pointed at elsewhere; null ends it
 view.placeAt({ x, y }, levelRow); // { lon, lat } on that level, or null
 ```
@@ -359,9 +359,16 @@ and `hidden` and `flex` on it.
 - `focus` is a `StationFocus`: the station, or a node, pathway, level or shape by
   its id. A click changes nothing in the pane; the host answers `onSelect` with
   another `show`.
-- A line or an icon can stand for several pathways: `pathway_ids` has every row in
-  it, both directions of a way included. `ring` is the colours of the station's
-  lines, as on its marker on the map.
+- `targets` are the rows that the same click on the map means: one, or several of
+  a line, a number or a place. The focus is null for a number and for a mark of
+  the overlay; without targets either the click was on empty space.
+- `ring` is the colours of the station's lines and `badges` the lines beside its
+  name, both of its `StopMarker`.
+- `overlay` (`diagram-overlay.ts`) is what the host marks over the layers, as its
+  own layers do on the map: stops, lines and numbers in a colour with a sign, each
+  with the rows that a click on it means. It says nothing of why. `extra` has
+  places that the rows do not, such as those of removed stops. The graph shows
+  none of it.
 - While `key` stays the same (the station's `stop_id` unless given; two feeds can
   share one), other rows leave the camera, the zoom, the opened boxes and the
   origin of the plan's metres as they are. A focus that is out of sight still
@@ -375,8 +382,8 @@ How it is made, for whoever changes it:
 - The layers show the same objects as the map, so nodes, pathways, icons, names
   and their selected, hovered and faded states come from `marks/` too, in the
   sizes the map has at zoom 18 (`diagram-svg.ts`). The rules are shared code, so
-  that neither view can have its own: `drawnLines` in `gtfs/pathway-connections`
-  (what is one line), `touchedBy` in `touching.ts` (what stays at full strength
+  that neither view can have its own: `joinPlaces` in `places.ts` (what is one
+  line, and what is a number at a place), `touchedBy` in `touching.ts` (what stays at full strength
   while something is open) and `stopLabel` in `gtfs/stop-markers` (what a stop is
   called, and which have a name). The graph names every node, so there a node
   without a label falls back to `stopName`.
@@ -385,7 +392,11 @@ How it is made, for whoever changes it:
   `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
 - `diagram-layout.ts` places the nodes in metres around an origin, a row per
   `level_index`, and groups what walkways join, which is our own construct. Both
-  drawings read it. A level without a node has no plate.
+  drawings read it. A level without a node has no plate. Every node has the
+  position of the map, guesses included (`gtfs/stop-coords`). `layersLayout` adds
+  the station itself, on its level or else on the highest plate.
+- `diagram-lines.ts` joins the nodes of each level to places, by the rule of the
+  map: a number where the feed gives several stops equal coordinates.
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from
   the lowest up is right from any side; what stands between two plates is cut at
@@ -396,7 +407,7 @@ How it is made, for whoever changes it:
   is painted, what it holds and the `Thing` it stands for, so a drag builds no new
   drawing; labels are placed again when it ends. `pieceAt` in `diagram-hit.ts`
   finds what is at a point. The svg over the canvas takes the pointer and has a
-  `rect` for each node and level name, for the keyboard and readers only: there is
+  `rect` for each node, number and level name, for the keyboard and readers only: there is
   no element for a pathway or a shape. The graph is SVG.
 - A pathway is one `Thing` (`diagram-thing.ts`): its line, its icon or number and
   its arrow light up together, whichever is pointed at, here and on the map.
@@ -470,8 +481,8 @@ pane.show({ station_id, kind, rows, key, focus, ring, shapes, notice });
   `withViewParam` for `view=` in the hash, absent for the map.
 - `map/station-click.ts`: `stationClickAt(map, point, stops.clickLayer)` gives the
   rows that a click on the map means, as `onOpen` does for a drawing: a stop on
-  its marker, else the nearest line, all rows of a badge or a shared line. A host
-  with layers of its own over the station's passes them as an overlay.
+  its marker with any others on the very same spot, else the nearest line, all rows
+  of a badge or a shared line. A host with layers of its own over the station's passes them as an overlay.
 - `gtfs/station/station-choice.ts`: `chooseTarget(targets, lookup)` lets the reader
   pick one of several, and answers at once for one.
 - On the map, `StationInternalsLayers` marks and fades by `setFocusedPathway`,

@@ -53,9 +53,9 @@ describe('what a click means', () => {
     const map = mapWith({
       'stops-clickarea': [
         [{ stop_id: 'A' }, 10, 10],
-        [{ stop_id: 'B' }, 11, 10],
+        [{ stop_id: 'B' }, 10.2, 10],
         [{ stop_id: 'A' }, 10, 10],
-        [{ stop_id: 'NEAR' }, 14, 10],
+        [{ stop_id: 'NEAR' }, 11, 10],
       ],
     });
     expect(keys(map)).toEqual(['stops:A', 'stops:B']);

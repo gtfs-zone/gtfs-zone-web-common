@@ -119,7 +119,12 @@ export const isLandmark = (node: PlacedNode): boolean =>
 export function nodeThing(graph: StationGraph, node: PlacedNode): Thing {
   const { stop } = node;
   const about = [stopType(stop), stopLevel(graph, stop)].filter(Boolean);
-  return thing('node', node.id, [stopName(graph, stop), about.join(', ')]);
+  return thing(
+    'node',
+    node.id,
+    [stopName(graph, stop), about.join(', ')],
+    [{ table: 'stops', key: node.id }]
+  );
 }
 
 /** Attributes that make an element stand for a node, for pointer and keyboard. */
@@ -147,7 +152,12 @@ export function pathwayThing(connections: readonly Connection[]): Thing {
     connections.length > 1
       ? [...counts].map(([name, many]) => `${name}: ${many}`)
       : [modeName(rows[0].pathway_mode), rows[0].pathway_name];
-  return thing(ids.length ? 'pathway' : null, ids[0] ?? '', lines, ids);
+  return thing(
+    ids.length ? 'pathway' : null,
+    ids[0] ?? '',
+    lines,
+    ids.map((key) => ({ table: 'pathways', key }))
+  );
 }
 
 /** What the map calls a node, by the same rule; null where it says nothing. */
@@ -224,6 +234,17 @@ export class Room {
     return best;
   }
 }
+
+export const boxAround = (
+  { x, y }: { x: number; y: number },
+  w: number,
+  h = w
+): Rect => ({
+  x: x - w / 2,
+  y: y - h / 2,
+  w,
+  h,
+});
 
 export function around(points: Array<{ x: number; y: number }>): Rect | null {
   if (!points.length) {

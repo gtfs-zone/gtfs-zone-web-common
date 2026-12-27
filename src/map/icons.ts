@@ -1,11 +1,11 @@
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
-import { paintShapes } from '../marks/canvas';
-import { textOn } from '../marks/contrast';
+import { markFont, paintShapes } from '../marks/canvas';
 import { MODE } from '../marks/glyphs';
 import {
   arrowShapes,
   badgeShapes,
   pathwayShapes,
+  stackBadge,
   type Shape,
 } from '../marks/shapes';
 import {
@@ -52,10 +52,6 @@ export const STACK_IMAGE_PREFIX = 'stack-count|';
 export const PATHWAY_ARROW_IMAGE_PREFIX = 'pathway-arrow|';
 const ROUTE_ARROW = 'route-arrow';
 
-const STACK_FONT = '700 11px system-ui, sans-serif';
-const STACK_HEIGHT = 16;
-/** Transparent, so the badge is easier to hit than it is large. */
-const STACK_MARGIN = (HIT_PX - STACK_HEIGHT) / 2;
 /** Some badges are shown larger than their size. */
 const STACK_DENSITY = 1.5;
 
@@ -147,29 +143,23 @@ function renderStack(
   if (!ctx) {
     return null;
   }
-  ctx.font = STACK_FONT;
-  const pill = Math.max(
-    STACK_HEIGHT,
-    Math.ceil(ctx.measureText(count).width) + 9
+  const { width, height, shapes } = stackBadge(
+    count,
+    { fill: color, edge },
+    (text, size) => {
+      ctx.font = markFont(size);
+      return ctx.measureText(text).width;
+    }
   );
+  // Transparent, so the badge is easier to hit than it is large.
+  const margin = (HIT_PX - height) / 2;
   const { canvas } = ctx;
   const ratio = STACK_DENSITY * screenRatio();
-  canvas.width = (pill + 2 * STACK_MARGIN) * ratio;
-  canvas.height = (STACK_HEIGHT + 2 * STACK_MARGIN) * ratio;
+  canvas.width = (width + 2 * margin) * ratio;
+  canvas.height = (height + 2 * margin) * ratio;
   ctx.scale(ratio, ratio);
-  ctx.translate(STACK_MARGIN, STACK_MARGIN);
-  ctx.beginPath();
-  ctx.roundRect(0.75, 0.75, pill - 1.5, STACK_HEIGHT - 1.5, STACK_HEIGHT / 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = edge;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.font = STACK_FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = textOn(color);
-  ctx.fillText(count, pill / 2, STACK_HEIGHT / 2 + 0.5);
+  ctx.translate(margin, margin);
+  paintShapes(ctx, shapes);
   return {
     data: ctx.getImageData(0, 0, canvas.width, canvas.height),
     pixelRatio: ratio,

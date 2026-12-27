@@ -194,7 +194,6 @@ describe('lines and stacks', () => {
       station_id: 'S',
       pathway_mode: 1,
       is_mixed: false,
-      is_stub: false,
     });
     const east = line.geometry.coordinates.map(([lon]) =>
       Math.round(lon * 111320)
@@ -326,21 +325,45 @@ describe('lines and stacks', () => {
 });
 
 describe('buildStopCoordResolver', () => {
-  it('puts a laid out stop on another one that is close, and no real one', () => {
+  const metres = (a: [number, number], b: [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]) * 111320;
+  const stops = [...STATION, node('one'), node('two'), node('alone')];
+  const ways = [row('1', 'b1', 'one'), row('2', 'one', 'two')];
+
+  it('keeps guesses apart from each other and from real places', () => {
+    const resolve = buildStopCoordResolver(stops, ways);
+    const guesses = ['one', 'two', 'alone'].map((id) => resolve(id)!);
+    const real = STATION.map(({ stop_id }) => resolve(stop_id)!);
+    guesses.forEach((at, i) => {
+      for (const other of [...guesses.slice(i + 1), ...real]) {
+        assert.ok(metres(at, other) > 2, `${metres(at, other)} m`);
+      }
+      assert.ok(metres(at, real[0]) < 200);
+    });
+  });
+
+  it('does not depend on the order of the rows', () => {
+    const [one, other] = [
+      buildStopCoordResolver(stops, ways),
+      buildStopCoordResolver([...stops].reverse(), [...ways].reverse()),
+    ];
+    for (const { stop_id } of stops) {
+      assert.deepEqual(one(stop_id), other(stop_id));
+    }
+  });
+
+  it('has a place for whatever its station has one for, and no other', () => {
     const resolve = buildStopCoordResolver(
-      [...STATION, node('d', 94), node('close'), node('between')],
       [
-        row('1', 'c', 'close'),
-        row('2', 'close', 'd'),
-        row('3', 'b1', 'between'),
-        row('4', 'between', 'c'),
-      ]
+        ...stops,
+        { stop_id: 'lost' },
+        { stop_id: 'in', parent_station: 'lost' },
+      ],
+      [...ways, row('3', 'alone', 'alone'), row('4', 'in', 'lost')]
     );
-    const east = (id: string) => Math.round(resolve(id)![0] * 111320);
-    assert.ok([90, 94].includes(east('close')));
-    assert.equal(east('between'), 75);
-    assert.equal(east('c'), 90);
-    assert.equal(east('d'), 94);
+    assert.ok(resolve('alone'));
+    assert.equal(resolve('in'), null);
+    assert.equal(resolve('lost'), null);
   });
 });
 

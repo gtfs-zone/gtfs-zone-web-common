@@ -10,12 +10,7 @@ import { escapeHtml } from '../../util/escape-html';
 import { DiagramView, type DiagramContent } from './diagram-view';
 import type { StationFocus } from './spotlight';
 import { diagramName } from './station-labels';
-import {
-  targetsOfFocus,
-  VIEW_KINDS,
-  type StationObject,
-  type ViewKind,
-} from './station-views';
+import { VIEW_KINDS, type StationTarget, type ViewKind } from './station-views';
 
 /** Pixels that the search box and the switch cover at the top. */
 const TOP = 116;
@@ -29,11 +24,11 @@ export interface StationPaneOptions {
   /** The reader used the switch. */
   onPick: (kind: ViewKind) => void;
   /** Do what a click on the map does that means one of these rows. */
-  onOpen: (targets: StationObject[]) => void;
+  onOpen: (targets: StationTarget[]) => void;
   /** A click on empty space, which is one step up. */
   onEmpty: () => void;
   /** What the pointer is on; empty once it is nothing. */
-  onHover?: (targets: StationObject[]) => void;
+  onHover?: (targets: StationTarget[]) => void;
   /** For a host with pages of levels, which are only looked at without it. */
   onLevel?: (level_id: string) => void;
   /** For a host that shows OSM shapes. */
@@ -73,7 +68,6 @@ export class StationPane {
 
   private readonly tabs: HTMLElement;
   private readonly diagram: DiagramView;
-  private station_id: string | null = null;
   /** The last input was a press. */
   private press: { isDismissal: boolean; isSecond: boolean } | null = null;
   private emptyClick = 0;
@@ -89,10 +83,9 @@ export class StationPane {
       top: TOP,
       // As on the map, which has none.
       hasTips: false,
-      onSelect: (focus, pathway_ids) => this.select(focus, pathway_ids),
+      onSelect: (focus, targets) => this.select(focus, targets),
       onSelectLevel: options.onLevel,
-      onHover: (focus, pathway_ids) =>
-        options.onHover?.(this.targets(focus, pathway_ids)),
+      onHover: (_, targets) => options.onHover?.(targets),
     });
     // On press and not on click, by when the browser has closed an editor.
     root.addEventListener(
@@ -122,7 +115,6 @@ export class StationPane {
 
   /** Returns whether this uncovered the map. */
   show({ station_id, kind, ...content }: StationPaneContent): boolean {
-    this.station_id = station_id;
     const isMap = kind === 'map' || station_id === null;
     const wasCovered = this.map.classList.contains('invisible');
     // Keeps its size while it is covered, so that it can follow the focus.
@@ -158,23 +150,13 @@ export class StationPane {
     this.emptyClick = 0;
   }
 
-  private targets(
-    focus: StationFocus | null,
-    pathway_ids: readonly string[]
-  ): StationObject[] {
-    return focus && this.station_id !== null
-      ? targetsOfFocus(focus, pathway_ids, this.station_id)
-      : [];
-  }
-
-  private select(focus: StationFocus | null, pathway_ids: string[]): void {
+  private select(focus: StationFocus | null, targets: StationTarget[]): void {
     const { press, options } = this;
     this.press = null;
     if (press?.isDismissal) {
       console.log('[StationPane] click swallowed, it closed something');
       return;
     }
-    const targets = this.targets(focus, pathway_ids);
     if (targets.length > 0) {
       options.onOpen(targets);
     } else if (focus?.type === 'shape') {

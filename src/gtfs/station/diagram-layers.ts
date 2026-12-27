@@ -12,16 +12,13 @@ import {
   GRID,
   GROUNDS,
   HIT_PX,
+  DIAGRAM_NAME_PX,
+  OVERLAY,
+  STACK_AWAY,
   STATE_RING,
 } from '../../marks/tokens';
+import { pathwayIconRank } from '../../map/pathway-style';
 import { escapeHtml } from '../../util/escape-html';
-import {
-  drawnLines,
-  isOneWay,
-  pathwayIds,
-  rowsOfLine,
-  sharedMode,
-} from '../pathway-connections';
 import {
   farthestFirst,
   frameOf,
@@ -33,12 +30,17 @@ import {
 import { flightPieces, spotOnRun, type FlightRun } from './diagram-flights';
 import { isInBox, isInRings, isOnLine } from './diagram-hit';
 import {
-  WALKWAY,
-  type LayoutLink,
   type PlacedNode,
   type Point,
   type StationLayout,
 } from './diagram-layout';
+import {
+  asideOf,
+  joinedIn,
+  waysIn,
+  type DrawnLine,
+  type DrawnStack,
+} from './diagram-lines';
 import { sightOf, type Look, type Sight } from './diagram-look';
 import {
   arrowMark,
@@ -49,13 +51,17 @@ import {
   iconWidth,
   nodeMark,
   nodeRadius,
+  linesMark,
+  stackMark,
   type State,
 } from './diagram-marks';
+import { overlayPieces, type DiagramOverlay } from './diagram-overlay';
 import type { NameStyle, Pen } from './diagram-pen';
 import { isWithin, nearestOnLine } from './diagram-pivot';
 import { stackPlates } from './diagram-stack';
 import {
   around,
+  boxAround,
   f,
   isLandmark,
   locationType,
@@ -68,7 +74,9 @@ import {
   type Scene,
 } from './diagram-svg';
 import { widest, wrapText } from './diagram-text';
-import { thing, thingAttributes, type Thing } from './diagram-thing';
+import { thing, thingAttributes } from './diagram-thing';
+import { t } from '../../i18n/messages';
+import { between, wayBetween, type Way } from './diagram-way';
 import { floorMark, levelName, noLevelName } from './station-labels';
 import {
   drawingOf,
@@ -83,8 +91,9 @@ import {
 import { SHAPE_LOOKS, shapeLineColor } from './shape-look';
 import { spotlightOf, type StationFocus } from './spotlight';
 import type { LevelRow } from './station-rows';
-import type { Connection, StationGraph } from './station-graph';
+import type { StationGraph } from './station-graph';
 import type { StationShape } from './station-shapes';
+import type { StationTarget } from './station-views';
 
 export interface LayersOptions {
   width: number;
@@ -103,18 +112,14 @@ export interface LayersOptions {
   shape?: StationShape | null;
   /** The colours of the station's lines, `#rrggbb`, for the ring of its node. */
   ring?: readonly string[];
+  /** The lines of the station beside its name, as its marker has them. */
+  badges?: string;
+  /** What the host marks over it all. */
+  overlay?: DiagramOverlay | null;
   /** Whether a level can be chosen, by its name or its plate. */
   hasLevelButtons?: boolean;
 }
 
-/**
- * Between the middles of neighbouring links that join the same two nodes: in
- * pixels, so that two icons have room, and as a share of their length, of which
- * all together take no more than the last.
- */
-const FAN_PX = 24;
-const FAN_SHARE = 0.2;
-const FAN_WIDTH_SHARE = 0.4;
 const MARGIN = 28;
 const NARROW_MARGIN = 14;
 const LABEL_COLUMN = 190;
@@ -126,8 +131,10 @@ const NAME_ABOVE = 22;
 const LEAST_HEIGHT = 340;
 /** Pixels at the lower right that the orbit control covers. */
 const CORNER = 88;
-const LABEL_SIZE = 12;
-const LABEL_LINE = 14;
+/** From one line of a name to the next, for its size. */
+const LABEL_LINE = 14 / 12;
+/** Pixels between a name and the lines of its station. */
+const BADGES_AWAY = 6;
 /** Widths that a name is wrapped to, the first that finds room. */
 const NAME_WIDTHS = [175, 240, 120];
 /** Lines of a name that is not the focus. */
@@ -139,7 +146,7 @@ const [NEAR, FAR] = [
 ];
 
 /** Pixels around a marker to look for room, when all of these are taken. */
-const SEARCH = 420;
+const [SEARCH, SEARCH_STEP] = [420, 14];
 
 /** Pixels across what the pointer finds of a flight: from its side it is thin. */
 const FLIGHT_REACH = 4.5;
@@ -153,40 +160,11 @@ function sameWay(ring: Point[]): Point[] {
   return area < 0 ? ring.reverse() : ring;
 }
 
-const between = (a: Spot, b: Spot, share: number): Spot => ({
-  x: a.x + (b.x - a.x) * share,
-  y: a.y + (b.y - a.y) * share,
-  z: a.z + (b.z - a.z) * share,
-});
-
 const middleOf = (spots: readonly Spot[]): Spot => {
   const mean = (key: keyof Spot) =>
     spots.reduce((sum, spot) => sum + spot[key], 0) / spots.length;
   return { x: mean('x'), y: mean('y'), z: mean('z') };
 };
-
-/** Few enough to be fast, and too many to see them. */
-const CURVE_STEPS = 16;
-
-/** The part of a curve from one share of it to another. */
-const curveBetween = (
-  [a, middle, b]: [Point, Point, Point],
-  from: number,
-  to: number
-): Point[] =>
-  Array.from({ length: CURVE_STEPS + 1 }, (_, i) => {
-    const s = from + ((to - from) * i) / CURVE_STEPS;
-    const at = (key: 'x' | 'y') =>
-      (1 - s) ** 2 * a[key] + 2 * s * (1 - s) * middle[key] + s ** 2 * b[key];
-    return { x: at('x'), y: at('y') };
-  });
-
-const boxAround = (at: Point, w: number, h = w): Rect => ({
-  x: at.x - w / 2,
-  y: at.y - h / 2,
-  w,
-  h,
-});
 
 /** Between two plates: drawn over the lower one and under the upper one. */
 interface Standing {
@@ -203,74 +181,25 @@ const [LINE_REACH, NODE_REACH] = [7, 11];
 /** Of a part that is only looked at. */
 const NOTHING = thing(null, '');
 
-/** What is drawn between two nodes, by the same rule as on the map. */
-interface Line {
-  connections: Connection[];
-  /** Of the first connection, whose way the line runs. */
-  from: PlacedNode;
-  to: PlacedNode;
-  mode: string;
-  /** Of several modes, so the number stands without an icon. */
-  isMixed: boolean;
-  /** Every connection runs the way of the line, and none back. */
-  isOneWay: boolean;
-  /** Steps to the right of the straight way, seen along the line. */
-  aside: number;
-  /** How many lines join these nodes. */
-  beside: number;
-}
-
-function linesOf(links: readonly LayoutLink[]): Line[] {
-  const pairs = new Map<string, LayoutLink[]>();
-  for (const link of links) {
-    const key = JSON.stringify([link.from.id, link.to.id].sort());
-    pairs.set(key, [...(pairs.get(key) ?? []), link]);
-  }
-  const idOf = ({ connection: { row } }: LayoutLink) => row.pathway_id ?? '';
-  return [...pairs.values()].flatMap((pair) => {
-    const drawn = drawnLines(
-      pair.sort((a, b) => (idOf(a) < idOf(b) ? -1 : idOf(a) > idOf(b) ? 1 : 0))
-    );
-    return drawn.map((line, i): Line => {
-      const [{ from, to }] = line;
-      const connections = line.map(({ connection }) => connection);
-      const { pathway_mode, is_mixed } = sharedMode(rowsOfLine(connections));
-      // Of two, the first is right of the way from west to east, on the map too.
-      const side = (drawn.length - 1) / 2 - i;
-      const isEastward = from.x < to.x || (from.x === to.x && from.y < to.y);
-      return {
-        connections,
-        from,
-        to,
-        mode: String(pathway_mode),
-        isMixed: is_mixed,
-        isOneWay: line.every(
-          (link) => isOneWay(link.connection) && link.from === from
-        ),
-        aside: isEastward ? side : -side,
-        beside: drawn.length,
-      };
-    });
-  });
-}
-
 export function layersScene(
   graph: StationGraph,
   layout: StationLayout,
   focus: StationFocus,
   options: LayersOptions
 ): Scene {
-  const { rows, links } = layout;
+  const { rows } = layout;
   const { width, height, look, shapes } = options;
   const { zoom } = look;
   const wide = width >= 640;
   const top = options.top + (wide ? 0 : NAME_ABOVE);
+  const joined = joinedIn(graph, layout);
+  const { lines, stacks } = joined;
   const {
     node: focusId,
     pathway: focusPathway,
     shape: focusShape,
     lit,
-  } = spotlightOf(graph, focus, options.shape);
+  } = spotlightOf(graph, focus, options.shape, waysIn(joined));
   const focusNode = focusId ? (layout.nodes.get(focusId) ?? null) : null;
   /** The focused node, also one that touches nothing and so dims nothing. */
   const open = focusNode?.stop === graph.station ? null : focusNode;
@@ -328,14 +257,17 @@ export function layersScene(
   for (const node of layout.nodes.values()) {
     const spot = { x: node.x, y: node.y, z: heights[node.row] };
     spots.set(node, spot);
-    marks.set(node, project(spot));
+    if (graph.stops.has(node.id)) {
+      marks.set(node, project(spot));
+    }
   }
+  /** Without the places that only the overlay has. */
+  const nodes = [...marks.keys()];
   const isLit = (node: PlacedNode) => !lit || lit.nodes.has(node.id);
-  const idsOf = ({ connections }: Line) => pathwayIds(rowsOfLine(connections));
-  const lineLit = (line: Line) =>
-    !lit || idsOf(line).some((id) => lit.pathways.has(id));
-  const isFocused = (line: Line) =>
-    focusPathway !== null && idsOf(line).includes(focusPathway);
+  const lineLit = ({ pathway_ids }: DrawnLine) =>
+    !lit || pathway_ids.some((id) => lit.pathways.has(id));
+  const isFocused = ({ pathway_ids }: { pathway_ids: readonly string[] }) =>
+    focusPathway !== null && pathway_ids.includes(focusPathway);
   /** Of the focused shape: the plates it is on, and where. */
   const shapeRows: number[] = [];
   const shapeSpots: Spot[] = [];
@@ -571,66 +503,52 @@ export function layersScene(
   };
   shapes?.shafts.forEach(standShaft);
 
-  const lines = linesOf(links);
-
   const icons: Array<{
-    line: Line;
-    thing: Thing;
+    line: DrawnLine;
+    piece: Pick<Piece, 'thing' | 'meantAt'>;
     lit: boolean;
     faded: boolean;
-    spotIn: (seen: Frame) => Point;
-    /** The way it runs there, in radians. */
-    turnIn: (seen: Frame) => number;
-    /** Half as long as the line, in the units of the drawing. */
-    half: number;
+    way: Way;
   }> = [];
-  const crosses = ({ from, to }: Line) => from.row !== to.row;
+  const crosses = ({ from, to }: DrawnLine) => from.row !== to.row;
+  const wayOf = (
+    from: PlacedNode,
+    to: PlacedNode,
+    line: Pick<DrawnLine, 'nth' | 'of'>
+  ): Way => {
+    const [a, b] = [from, to].map((node) => joined.placeOf(node)[0]);
+    const aside = asideOf(a, b, line);
+    return wayBetween(spots.get(from)!, spots.get(to)!, aside, line.of);
+  };
 
   /** The parts of a line that plates cut it into, or all of it as one. */
-  const drawLine = (link: Line, whole: boolean): Standing[] => {
-    const { mode, from, to, aside, beside, connections } = link;
+  const drawLine = (link: DrawnLine, whole: boolean): Standing[] => {
+    const { mode, from, to, connections } = link;
     const thing = pathwayThing(connections);
     const shown = lineLit(link);
     const focused = isFocused(link);
     const [a, b] = [spots.get(from)!, spots.get(to)!];
-    // As on the map, two bow apart, symmetric around the straight line.
-    const share = Math.min(
-      FAN_SHARE,
-      FAN_WIDTH_SHARE / Math.max(1, beside - 1)
-    );
-    const curveIn = (seen: Frame): [Point, Point, Point] => {
-      const [p, q] = [seen.project(a), seen.project(b)];
-      const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-      // The middle of the curve is half as far out as this.
-      const bend = 2 * aside * Math.min(FAN_PX, long * share);
-      return [
-        p,
-        {
-          x: (p.x + q.x) / 2 - ((q.y - p.y) / long) * bend,
-          y: (p.y + q.y) / 2 + ((q.x - p.x) / long) * bend,
-        },
-        q,
-      ];
-    };
+    const way = wayOf(from, to, link);
+    // The two directions of one way are no choice, see `stationClickAt`.
+    const [{ row, back }] = connections;
+    const meantAt =
+      connections.length === 1 && back
+        ? (at: Point, { frame, on }: Sight) => {
+            const [start, end] = [a, b].map((spot) => {
+              const { x, y } = on(frame.project(spot));
+              return Math.hypot(x - at.x, y - at.y);
+            });
+            const { pathway_id } = start <= end ? row : back;
+            return thing.targets.filter(({ key }) => key === pathway_id);
+          }
+        : undefined;
     const strong = Boolean(lit) && shown && focus.type !== 'level';
-    const [start, , end] = curveIn(frame);
     icons.push({
       line: link,
-      thing,
+      piece: { thing, meantAt },
       lit: strong,
-      half: Math.hypot(end.x - start.x, end.y - start.y) / 2,
-      turnIn: (seen) => {
-        const [p, , q] = curveIn(seen);
-        return Math.atan2(q.y - p.y, q.x - p.x);
-      },
+      way,
       faded: !shown,
-      spotIn: (seen) => {
-        const [p, middle, q] = curveIn(seen);
-        return {
-          x: (p.x + q.x) / 4 + middle.x / 2,
-          y: (p.y + q.y) / 4 + middle.y / 2,
-        };
-      },
     });
     const cuts = whole
       ? []
@@ -646,17 +564,12 @@ export function layersScene(
           holdLine(between(a, b, start), between(a, b, end))
         );
       }
-      const lineIn = ({ frame, on }: Sight): Point[] => {
-        const curve = curveIn(frame);
-        const drawn = aside
-          ? curveBetween(curve, start, end)
-          : [between(a, b, start), between(a, b, end)].map(frame.project);
-        return drawn.map(on);
-      };
+      const lineIn = (seen: Sight) => way.lineIn(seen, start, end);
       return {
         middle,
         piece: {
           thing,
+          meantAt,
           paint: (pen, seen, isHovered) =>
             drawPathway(pen, lineIn(seen), {
               mode,
@@ -702,7 +615,12 @@ export function layersScene(
     const box = (seen: Sight) => boxAround(seen.at(spot), side);
     button(nodeAttributes(graph, node), box(seenNow));
     return {
-      thing: nodeThing(graph, node),
+      thing: {
+        ...nodeThing(graph, node),
+        targets: joined
+          .placeOf(node)
+          .map(({ id }) => ({ table: 'stops', key: id })),
+      },
       paint(pen, seen, isHovered) {
         const at = seen.at(spot);
         drawState(pen, at, radius, stateOf(node === focusNode, isHovered));
@@ -710,8 +628,47 @@ export function layersScene(
       },
       holds(at, seen) {
         const { x, y } = seen.at(spot);
-        return Math.hypot(at.x - x, at.y - y) <= Math.max(HIT_PX / 2, radius);
+        const far = Math.hypot(at.x - x, at.y - y);
+        return (
+          far <= Math.max(OVERLAY.leastStop / 2, radius) + 1 ||
+          (far <= HIT_PX / 2 && 'near')
+        );
       },
+      box,
+    };
+  };
+
+  const drawStack = (stack: DrawnStack): Piece => {
+    const { nodes: own, pathway_ids, count, hasStation } = stack;
+    const mark = stackMark(count, isFocused(stack) ? 'focused' : undefined);
+    const spot = spots.get(own[0])!;
+    const away = STACK_AWAY[hasStation ? 'station' : 'stop'];
+    const at = (seen: Sight) => {
+      const { x, y } = seen.at(spot);
+      return { x: x + away, y: y - away };
+    };
+    const box = (seen: Sight) =>
+      boxAround(at(seen), Math.max(HIT_PX, mark.gridWidth!), HIT_PX);
+    const targets: StationTarget[] = [
+      ...own.map(({ id }) => ({ table: 'stops' as const, key: id })),
+      ...pathway_ids.map((key) => ({ table: 'pathways' as const, key })),
+    ];
+    const part = thing(
+      'stack',
+      JSON.stringify(own.map(({ id }) => id)),
+      [],
+      targets
+    );
+    const label = t('diagram.atPlace', { count: targets.length });
+    button(
+      `${thingAttributes(part)} tabindex="0" role="button" aria-label="${escapeHtml(label)}"`,
+      box(seenNow)
+    );
+    return {
+      thing: part,
+      paint: (pen, seen) =>
+        pen.mark(mark, at(seen), own.some(isLit) ? 1 : FADED),
+      holds: (point, seen) => isInBox(box(seen), point),
       box,
     };
   };
@@ -882,6 +839,17 @@ export function layersScene(
     return [...texts, leader];
   };
 
+  const unlitOn = (row: number): Piece[] => [
+    ...nodes
+      .filter((node) => node.row === row && (!lit || !isLit(node)))
+      .map(drawNode),
+    ...stacks
+      .filter(
+        ({ nodes: own }) => own[0].row === row && (!lit || !own.some(isLit))
+      )
+      .map(drawStack),
+  ];
+
   // From the bottom up, so that what is higher covers what is lower.
   const plates: Array<Piece | Standing[]> = [];
   for (let row = rows.length - 1; row >= 0; row--) {
@@ -891,10 +859,8 @@ export function layersScene(
       ...drawShapes(row),
       ...onPlates[row]
     );
-    for (const node of rows[row].nodes) {
-      if (!lit || !isLit(node)) {
-        plates.push(drawNode(node));
-      }
+    if (row > 0) {
+      plates.push(...unlitOn(row));
     }
   }
   const names = rows.flatMap((_, i) => drawName(rows.length - 1 - i));
@@ -916,74 +882,69 @@ export function layersScene(
 
   const icon = (DIAGRAM_ICON_PX + 1) / zoom;
   const iconRoom = new Room();
-  // A walkway is what a line without an icon is taken for.
+  // All of them, however crowded, and in the order of the map: what is open on
+  // top, then by category.
   const iconRank = ({ line, lit: own, faded }: (typeof icons)[number]) =>
-    Number(faded) * 4 + Number(!own) * 2 + Number(line.mode === WALKWAY);
+    Number(own) * 8 - Number(faded) * 4 + pathwayIconRank(line.mode);
   icons.sort((a, b) => iconRank(a) - iconRank(b));
-  const iconMarks = icons.flatMap(({ line, thing, faded, spotIn }): Piece[] => {
+  const iconMarks = icons.map(({ line, piece, faded, way }): Piece => {
     const { mode, isMixed, connections } = line;
-    const { x, y } = spotIn(frame);
+    const { x, y } = way.iconIn(frame);
     const width = iconWidth(connections.length);
     const mark = iconMark(mode, connections.length, isMixed);
     const box = ({ frame, on }: Sight) =>
-      boxAround(on(spotIn(frame)), width, DIAGRAM_ICON_PX);
-    return iconRoom.claim([boxAround({ x, y }, width / zoom, icon)])
-      ? [
-          {
-            thing,
-            paint: (pen, { frame, on }, isHovered) =>
-              pen.mark(
-                mark,
-                on(spotIn(frame)),
-                faded && !isHovered ? FADED : 1
-              ),
-            holds: (at, seen) => isInBox(box(seen), at),
-            box,
-          },
-        ]
-      : [];
+      boxAround(on(way.iconIn(frame)), width, DIAGRAM_ICON_PX);
+    iconRoom.take(boxAround({ x, y }, width / zoom, icon));
+    return {
+      ...piece,
+      paint: (pen, { frame, on }, isHovered) =>
+        pen.mark(mark, on(way.iconIn(frame)), faded && !isHovered ? FADED : 1),
+      holds: (at, seen) => isInBox(box(seen), at),
+      box,
+    };
   });
-  const arrowMarks = icons.flatMap(
-    ({ line, thing, faded, spotIn, turnIn, half }): Piece[] => {
-      if (!line.isOneWay || half * zoom < ARROW_ROOM) {
-        return [];
-      }
-      const { mode, connections } = line;
-      const away =
-        ((ARROW_AWAY.icon + (connections.length > 1 ? ARROW_AWAY.number : 0)) *
-          DIAGRAM_ICON_PX) /
-        GRID;
-      const at = ({ frame, on }: Sight): Point => {
-        const { x, y } = on(spotIn(frame));
-        const turn = turnIn(frame);
-        return { x: x + Math.cos(turn) * away, y: y + Math.sin(turn) * away };
-      };
-      const mark = arrowMark(mode);
-      const { x, y } = at(sightOf(frame, { zoom, x: 0, y: 0 }));
-      iconRoom.take(boxAround({ x: x / zoom, y: y / zoom }, icon / 2));
-      const box = (seen: Sight) => boxAround(at(seen), DIAGRAM_ICON_PX);
-      return [
-        {
-          thing,
-          paint: (pen, seen, isHovered) =>
-            pen.mark(
-              mark,
-              at(seen),
-              faded && !isHovered ? FADED : 1,
-              turnIn(seen.frame)
-            ),
-          holds: (at, seen) => isInBox(box(seen), at),
-          box,
-        },
-      ];
+  const arrowMarks = icons.flatMap(({ line, piece, faded, way }): Piece[] => {
+    if (!line.isOneWay || (way.lengthIn(frame) / 2) * zoom < ARROW_ROOM) {
+      return [];
     }
-  );
+    const { mode, connections } = line;
+    const away =
+      ((ARROW_AWAY.icon + (connections.length > 1 ? ARROW_AWAY.number : 0)) *
+        DIAGRAM_ICON_PX) /
+      GRID;
+    const at = ({ frame, on }: Sight): Point => {
+      const { x, y } = on(way.iconIn(frame));
+      const turn = way.turnIn(frame);
+      return { x: x + Math.cos(turn) * away, y: y + Math.sin(turn) * away };
+    };
+    const mark = arrowMark(mode);
+    const { x, y } = at(sightOf(frame, { zoom, x: 0, y: 0 }));
+    iconRoom.take(boxAround({ x: x / zoom, y: y / zoom }, icon / 2));
+    const box = (seen: Sight) => boxAround(at(seen), DIAGRAM_ICON_PX);
+    return [
+      {
+        ...piece,
+        paint: (pen, seen, isHovered) =>
+          pen.mark(
+            mark,
+            at(seen),
+            faded && !isHovered ? FADED : 1,
+            way.turnIn(seen.frame)
+          ),
+        holds: (at, seen) => isInBox(box(seen), at),
+        box,
+      },
+    ];
+  });
 
   const litNodes = lit
-    ? [...layout.nodes.values()]
-        .filter(isLit)
-        .sort((a, b) => Number(a === focusNode) - Number(b === focusNode))
-        .map(drawNode)
+    ? [
+        ...nodes
+          .filter(isLit)
+          .sort((a, b) => Number(a === focusNode) - Number(b === focusNode))
+          .map(drawNode),
+        ...stacks.filter(({ nodes: own }) => own.some(isLit)).map(drawStack),
+      ]
     : [];
 
   /**
@@ -995,7 +956,7 @@ export function layersScene(
   const isStation = ({ stop }: PlacedNode) => stop === graph.station;
   const rank = (node: PlacedNode): number =>
     isOwn(node) ? 0 : [2, 1, 3][locationType(node)];
-  const named = [...layout.nodes.values()]
+  const named = nodes
     .filter(
       (node) =>
         mapName(graph, node) !== null &&
@@ -1009,6 +970,16 @@ export function layersScene(
     if (!lit || isLit(node)) {
       const half = (radiusOf(node) - 2) / zoom;
       markRoom.take({ x: x - half, y: y - half, w: half * 2, h: half * 2 });
+    }
+  }
+  for (const { nodes: own, count, hasStation } of stacks) {
+    if (!lit || own.some(isLit)) {
+      const { x, y } = marks.get(own[0])!;
+      const away = STACK_AWAY[hasStation ? 'station' : 'stop'] / zoom;
+      const { gridWidth = 0, height: high } = stackMark(count);
+      markRoom.take(
+        boxAround({ x: x + away, y: y - away }, gridWidth / zoom, high / zoom)
+      );
     }
   }
   const labelRoom = new Room();
@@ -1051,8 +1022,8 @@ export function layersScene(
   /** Anywhere around the marker, the nearest first. */
   const placesAround = ({ x, y }: Point, w: number, h: number): Rect[] => {
     const places: Array<{ place: Rect; far: number }> = [];
-    for (let dy = -SEARCH; dy <= SEARCH; dy += LABEL_LINE) {
-      for (let dx = -SEARCH; dx <= SEARCH; dx += LABEL_LINE * 2) {
+    for (let dy = -SEARCH; dy <= SEARCH; dy += SEARCH_STEP) {
+      for (let dx = -SEARCH; dx <= SEARCH; dx += SEARCH_STEP * 2) {
         const [cx, cy] = [x + dx / zoom, y + dy / zoom];
         places.push({
           place: { x: cx - w / 2, y: cy - h / 2, w, h },
@@ -1072,19 +1043,43 @@ export function layersScene(
   const moreRoom = (node: PlacedNode) =>
     Math.max(0, radiusOf(node) - NODE_REACH + 2) +
     (node === focusNode ? STATE_RING.gap : 0);
-  const placeName = (
-    node: PlacedNode
-  ): { lines: string[]; place: Rect } | null => {
+  const sizeOf = (node: PlacedNode) =>
+    DIAGRAM_NAME_PX[locationType(node) === 1 ? 'station' : 'stop'];
+  const badges = options.badges ? linesMark(options.badges) : null;
+  /** Lines of a name, and where the lines of the station go, if it has any. */
+  const written = (node: PlacedNode, lines: string[], within: number) => {
+    const size = sizeOf(node);
+    const [w, h] = [widest(lines, size), lines.length * size * LABEL_LINE + 1];
+    if (!badges || !isStation(node)) {
+      return { lines, w, h, badgesAt: null };
+    }
+    const { gridWidth = 0, height } = badges;
+    const last = widest(lines.slice(-1), size) + BADGES_AWAY;
+    const isBeside = last + gridWidth <= within;
+    const x = isBeside ? last : 0;
+    return {
+      lines,
+      w: Math.max(w, x + gridWidth),
+      h: isBeside ? h : h + height + 1,
+      badgesAt: {
+        x: x + gridWidth / 2,
+        y: isBeside ? h - (size * LABEL_LINE) / 2 : h + 1 + height / 2,
+      },
+    };
+  };
+  type Written = Pick<ReturnType<typeof written>, 'lines' | 'badgesAt'>;
+  const placeName = (node: PlacedNode): (Written & { place: Rect }) | null => {
     const full = mapName(graph, node)!;
     const own = isOwn(node);
-    const wrapped = NAME_WIDTHS.map((w) => wrapText(full, w, LABEL_SIZE));
+    const wrapped = NAME_WIDTHS.map((w) =>
+      written(node, wrapText(full, w, sizeOf(node)), w)
+    );
     // What the focus is about is complete.
     const tries = own
       ? wrapped
-      : wrapped.filter((lines) => lines.length <= MOST_LINES);
-    const options = tries.map((lines) => {
-      const w = widest(lines, LABEL_SIZE) / zoom;
-      const h = (lines.length * LABEL_LINE + 1) / zoom;
+      : wrapped.filter(({ lines }) => lines.length <= MOST_LINES);
+    const options = tries.map((name) => {
+      const [w, h] = [name.w / zoom, name.h / zoom];
       const more = moreRoom(node);
       const places = placesFor(
         marks.get(node)!,
@@ -1092,45 +1087,46 @@ export function layersScene(
         h,
         (own ? FAR : NEAR).map((far) => far + more)
       );
-      return { lines, w, h, places: places.filter(isOnPane) };
+      return { ...name, w, h, places: places.filter(isOnPane) };
     });
     const isClear = (place: Rect) =>
       markRoom.isFree(place) && iconRoom.isFree(place);
-    for (const { lines, places } of options) {
+    for (const { places, ...name } of options) {
       const place = labelRoom.claim(places.filter(isClear));
       if (place) {
-        return { lines, place };
+        return { ...name, place };
       }
     }
     if (!own) {
       return null;
     }
-    for (const { lines, places } of options) {
+    for (const { places, ...name } of options) {
       const place = labelRoom.claim(places);
       if (place) {
-        return { lines, place };
+        return { ...name, place };
       }
     }
-    const searched = options.map(({ lines, w, h }) => {
-      const places = placesAround(marks.get(node)!, w, h);
+    const searched = options.map((name) => {
+      const places = placesAround(marks.get(node)!, name.w, name.h);
       const onPane = places.filter(isOnPane);
-      return { lines, places: onPane.length ? onPane : places };
+      return { ...name, places: onPane.length ? onPane : places };
     });
-    for (const { lines, places } of searched) {
+    for (const { places, ...name } of searched) {
       const place = labelRoom.claim(places);
       if (place) {
-        return { lines, place };
+        return { ...name, place };
       }
     }
-    const [{ lines, places }] = searched;
-    return { lines, place: labelRoom.leastTaken(places) };
+    const [{ places, ...name }] = searched;
+    return { ...name, place: labelRoom.leastTaken(places) };
   };
   const labels = named.flatMap((node): Piece[] => {
     const found = placeName(node);
     if (!found) {
       return [];
     }
-    const { lines, place } = found;
+    const { lines, place, badgesAt } = found;
+    const size = sizeOf(node);
     const spot = spots.get(node)!;
     const mark = marks.get(node)!;
     const [w, h] = [place.w * zoom, place.h * zoom];
@@ -1162,14 +1158,19 @@ export function layersScene(
           }
           const { text, halo } = GROUNDS[pen.inks.theme];
           const style: NameStyle = {
-            size: LABEL_SIZE,
+            size,
             weight: locationType(node) === 1 ? 700 : 400,
-            step: LABEL_LINE,
+            step: size * LABEL_LINE,
             color: text,
             alpha,
             halo: { color: halo, width: 3.2, alpha },
           };
-          pen.name(lines, { x: x + from.x, y: y + from.y + LABEL_SIZE }, style);
+          const [left, top] = [x + from.x, y + from.y];
+          pen.name(lines, { x: left, y: top + size }, style);
+          if (badges && badgesAt) {
+            const at = { x: left + badgesAt.x, y: top + badgesAt.y };
+            pen.mark(badges, at, alpha);
+          }
         },
       },
     ];
@@ -1179,9 +1180,7 @@ export function layersScene(
   const litMarks = lit
     ? [
         ...shapeSpots.map(project),
-        ...[...layout.nodes.values()]
-          .filter(isLit)
-          .map((node) => marks.get(node)!),
+        ...nodes.filter(isLit).map((node) => marks.get(node)!),
       ]
     : open
       ? [marks.get(open)!]
@@ -1206,9 +1205,7 @@ export function layersScene(
   };
   const nodeHolds = (from: Iterable<PlacedNode>): Hold[] =>
     [...from].map((node) => holdNode(spots.get(node)!));
-  const litHolds = lit
-    ? nodeHolds([...layout.nodes.values()].filter(isLit))
-    : [];
+  const litHolds = lit ? nodeHolds(nodes.filter(isLit)) : [];
   const nodesOnRow = rows.map(({ nodes }) => nodeHolds(nodes));
   const spotUnder = (point: Point, seen: Frame): Spot | null => {
     const nearest = (some: readonly Hold[]): Spot | null =>
@@ -1252,8 +1249,20 @@ export function layersScene(
     ...strongLast,
     ...arrowMarks,
     ...iconMarks,
+    // Over the icons, as on the map; those below are covered by plates.
+    ...unlitOn(0),
     ...litNodes,
     ...labels,
+    ...(options.overlay
+      ? overlayPieces(options.overlay, {
+          width,
+          height,
+          seen: seenNow,
+          nodeOf: (id) => layout.nodes.get(id),
+          pointIn: (node, { at }) => at(spots.get(node)!),
+          wayOf,
+        })
+      : []),
   ];
   return {
     markup: buttons.join(''),
