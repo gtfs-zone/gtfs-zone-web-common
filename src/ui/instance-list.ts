@@ -44,7 +44,7 @@ import {
 } from './more-list';
 import {
   renderIssueRule,
-  severityBadge,
+  instanceCount,
   type IssueRule,
   type IssueSeverity,
 } from './issue-list';
@@ -626,7 +626,7 @@ export function mountInstanceList(
   const refreshControls = (): void => {
     const count = q<HTMLElement>('[data-instance-count]');
     if (count) {
-      count.innerHTML = severityBadge(options.severity, instances.length);
+      count.innerHTML = instanceCount(options.severity, instances.length);
     }
     if (!selectable) {
       return;

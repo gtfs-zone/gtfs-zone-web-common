@@ -280,7 +280,8 @@ function enterConfirms(e: KeyboardEvent, modal: HTMLElement): boolean {
  *   `preventDefault` on it. A disabled primary does nothing; Enter never
  *   falls through to another action.
  * `escapeAction`: index of the action triggered by Escape; also controls
- *   whether the X button is rendered.
+ *   whether the X button is rendered. With no `actions` at all the modal has no
+ *   bottom bar, its content takes that height, and Escape and the X just close.
  * `onMount`: called after the modal is in the DOM; receives a `close`
  *   callback so the mount handler can close the modal programmatically.
  * `bodyScroll`: false makes the body a fixed flex column that never scrolls,
@@ -306,7 +307,10 @@ export async function showModal(options: {
         ${options.escapeAction !== undefined ? `<button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" data-dismiss>${renderCloseIcon()}</button>` : ''}
         <h3 class="font-bold text-lg">${options.title}</h3>
         <div class="${options.bodyScroll === false ? 'flex flex-col overflow-hidden' : 'scroll-host overflow-y-auto'} flex-1 min-h-0 py-4">${options.body}</div>
-        <div class="modal-action">
+        ${
+          options.actions.length === 0 && !options.actionBarContent
+            ? ''
+            : `<div class="modal-action">
           ${options.actionBarContent ? `<div class="flex items-center gap-2 flex-1">${options.actionBarContent}</div>` : ''}
           ${options.actions
             .map(
@@ -314,7 +318,8 @@ export async function showModal(options: {
                 `<button class="btn ${a.className ?? ''}" data-idx="${i}"${i === enterAction ? ' data-modal-primary' : ''}>${a.label}</button>`
             )
             .join('')}
-        </div>
+        </div>`
+        }
       </div>
     `;
     // Focus moves into the modal below; remember where it came from so closing
@@ -351,7 +356,8 @@ export async function showModal(options: {
         .forEach((b) => ((b as HTMLButtonElement).disabled = true));
       let keepOpen: boolean | void;
       try {
-        keepOpen = await options.actions[idx].onClick();
+        keepOpen =
+          options.actions.length > 0 && (await options.actions[idx].onClick());
       } finally {
         pending = false;
       }
@@ -419,6 +425,7 @@ export async function showModal(options: {
     if (
       enterAction === null &&
       options.enterAction === undefined &&
+      options.actions.length > 0 &&
       !modal.querySelector('[data-modal-primary]')
     ) {
       console.warn(

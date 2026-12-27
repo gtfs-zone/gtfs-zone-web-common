@@ -83,6 +83,8 @@ export const en = {
   'issue.ruleSeverity.warning': 'Warning',
   'issue.ruleSeverity.info': 'Info',
   'instance.back': 'All issues',
+  'instance.count_one': '{count} instance',
+  'instance.count_other': '{count} instances',
   'instance.none': 'No instances left',
   'instance.noFix': 'No automatic fix: open it to edit by hand',
   'instance.clear': 'Clear selection',

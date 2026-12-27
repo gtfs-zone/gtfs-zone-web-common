@@ -86,6 +86,8 @@ export const fr: Translation<typeof en> = {
   'issue.ruleSeverity.warning': 'Avertissement',
   'issue.ruleSeverity.info': 'Info',
   'instance.back': 'Tous les problèmes',
+  'instance.count_one': '{count} occurrence',
+  'instance.count_other': '{count} occurrences',
   'instance.none': 'Plus aucune occurrence',
   'instance.noFix':
     'Pas de correction automatique : ouvrez-la pour la modifier à la main',

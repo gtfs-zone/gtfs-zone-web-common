@@ -37,14 +37,6 @@ const SEVERITY_TEXT: Record<IssueSeverity, string> = {
   storage: 'opacity-60',
 };
 
-/** daisyUI badge class per severity. */
-const SEVERITY_BADGE: Record<IssueSeverity, string> = {
-  error: 'badge-error',
-  warning: 'badge-warning',
-  info: 'badge-info',
-  storage: 'badge-ghost',
-};
-
 /** A rule's own severity, as its source rates it. */
 export type RuleSeverity = 'error' | 'warning' | 'info';
 
@@ -96,9 +88,9 @@ export function renderIssueRule(rule: IssueRule): string {
   return `<span class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-issue-rule><a class="link link-hover" href="${escapeHtml(rule.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(rule.text)}</a>${id}${severity}</span>`;
 }
 
-/** A severity badge holding a count, titled with the severity. */
-export function severityBadge(severity: IssueSeverity, count: number): string {
-  return `<span class="badge badge-sm ${SEVERITY_BADGE[severity]} tabular-nums" title="${escapeHtml(severityLabel(severity))}">${formatNumber(count)}</span>`;
+/** How many instances an issue has, as plain text tinted by its severity. */
+export function instanceCount(severity: IssueSeverity, count: number): string {
+  return `<span class="text-xs tabular-nums whitespace-nowrap ${SEVERITY_TEXT[severity]}" title="${escapeHtml(severityLabel(severity))}">${escapeHtml(t('instance.count', { count }))}</span>`;
 }
 
 /** The number a navbar badge shows: open errors plus warnings. */
