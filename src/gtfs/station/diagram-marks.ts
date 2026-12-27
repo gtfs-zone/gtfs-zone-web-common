@@ -10,6 +10,7 @@ import {
 import {
   arrowShapes,
   badgeShapes,
+  frameShapes,
   labelBadge,
   lineBadges,
   nodeShapes,
@@ -28,6 +29,7 @@ import {
   OVERLAY,
   PAPER,
   PATHWAY_LINE,
+  SPOT_FRAME,
   STATE_RING,
 } from '../../marks/tokens';
 import { t } from '../../i18n/messages';
@@ -79,21 +81,16 @@ export const linesMark = (badges: string): Mark =>
     lineBadges(badges, light, badgeTextWidth)
   );
 
-/** The number of stops at one place, in a colour of its own for a state. */
-export const stackMark = (
-  count: number,
-  color: string | 'focused' = INK
-): Mark =>
+/** The number of stops at one place. */
+export const stackMark = (count: number, color: string = INK): Mark =>
   badgeMark(
     `stack ${count} ${color}`,
-    ({ theme, accent, onAccent }) => {
-      const { edge } = GROUNDS[theme];
-      const look =
-        color === 'focused'
-          ? { fill: accent, ink: onAccent, edge }
-          : { fill: color, edge };
-      return stackBadge(count, look, badgeTextWidth);
-    },
+    ({ theme }) =>
+      stackBadge(
+        count,
+        { fill: color, edge: GROUNDS[theme].edge },
+        badgeTextWidth
+      ),
     stackBadge(count, { fill: INK, edge: PAPER }, badgeTextWidth)
   );
 
@@ -273,6 +270,25 @@ export function drawOrbit(
     on(dx * 1.3, dy * 1.3 + (dy < 0 ? 1 : 7)),
     { size: 11, weight: 700, step: 0, color, isCentred: true }
   );
+}
+
+/**
+ * What says a state under the icon of a pathway in its place: a frame, in the
+ * accent colour without one of its own.
+ */
+export function frameMark(
+  count: number,
+  { color, isSlight }: { color?: string; isSlight?: boolean } = {}
+): Mark {
+  const more = SPOT_FRAME[isSlight ? 'slight' : 'normal'];
+  const { width, height } = frameShapes(INK, count, more);
+  return {
+    key: `frame ${color ?? 'accent'} ${count} ${more}`,
+    height: (height * DIAGRAM_ICON_PX) / GRID,
+    gridWidth: width,
+    gridHeight: height,
+    shapes: ({ accent }) => frameShapes(color ?? accent, count, more).shapes,
+  };
 }
 
 /** Width in pixels of a pathway's icon with a number of several. */

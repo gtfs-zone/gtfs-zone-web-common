@@ -7,8 +7,9 @@
 import { placesOf } from '../../map/pathway-fan';
 import { pathwayIds, rowsOfLine, sharedMode } from '../pathway-connections';
 import type { PlacedNode, StationLayout } from './diagram-layout';
-import { joinPlaces } from './places';
+import { joinPlaces, type SpotOffset } from './places';
 import type { Connection, StationGraph } from './station-graph';
+import type { PathwayRow } from './station-rows';
 import type { Way } from './touching';
 
 export interface DrawnLine {
@@ -27,10 +28,19 @@ export interface DrawnLine {
   of: number;
 }
 
-export interface DrawnStack {
-  /** At least one. */
-  nodes: PlacedNode[];
+/** The pathways of one mode that start and end at one place, see `PlaceSpot`. */
+export interface DrawnSpot {
+  /** One of the stops there. */
+  node: PlacedNode;
+  rows: PathwayRow[];
   pathway_ids: string[];
+  mode: string;
+  offset: SpotOffset;
+}
+
+export interface DrawnStack {
+  /** More than one. */
+  nodes: PlacedNode[];
   /** Of the stops, the station itself left out. */
   count: number;
   /** The station is among them, whose mark is larger. */
@@ -39,6 +49,7 @@ export interface DrawnStack {
 
 export interface Joined {
   lines: DrawnLine[];
+  spots: DrawnSpot[];
   stacks: DrawnStack[];
   /** Every stop where this one is, itself included. */
   placeOf: (node: PlacedNode) => readonly PlacedNode[];
@@ -60,7 +71,15 @@ export function joinedIn(graph: StationGraph, layout: StationLayout): Joined {
     placesOnRow(row.nodes.filter(({ id }) => graph.stops.has(id)))
   );
   const { stop_id: station_id } = graph.station;
-  const { pairs, stacks } = joinPlaces(station_id, places, graph.rows.pathways);
+  const { pairs, spots, stacks } = joinPlaces(
+    station_id,
+    places,
+    graph.rows.pathways,
+    (id) => {
+      const { stop, estimated } = nodes.get(id)!;
+      return Number(stop.location_type) === 3 && !estimated;
+    }
+  );
   const placed = new Map<string, readonly PlacedNode[]>();
   for (const { stop_ids } of places) {
     const own = stop_ids.map((id) => nodes.get(id)!);
@@ -85,9 +104,15 @@ export function joinedIn(graph: StationGraph, layout: StationLayout): Joined {
         };
       })
     ),
-    stacks: stacks.map(({ stop_ids, pathway_ids, count }) => ({
+    spots: spots.map(({ mode, rows, offset }) => ({
+      node: nodes.get(rows[0].from_stop_id)!,
+      rows,
+      pathway_ids: pathwayIds(rows),
+      mode: String(mode),
+      offset,
+    })),
+    stacks: stacks.map(({ stop_ids, count }) => ({
       nodes: stop_ids.map((id) => nodes.get(id)!),
-      pathway_ids,
       count,
       hasStation: stop_ids.includes(station_id),
     })),
@@ -106,8 +131,8 @@ export function asideOf(
   return way < 0 ? side : -side || 0;
 }
 
-/** What `touchedBy` asks for: as on the map, a stack with a pathway is a way. */
-export const waysIn = ({ lines, stacks }: Joined): Way[] => [
+/** What `touchedBy` asks for, as on the map. */
+export const waysIn = ({ lines, spots }: Joined): Way[] => [
   ...lines.map(({ connections, pathway_ids }) => ({
     stop_ids: rowsOfLine(connections).flatMap((row) => [
       row.from_stop_id,
@@ -115,10 +140,8 @@ export const waysIn = ({ lines, stacks }: Joined): Way[] => [
     ]),
     pathway_ids,
   })),
-  ...stacks
-    .filter(({ pathway_ids }) => pathway_ids.length)
-    .map(({ nodes, pathway_ids }) => ({
-      stop_ids: nodes.map(({ id }) => id),
-      pathway_ids,
-    })),
+  ...spots.map(({ rows, pathway_ids }) => ({
+    stop_ids: rows.flatMap((row) => [row.from_stop_id, row.to_stop_id]),
+    pathway_ids,
+  })),
 ];

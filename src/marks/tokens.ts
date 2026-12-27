@@ -102,6 +102,14 @@ export const STATE_RING = { gap: 6, hovered: 1.5, selected: 2.5, fill: 0.2 };
 export const STACK_AWAY = { stop: 11, station: 16 };
 
 /**
+ * The icons of pathways that start and end at one place, on the grid: between
+ * two of them, and from the middle of a marker that is there too down to them.
+ */
+export const SPOT_ICONS = { gap: 1, below: { stop: 28, station: 42 } };
+/** What the frame of such an icon adds on every side, on the grid. */
+export const SPOT_FRAME = { normal: 4, slight: 2.5 };
+
+/**
  * What a host marks over a map or a drawing: how much the veil hides of what is
  * below, the least size of a stop that shows a colour inside, a line and one of little weight, its old place, the sides of the signs,
  * and how far from a pathway's icon, a stop's rim and a number its sign is.

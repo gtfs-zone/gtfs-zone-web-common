@@ -1,6 +1,6 @@
 /**
  * What a click or the pointer means at a station's insides. It can mean several
- * things: the stops and pathways of a number badge, the rows of a line that
+ * things: the stops of a number badge, the pathways of an icon in its place, the rows of a line that
  * pathways share, two lines too close to tell apart, or stops drawn on one spot.
  * `gtfs/station/station-choice.ts` lets the reader pick one.
  */
@@ -13,6 +13,7 @@ import {
   PATHWAYS_ARROWS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
   PATHWAYS_ICONS_LAYER,
+  PATHWAY_SPOTS_LAYER,
   STATION_STACKS_LAYER,
 } from './station-internals';
 import { pathwayIconRank } from './pathway-style';
@@ -33,6 +34,7 @@ type Properties = MapGeoJSONFeature['properties'];
  */
 export interface StationOverlay<T extends StationTarget> {
   stacks: string;
+  spots: string;
   icons: string;
   lines: string;
   stops: string;
@@ -160,10 +162,12 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
     ...(overlay?.rowsOf(properties) ?? []),
   ];
 
-  const [stack] = [
-    ...hits(map, point, overlay?.stacks),
-    ...hits(map, point, STATION_STACKS_LAYER),
-  ];
+  const [ownStack] = hits(map, point, overlay?.stacks);
+  const [ownSpot] = hits(map, point, overlay?.spots);
+  if (ownSpot && !ownStack) {
+    return { targets: rowsIn(ownSpot), isNear: false };
+  }
+  const stack = ownStack ?? hits(map, point, STATION_STACKS_LAYER)[0];
   if (stack) {
     const stops = idsOf(stack.properties, 'stop_ids');
     return {
@@ -192,6 +196,14 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
       return away(stop) <= stopMarkPx(kind, map.getZoom()) / 2 + 1;
     })
     .sort((a, b) => away(a) - away(b));
+  // The overlay's stops are over the icons of the map.
+  const isOnOverlay = onMarker.some(
+    ({ feature }) => feature.layer?.id === overlay?.stops
+  );
+  const [spot] = hits(map, point, PATHWAY_SPOTS_LAYER);
+  if (spot && !isOnOverlay) {
+    return { targets: rowsIn(spot), isNear: false };
+  }
   if (onMarker.length > 0) {
     return { targets: stopsOnSpot(map, onMarker), isNear: false };
   }

@@ -113,39 +113,41 @@ test('every node is where the map has it, a guess too', () => {
 });
 
 test('only equal coordinates are one place: of all levels, or of each', () => {
-  const { stacks } = buildStationInternals(ROWS.stops, ROWS.pathways);
+  const { spots, stacks } = buildStationInternals(ROWS.stops, ROWS.pathways);
+  expect(stacks.features).toEqual([]);
   expect(
-    stacks.features.map(({ properties }) => [
-      properties.stop_ids,
-      properties.pathway_ids,
-    ])
-  ).toEqual([['["a","b","c"]', '["ab","ac","loop"]']]);
-  const joined = joinedIn(graph, layersLayout(graph, null));
-  expect(
-    joined.stacks.map(({ nodes, pathway_ids, count }) => [
-      nodes.map(({ id }) => id),
+    spots.features.map(({ properties: { pathway_ids, pathway_mode } }) => [
       pathway_ids,
-      count,
+      pathway_mode,
     ])
   ).toEqual([
-    [['a', 'b'], ['ab'], 2],
-    [['c'], ['loop'], 1],
+    ['["loop"]', 1],
+    ['["ac"]', 5],
+    ['["ab"]', 6],
+  ]);
+  const joined = joinedIn(graph, layersLayout(graph, null));
+  expect(joined.stacks).toEqual([]);
+  expect(
+    joined.spots.map(({ pathway_ids, mode, offset }) => [
+      pathway_ids,
+      mode,
+      offset,
+    ])
+  ).toEqual([
+    [['ab'], '6', { x: 0, y: 0 }],
+    [['loop'], '1', { x: 0, y: 0 }],
   ]);
 });
 
-test('every row is in one line or one number, and each line has its icon', () => {
+test('every row is in one line or one icon, and each line has its icon', () => {
   const pieces = drawn();
-  const rows = (kind: string) =>
-    pieces
-      .filter(({ thing }) => thing.kind === kind)
-      .flatMap(({ thing }) => thing.targets)
-      .filter(({ table }) => table === 'pathways');
-  const all = new Set([...rows('pathway'), ...rows('stack')].map((r) => r.key));
-  expect([...all].sort()).toEqual(
+  const rows = pieces
+    .filter(({ thing }) => thing.kind === 'pathway')
+    .flatMap(({ thing }) => keysOf(thing.targets));
+  expect([...new Set(rows)].sort()).toEqual(
     ROWS.pathways.map(({ pathway_id }) => pathway_id).sort()
   );
-  const lines = new Set(rows('pathway').map(({ key }) => key));
-  for (const id of lines) {
+  for (const id of rows) {
     const icon = pieces.find(
       ({ thing, marks }) =>
         marks.length > 0 && keysOf(thing.targets).includes(id)
@@ -166,17 +168,8 @@ test('two lines between two places bow apart, whichever way each runs', () => {
   expect(sides).toEqual([0.5, 0.5]);
 });
 
-test('a number and a stop at it mean every stop there', () => {
-  const pieces = drawn();
-  const number = pieces.find(({ thing }) => thing.kind === 'stack')!;
-  const node = pieces.find(({ thing }) => thing.id === 'a')!;
-  const stacks = pieces.filter(({ thing }) => thing.kind === 'stack');
-  expect(stacks.map(({ thing }) => keysOf(thing.targets))).toContainEqual([
-    'a',
-    'b',
-    'ab',
-  ]);
-  expect(number.marks).toHaveLength(1);
+test('a stop means every stop at its place', () => {
+  const node = drawn().find(({ thing }) => thing.id === 'a')!;
   expect(keysOf(node.thing.targets)).toEqual(['a', 'b']);
 });
 
@@ -187,11 +180,11 @@ test('the station has its marker and its lines, on top without a level', () => {
   expect(layersLayout(graph, null).nodes.get('S')!.row).toBe(0);
 });
 
-test('a pathway in a number lights the number', () => {
+test('an open pathway without a line has a frame around its icon', () => {
   const marks = drawn({}, { type: 'pathway', id: 'ab' }).flatMap(
     (piece) => piece.marks
   );
-  expect(marks).toContain('stack 2 focused');
+  expect(marks).toContain('frame accent 1 4');
 });
 
 test('what a host marks is over all else, gone places included', () => {
@@ -227,6 +220,16 @@ test('what a host marks is over all else, gone places included', () => {
         targets: [],
       },
     ],
+    spots: [
+      {
+        ...look,
+        stop_id: 'a',
+        mode: '7',
+        count: 1,
+        offset: { x: 25, y: 0 },
+        targets: [{ table: 'pathways', key: 'gone gate', removed: true }],
+      },
+    ],
     stacks: [
       { ...look, stop_id: 'a', hasStation: false, count: 2, targets: [] },
     ],
@@ -235,9 +238,10 @@ test('what a host marks is over all else, gone places included', () => {
   const pieces = drawn({ overlay });
   const own = pieces.filter(({ thing }) => thing.kind === 'mark');
   expect(new Set(own.flatMap(({ thing }) => keysOf(thing.targets)))).toEqual(
-    new Set(['old', 'gone'])
+    new Set(['old', 'gone', 'gone gate'])
   );
   expect(own.flatMap(({ marks }) => marks)).toContain('node node #dc2626');
+  expect(own.flatMap(({ marks }) => marks)).toContain('frame #dc2626 1 4');
   expect(pieces.at(-2)!.marks).toEqual(['stack 2 #dc2626']);
   // The extra place is no node of the station.
   expect(pieces.some(({ thing }) => thing.id === 'was old')).toBe(false);

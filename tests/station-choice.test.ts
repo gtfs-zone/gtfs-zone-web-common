@@ -90,6 +90,27 @@ describe('the list', () => {
     expect(options.map(({ value }) => value).sort()).toEqual(['0', '1']);
   });
 
+  it('has an entry for each direction at one place, as its icon counts them', () => {
+    const at = { stop_lat: '1.0', stop_lon: '2' };
+    const stops: typeof STOPS = {
+      N1: { ...STOPS.N1, ...at },
+      N2: { ...STOPS.N2, ...at, stop_lat: '1' },
+    };
+    const rows: typeof PATHWAYS = {
+      up: way('N1', 'N2', '5'),
+      down: way('N2', 'N1', '5'),
+    };
+    const options = choiceOptions(targets('pathways', 'up', 'down'), {
+      ...lookup,
+      row: ({ key }) => rows[key],
+      stop: (id) => stops[id],
+    });
+    expect(options.map(({ primary, detail }) => [primary, detail])).toEqual([
+      ['N1 \u2192 N2', 'up \u00b7 Street \u2192 Tracks'],
+      ['N2 \u2192 N1', 'down \u00b7 Tracks \u2192 Street'],
+    ]);
+  });
+
   it('keeps a removed direction apart from the one still there', () => {
     const [a, c] = targets('pathways', 'a', 'c');
     const gone = { ...c, removed: true };

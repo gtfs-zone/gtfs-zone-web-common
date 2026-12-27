@@ -39,6 +39,7 @@ import {
   joinedIn,
   waysIn,
   type DrawnLine,
+  type DrawnSpot,
   type DrawnStack,
 } from './diagram-lines';
 import { sightOf, type Look, type Sight } from './diagram-look';
@@ -47,6 +48,7 @@ import {
   circleAt,
   drawPathway,
   drawState,
+  frameMark,
   iconMark,
   iconWidth,
   nodeMark,
@@ -77,6 +79,7 @@ import { widest, wrapText } from './diagram-text';
 import { thing, thingAttributes } from './diagram-thing';
 import { t } from '../../i18n/messages';
 import { between, wayBetween, type Way } from './diagram-way';
+import { spotPixels } from './places';
 import { floorMark, levelName, noLevelName } from './station-labels';
 import {
   drawingOf,
@@ -178,6 +181,9 @@ type Hold = (point: Point, seen: Frame) => Spot | null;
 /** Pixels from a line and from the middle of a mark that still are on it. */
 const [LINE_REACH, NODE_REACH] = [7, 11];
 
+/** How strong the frame of an icon is that is only pointed at. */
+const HOVERED_FRAME = 0.6;
+
 /** Of a part that is only looked at. */
 const NOTHING = thing(null, '');
 
@@ -193,7 +199,7 @@ export function layersScene(
   const wide = width >= 640;
   const top = options.top + (wide ? 0 : NAME_ABOVE);
   const joined = joinedIn(graph, layout);
-  const { lines, stacks } = joined;
+  const { lines, spots: onSpot, stacks } = joined;
   const {
     node: focusId,
     pathway: focusPathway,
@@ -264,7 +270,7 @@ export function layersScene(
   /** Without the places that only the overlay has. */
   const nodes = [...marks.keys()];
   const isLit = (node: PlacedNode) => !lit || lit.nodes.has(node.id);
-  const lineLit = ({ pathway_ids }: DrawnLine) =>
+  const lineLit = ({ pathway_ids }: { pathway_ids: readonly string[] }) =>
     !lit || pathway_ids.some((id) => lit.pathways.has(id));
   const isFocused = ({ pathway_ids }: { pathway_ids: readonly string[] }) =>
     focusPathway !== null && pathway_ids.includes(focusPathway);
@@ -639,8 +645,8 @@ export function layersScene(
   };
 
   const drawStack = (stack: DrawnStack): Piece => {
-    const { nodes: own, pathway_ids, count, hasStation } = stack;
-    const mark = stackMark(count, isFocused(stack) ? 'focused' : undefined);
+    const { nodes: own, count, hasStation } = stack;
+    const mark = stackMark(count);
     const spot = spots.get(own[0])!;
     const away = STACK_AWAY[hasStation ? 'station' : 'stop'];
     const at = (seen: Sight) => {
@@ -649,10 +655,10 @@ export function layersScene(
     };
     const box = (seen: Sight) =>
       boxAround(at(seen), Math.max(HIT_PX, mark.gridWidth!), HIT_PX);
-    const targets: StationTarget[] = [
-      ...own.map(({ id }) => ({ table: 'stops' as const, key: id })),
-      ...pathway_ids.map((key) => ({ table: 'pathways' as const, key })),
-    ];
+    const targets = own.map(({ id }): StationTarget => ({
+      table: 'stops',
+      key: id,
+    }));
     const part = thing(
       'stack',
       JSON.stringify(own.map(({ id }) => id)),
@@ -937,6 +943,52 @@ export function layersScene(
     ];
   });
 
+  // As on the map, over the dots of the nodes that they stand for.
+  const spotMarks = [...onSpot]
+    .sort(
+      (a, b) =>
+        Number(lineLit(a)) - Number(lineLit(b)) ||
+        pathwayIconRank(a.mode) - pathwayIconRank(b.mode)
+    )
+    .map((spot: DrawnSpot): Piece => {
+      const { node, rows: own, mode, offset } = spot;
+      const count = own.length;
+      const { x: right, y: down } = spotPixels(offset);
+      const at = (seen: Sight) => {
+        const { x, y } = seen.at(spots.get(node)!);
+        return { x: x + right, y: y + down };
+      };
+      const [mark, frameAround] = [
+        iconMark(mode, count, false),
+        frameMark(count),
+      ];
+      const box = (seen: Sight) =>
+        boxAround(at(seen), iconWidth(count), DIAGRAM_ICON_PX);
+      const { x, y } = at(sightOf(frame, { zoom, x: 0, y: 0 }));
+      iconRoom.take(
+        boxAround({ x: x / zoom, y: y / zoom }, iconWidth(count) / zoom, icon)
+      );
+      const thing = pathwayThing(own.map((row) => ({ row, back: null })));
+      const isOpen = isFocused(spot);
+      const label = escapeHtml(thing.tip.replaceAll('\n', ', '));
+      button(
+        `${thingAttributes(thing)} tabindex="0" role="button" aria-label="${label}"`,
+        box(seenNow)
+      );
+      return {
+        thing,
+        isOnStops: true,
+        paint(pen, seen, isHovered) {
+          if (isOpen || isHovered) {
+            pen.mark(frameAround, at(seen), isOpen ? 1 : HOVERED_FRAME);
+          }
+          pen.mark(mark, at(seen), lineLit(spot) || isHovered ? 1 : FADED);
+        },
+        holds: (point, seen) => isInBox(box(seen), point),
+        box,
+      };
+    });
+
   const litNodes = lit
     ? [
         ...nodes
@@ -1186,6 +1238,7 @@ export function layersScene(
       ? [marks.get(open)!]
       : [];
   const focusLink = lines.find(isFocused);
+  const focusIcon = onSpot.find(isFocused);
   const focusSpot = (): Spot | null => {
     if (open) {
       return spots.get(open)!;
@@ -1193,6 +1246,9 @@ export function layersScene(
     if (focusLink) {
       const { from, to } = focusLink;
       return between(spots.get(from)!, spots.get(to)!, 0.5);
+    }
+    if (focusIcon) {
+      return spots.get(focusIcon.node)!;
     }
     if (shapeSpots.length) {
       return middleOf(shapeSpots);
@@ -1252,6 +1308,7 @@ export function layersScene(
     // Over the icons, as on the map; those below are covered by plates.
     ...unlitOn(0),
     ...litNodes,
+    ...spotMarks,
     ...labels,
     ...(options.overlay
       ? overlayPieces(options.overlay, {

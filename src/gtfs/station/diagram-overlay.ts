@@ -21,12 +21,14 @@ import type { DrawnLine } from './diagram-lines';
 import type { Sight } from './diagram-look';
 import {
   filledMark,
+  frameMark,
   iconMark,
   iconWidth,
   labelMark,
   signMark,
   stackMark,
 } from './diagram-marks';
+import { spotPixels, type SpotOffset } from './places';
 import type { Mark, Pen } from './diagram-pen';
 import { around, boxAround, Room } from './diagram-svg';
 import { thing, type Thing } from './diagram-thing';
@@ -63,6 +65,15 @@ export interface OverlayLine
   isOld?: boolean;
 }
 
+/** The icon of pathways that start and end at one place. */
+export interface OverlaySpot extends OverlayMark {
+  /** One of the stops at its place. */
+  stop_id: string;
+  mode: string;
+  count: number;
+  offset: SpotOffset;
+}
+
 export interface OverlayStack extends OverlayMark {
   /** One of the stops at its place. */
   stop_id: string;
@@ -78,6 +89,7 @@ export interface DiagramOverlay {
   extra: { stops: readonly StopRow[]; levels: readonly LevelRow[] };
   stops: readonly OverlayStop[];
   lines: readonly OverlayLine[];
+  spots: readonly OverlaySpot[];
   stacks: readonly OverlayStack[];
 }
 
@@ -120,12 +132,13 @@ function markPiece(
   mark: Mark,
   own: Thing,
   alpha: number,
-  at: (seen: Sight) => Point
+  at: (seen: Sight) => Point,
+  least = HIT_PX
 ): Piece {
   const { height, gridWidth = 1, gridHeight = 1 } = mark;
   const width = (height * gridWidth) / gridHeight;
   const box = (seen: Sight) =>
-    boxAround(at(seen), Math.max(width, HIT_PX), Math.max(height, HIT_PX));
+    boxAround(at(seen), Math.max(width, least), Math.max(height, least));
   return {
     thing: own,
     paint: (pen, seen) => pen.mark(mark, at(seen), alpha),
@@ -135,7 +148,7 @@ function markPiece(
 }
 
 export function overlayPieces(
-  { stops, lines, stacks }: DiagramOverlay,
+  { stops, lines, spots, stacks }: DiagramOverlay,
   { width, height, seen: made, nodeOf, pointIn, wayOf }: OverlayGround
 ): Piece[] {
   const nothing = thing(null, '');
@@ -278,6 +291,36 @@ export function overlayPieces(
     }
   }
 
+  const spotIcons: Piece[] = [];
+  const spotSigns: Piece[] = [];
+  for (const spot of spots) {
+    const node = nodeOf(spot.stop_id);
+    if (!node) {
+      continue;
+    }
+    const { mode, count, offset } = spot;
+    const own = thingOf('spot', spot);
+    const alpha = alphaOf(spot);
+    const { x, y } = spotPixels(offset);
+    const at = (seen: Sight) => moved(pointIn(node, seen), x, y);
+    const wide = iconWidth(count);
+    room.take(boxAround(at(made), wide, DIAGRAM_ICON_PX));
+    for (const mark of [frameMark(count, spot), iconMark(mode, count, false)]) {
+      const piece = markPiece(mark, own, alpha, at, 0);
+      spotIcons.push({ ...piece, isOnStops: true });
+    }
+    const sign = signMark(spot.sign, OVERLAY.lineSign);
+    const away = (wide - DIAGRAM_ICON_PX) / 2 + OVERLAY.lineSignAway;
+    spotSigns.push({
+      thing: nothing,
+      paint: (pen, seen) =>
+        pen.mark(sign, moved(at(seen), away, -OVERLAY.lineSignAway), alpha),
+    });
+    lineNames.push(() =>
+      name(spot, (seen) => moved(at(seen), 0, DIAGRAM_ICON_PX + LABEL_AWAY))
+    );
+  }
+
   lineNames.forEach((place) => place());
 
   const numbers = stacks.flatMap((stack): Piece[] => {
@@ -308,8 +351,10 @@ export function overlayPieces(
     ...signs,
     ...moves,
     ...places,
+    ...spotIcons,
     ...labels,
     ...stopSigns,
+    ...spotSigns,
     ...numbers,
   ];
 }

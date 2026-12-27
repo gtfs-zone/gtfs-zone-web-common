@@ -24,6 +24,7 @@ function mapWith(layers: Record<string, At[]>) {
     queryRenderedFeatures: (_: Point, { layers: [id] }: { layers: string[] }) =>
       layers[id].map(([properties, x, y]) => ({
         properties,
+        layer: { id },
         geometry: Array.isArray(x)
           ? { type: 'LineString', coordinates: x }
           : { type: 'Point', coordinates: [x, y] },
@@ -41,12 +42,20 @@ const keys = (map: MapLibreMap) =>
 describe('what a click means', () => {
   it('is all a badge holds, before the stops under it', () => {
     const map = mapWith({
-      'station-stacks': [
-        [{ stop_ids: '["A","B"]', pathway_ids: '["P"]' }, 0, 0],
+      'station-stacks': [[{ stop_ids: '["A","B"]' }, 0, 0]],
+      'stops-clickarea': [[{ stop_id: 'A' }, 0, 0]],
+    });
+    expect(keys(map)).toEqual(['stops:A', 'stops:B']);
+  });
+
+  it('is every pathway of an icon in its place, before the stops under it', () => {
+    const map = mapWith({
+      'pathway-spots': [
+        [{ stop_ids: '["A","B"]', pathway_ids: '["UP","DOWN"]' }, 0, 0],
       ],
       'stops-clickarea': [[{ stop_id: 'A' }, 0, 0]],
     });
-    expect(keys(map)).toEqual(['stops:A', 'stops:B', 'pathways:P']);
+    expect(keys(map)).toEqual(['pathways:UP', 'pathways:DOWN']);
   });
 
   it('is every stop on the spot of the topmost, once, and no neighbour', () => {
@@ -180,6 +189,7 @@ describe('what a click means', () => {
     const at = (layers: Record<string, At[]>) =>
       stationClickAt<StationTarget>(mapWith(layers), click, LAYER, {
         stacks: 'own-stacks',
+        spots: 'own-spots',
         icons: 'own-icons',
         lines: 'own-lines',
         stops: 'own-stops',
@@ -201,6 +211,18 @@ describe('what a click means', () => {
         });
       expect(both({ only: 'BACK' })).toEqual(['BACK']);
       expect(both({})).toEqual(['THERE']);
+    });
+
+    it('is a stop of the host before an icon of the map, and after its own', () => {
+      const own = { 'own-stops': [[{ stop_id: 'A' }, 0, 0]] as At[] };
+      const icon = (id: string): At[] => [[{ pathway_ids: `["${id}"]` }, 0, 0]];
+      const under = { ...own, 'pathway-spots': icon('P') };
+      expect(at(under)).toEqual(['A']);
+      const over = { ...under, 'own-spots': icon('OWN') };
+      expect(at(over)).toEqual(['OWN']);
+      const number: At[] = [[{ stop_ids: '["B"]' }, 0, 0]];
+      expect(at({ ...over, 'station-stacks': number })).toEqual(['OWN']);
+      expect(at({ ...over, 'own-stacks': number })).toEqual(['B']);
     });
 
     it('keeps a row that is gone apart from the one still there', () => {

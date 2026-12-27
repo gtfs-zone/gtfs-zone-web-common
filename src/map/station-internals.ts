@@ -1,6 +1,7 @@
 /**
  * A station's internals on the map: the ground blob under its nodes, its
- * pathway graph and a count at each place that holds more than one node. Every
+ * pathway graph, an icon at the place that a pathway does not leave, and a count
+ * at each place that holds more nodes than that. Every
  * station is built at once and faded in by zoom, so
  * zooming into any station shows its insides; an app that expands one station
  * (the editor, on focus) narrows the layers to it at full opacity.
@@ -22,7 +23,7 @@ import {
   type PathwayEdge,
 } from '../gtfs/stop-coords';
 import { rowsOfLine, sharedMode } from '../gtfs/pathway-connections';
-import { joinPlaces } from '../gtfs/station/places';
+import { joinPlaces, type SpotOffset } from '../gtfs/station/places';
 import {
   touchedBy,
   type OpenObject,
@@ -34,16 +35,19 @@ import {
   FADED,
   HIT_PX,
   PATHWAY_LINE,
+  SPOT_FRAME,
   STACK_AWAY,
 } from '../marks/tokens';
 import { mapAccent, mapGround } from './basemap-control';
 import {
   PATHWAY_ARROW_IMAGE_PREFIX,
   PATHWAY_COUNT_IMAGE_PREFIX,
+  PATHWAY_FRAME_IMAGE_PREFIX,
   STACK_IMAGE_PREFIX,
   ensureMapIcons,
   pathwayArrowOffset,
   pathwayIconSize,
+  pathwayIconUnits,
 } from './icons';
 import {
   distanceBetween,
@@ -67,12 +71,18 @@ import { roundedHull } from './station-hull';
 
 export const STATION_GROUND_SOURCE = 'station-ground';
 export const PATHWAYS_SOURCE = 'pathways';
+export const PATHWAY_SPOTS_SOURCE = 'pathway-spots';
 export const STATION_STACKS_SOURCE = 'station-stacks';
 export const STATION_GROUND_FILL_LAYER = 'station-ground-fill';
 export const STATION_GROUND_LINE_LAYER = 'station-ground-line';
 export const PATHWAYS_ICONS_LAYER = 'pathways-icons';
 export const PATHWAYS_ARROWS_LAYER = 'pathways-arrows';
 export const PATHWAYS_CLICKAREA_LAYER = 'pathways-clickarea';
+/**
+ * The icons of pathways that start and end at one place, over the stops. Its
+ * own hit test layer, as the numbers are.
+ */
+export const PATHWAY_SPOTS_LAYER = 'pathway-spots';
 /** Drawn over the stops, and its own hit test layer. */
 export const STATION_STACKS_LAYER = 'station-stacks';
 
@@ -81,6 +91,7 @@ type FadedProperty =
   'fill-opacity' | 'line-opacity' | 'icon-opacity' | 'line-width';
 
 const PATHWAYS_FOCUS_LAYER = 'pathways-focus';
+const PATHWAY_SPOTS_FOCUS_LAYER = 'pathway-spots-focus';
 const PATHWAYS_CASING_LAYER = 'pathways-casing';
 const PATHWAYS_CORE_LAYER = 'pathways-core';
 
@@ -94,6 +105,8 @@ export const STATION_INTERNALS_LAYERS: readonly string[] = [
   PATHWAYS_ARROWS_LAYER,
   PATHWAYS_ICONS_LAYER,
   PATHWAYS_CLICKAREA_LAYER,
+  PATHWAY_SPOTS_FOCUS_LAYER,
+  PATHWAY_SPOTS_LAYER,
   STATION_STACKS_LAYER,
 ];
 
@@ -133,6 +146,7 @@ export interface InternalsPathway extends PathwayEdge {
 export interface StationInternalsData {
   ground: GeoJSON.FeatureCollection;
   pathways: GeoJSON.FeatureCollection<GeoJSON.LineString, PathwayLine>;
+  spots: GeoJSON.FeatureCollection<GeoJSON.Point, PathwaySpot>;
   stacks: GeoJSON.FeatureCollection<GeoJSON.Point, StationStack>;
   /** The platform that each boarding area is on. */
   platforms: Record<string, string>;
@@ -167,13 +181,26 @@ export interface PathwayLine {
   twin_gap_m?: number;
 }
 
-/** A place with several nodes, or with pathways that start and end there. */
+/** The pathways of one mode at one place, see `PlaceSpot`. */
+export interface PathwaySpot extends SpotOffset {
+  /** The first of `pathway_ids`, and the feature id. */
+  pathway_id: string;
+  /** JSON arrays, sorted, as in a line. */
+  pathway_ids: string;
+  stop_ids: string;
+  /** Of its rows, each of which is a choice of its own. */
+  count: number;
+  station_id: string;
+  pathway_mode: number;
+  /** `x` and `y` as an `icon-offset`. */
+  offset: [number, number];
+}
+
+/** A place with several nodes that no icon stands for. */
 export interface StationStack {
   station_id: string;
   /** JSON array, sorted. */
   stop_ids: string;
-  /** JSON array of the pathways that start and end here, sorted. */
-  pathway_ids: string;
   /** Of the stops, the station itself left out. */
   count: number;
 }
@@ -181,6 +208,7 @@ export interface StationStack {
 const EMPTY: StationInternalsData = {
   ground: { type: 'FeatureCollection', features: [] },
   pathways: { type: 'FeatureCollection', features: [] },
+  spots: { type: 'FeatureCollection', features: [] },
   stacks: { type: 'FeatureCollection', features: [] },
   platforms: {},
 };
@@ -208,14 +236,26 @@ function arrowZoom(a: Coord, b: Coord): number {
   return Math.ceil(Math.log2((ARROW_ROOM * perPx) / half));
 }
 
+/** The `icon-offset` of an icon in its place. */
+export const spotIconOffset = ({ x, y }: SpotOffset): [number, number] => [
+  pathwayIconUnits(x),
+  pathwayIconUnits(y),
+];
+
 /** The pathways of one station, by where they are drawn. */
 function drawPathways(
   station_id: string,
   places: readonly Place[],
   nodes: ReadonlyMap<string, Coord>,
-  rows: readonly InternalsPathway[]
+  rows: readonly InternalsPathway[],
+  isPlain: (stop_id: string) => boolean
 ): Omit<StationInternalsData, 'ground' | 'platforms'> {
-  const { pairs, stacks } = joinPlaces(station_id, places, rows);
+  const { pairs, spots, stacks } = joinPlaces(
+    station_id,
+    places,
+    rows,
+    isPlain
+  );
   const lines: StationInternalsData['pathways']['features'] = [];
   for (const { a, b, lines: drawn } of pairs) {
     const [from, to] = [places[a].at, places[b].at];
@@ -252,15 +292,34 @@ function drawPathways(
   }
   return {
     pathways: { type: 'FeatureCollection', features: lines },
+    spots: {
+      type: 'FeatureCollection',
+      features: spots.map(({ place, mode, rows, offset }) => {
+        const ids = sortedIds(rows);
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: places[place].at },
+          properties: {
+            pathway_id: ids[0],
+            pathway_ids: JSON.stringify(ids),
+            stop_ids: JSON.stringify(endsOf(rows)),
+            count: rows.length,
+            station_id,
+            pathway_mode: mode,
+            ...offset,
+            offset: spotIconOffset(offset),
+          },
+        };
+      }),
+    },
     stacks: {
       type: 'FeatureCollection',
-      features: stacks.map(({ place, stop_ids, pathway_ids, count }) => ({
+      features: stacks.map(({ place, stop_ids, count }) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: places[place].at },
         properties: {
           station_id,
           stop_ids: JSON.stringify(stop_ids),
-          pathway_ids: JSON.stringify(pathway_ids),
           count,
         },
       })),
@@ -279,8 +338,8 @@ function push<K, V>(lists: Map<K, V[]>, key: K, value: V): void {
 
 /**
  * The ground blob of every station with at least one placed member, the lines
- * of every pathway whose two ends belong to the same station, and the stacks of
- * its places. Each feature carries its `station_id`. `resolve` defaults to `buildStopCoordResolver` over the same
+ * of every pathway whose two ends belong to the same station, and the icons and
+ * stacks of its places. Each feature carries its `station_id`. `resolve` defaults to `buildStopCoordResolver` over the same
  * rows; pass the one the stop layer uses so both agree.
  */
 export function buildStationInternals(
@@ -355,6 +414,7 @@ export function buildStationInternals(
 
   const ground: GeoJSON.Feature[] = [];
   const lines: StationInternalsData['pathways']['features'] = [];
+  const spots: StationInternalsData['spots']['features'] = [];
   const stacks: StationInternalsData['stacks']['features'] = [];
   for (const [station_id, placed] of nodes) {
     if (placed.size > (placed.has(station_id) ? 1 : 0)) {
@@ -367,25 +427,31 @@ export function buildStationInternals(
         });
       }
     }
+    const isGuess = (id: string) => !hasValidCoords(byId.get(id)!);
     const drawn = drawPathways(
       station_id,
-      placesOf(placed, (id) => !hasValidCoords(byId.get(id)!)),
+      placesOf(placed, isGuess),
       placed,
-      rowsOf.get(station_id) ?? []
+      rowsOf.get(station_id) ?? [],
+      (id) => Number(byId.get(id)!.location_type) === 3 && !isGuess(id)
     );
     lines.push(...drawn.pathways.features);
+    spots.push(...drawn.spots.features);
     stacks.push(...drawn.stacks.features);
   }
 
   return {
     ground: { type: 'FeatureCollection', features: ground },
     pathways: { type: 'FeatureCollection', features: lines },
+    spots: { type: 'FeatureCollection', features: spots },
     stacks: { type: 'FeatureCollection', features: stacks },
     platforms,
   };
 }
 
 const HOVERED = ['boolean', ['feature-state', 'hovered'], false];
+/** How strong the frame of an icon is that is only pointed at. */
+const HOVERED_FRAME = 0.6;
 const IS_MIXED = ['==', ['get', 'is_mixed'], true];
 
 /** A value per `pathway_mode`; an unknown mode gets that of a walkway. */
@@ -402,6 +468,55 @@ function byMode(
     value(PATHWAY_MODE_STYLES[1], 1),
   ] as unknown as ExpressionSpecification;
 }
+
+/** The icon of a line, or of a place, with its number of several. */
+const PATHWAY_ICON_IMAGE = [
+  'case',
+  IS_MIXED,
+  [
+    'concat',
+    PATHWAY_COUNT_IMAGE_PREFIX,
+    byMode(({ category }) => category),
+    '|',
+    ['get', 'count'],
+  ],
+  ['>', ['get', 'count'], 1],
+  [
+    'concat',
+    byMode(({ icon }) => `${PATHWAY_COUNT_IMAGE_PREFIX}${icon}|`),
+    ['get', 'count'],
+  ],
+  byMode(({ icon }) => icon),
+] as unknown as ExpressionSpecification;
+
+/** For the icons of `PathwaySpot`s in any layer: where and how large they are. */
+export const spotIconLayout = () => ({
+  'icon-offset': [
+    'array',
+    'number',
+    2,
+    ['get', 'offset'],
+  ] as unknown as ExpressionSpecification,
+  'icon-size': pathwayIconSize(),
+  'icon-allow-overlap': true,
+  'icon-ignore-placement': true,
+  'icon-padding': 0,
+});
+
+/** The image under such an icon that says a state, in a colour for it. */
+export const spotFrameImage = (
+  color: string | ExpressionSpecification,
+  more: number | ExpressionSpecification = SPOT_FRAME.normal
+) =>
+  [
+    'concat',
+    PATHWAY_FRAME_IMAGE_PREFIX,
+    color,
+    '|',
+    ['get', 'count'],
+    '|',
+    more,
+  ] as unknown as ExpressionSpecification;
 
 export interface StationInternalsOptions {
   /** Zoom band over which every station's internals fade in. */
@@ -420,6 +535,15 @@ export interface StationInternalsOptions {
   onTouched?: (stop_ids: readonly string[] | null) => void;
 }
 
+/** The line or the icon in its place that a pathway is in. */
+interface PathwayMark {
+  source: typeof PATHWAYS_SOURCE | typeof PATHWAY_SPOTS_SOURCE;
+  id: string;
+}
+
+const isSameMark = (a: PathwayMark | null, b: PathwayMark | null): boolean =>
+  a?.source === b?.source && a?.id === b?.id;
+
 /**
  * Owns the station-internals sources and layers. `addLayers` is idempotent
  * and is re-run after a style change, which drops them.
@@ -429,10 +553,9 @@ export class StationInternalsLayers {
   private expanded: string | null = null;
   private focusedPathway: string | null = null;
   private focusedStop: string | null = null;
-  /** What `focusedPathway` is drawn as: the id of a line, or a stack's stops. */
-  private focusedLine: string | null = null;
-  private focusedStack: string | null = null;
-  private hoveredLine: string | null = null;
+  /** What `focusedPathway` is drawn as. */
+  private focusedMark: PathwayMark | null = null;
+  private hoveredMark: PathwayMark | null = null;
   private touched: Touched | null = null;
   private spotlit: Touched | null = null;
 
@@ -450,12 +573,15 @@ export class StationInternalsLayers {
       data.pathways
     );
     (
+      this.map.getSource(PATHWAY_SPOTS_SOURCE) as GeoJSONSource | undefined
+    )?.setData(data.spots);
+    (
       this.map.getSource(STATION_STACKS_SOURCE) as GeoJSONSource | undefined
     )?.setData(data.stacks);
     this.applyFocus();
     this.applyTouched();
     console.log(
-      `[StationInternals] ${data.ground.features.length} stations, ${data.pathways.features.length} pathway lines, ${data.stacks.features.length} stacks`
+      `[StationInternals] ${data.ground.features.length} stations, ${data.pathways.features.length} pathway lines, ${data.spots.features.length} pathway spots, ${data.stacks.features.length} stacks`
     );
   }
 
@@ -477,9 +603,16 @@ export class StationInternalsLayers {
         promoteId: 'pathway_id',
         buffer: PATHWAYS_TILE_BUFFER,
       });
-      this.markLine(this.focusedLine, { focused: true });
-      this.markLine(this.hoveredLine, { hovered: true });
     }
+    if (!this.map.getSource(PATHWAY_SPOTS_SOURCE)) {
+      this.map.addSource(PATHWAY_SPOTS_SOURCE, {
+        type: 'geojson',
+        data: this.data.spots,
+        promoteId: 'pathway_id',
+      });
+    }
+    this.mark(this.focusedMark, { focused: true });
+    this.mark(this.hoveredMark, { hovered: true });
     if (!this.map.getSource(STATION_STACKS_SOURCE)) {
       this.map.addSource(STATION_STACKS_SOURCE, {
         type: 'geojson',
@@ -492,6 +625,7 @@ export class StationInternalsLayers {
     if (this.options.clickable) {
       this.addClickAreaLayer();
     }
+    this.addSpotLayers();
     this.addStackLayer();
   }
 
@@ -510,19 +644,17 @@ export class StationInternalsLayers {
         this.map.setFilter(id, this.filterFor(id));
       }
     }
-    if (this.map.getLayer(STATION_STACKS_LAYER)) {
-      this.map.setLayerZoomRange(
-        STATION_STACKS_LAYER,
-        this.stackMinZoom(),
-        MAX_ZOOM
-      );
+    for (const id of [PATHWAY_SPOTS_LAYER, STATION_STACKS_LAYER]) {
+      if (this.map.getLayer(id)) {
+        this.map.setLayerZoomRange(id, this.stackMinZoom(), MAX_ZOOM);
+      }
     }
     this.applyOpacity();
   }
 
   /**
-   * Highlight the line that the row is in, or the stack it is inside, and dim
-   * what it does not touch.
+   * Highlight the line or the icon that the row is in, and dim what it does not
+   * touch.
    */
   setFocusedPathway(pathway_id: string | null): void {
     if (this.focusedPathway === pathway_id) {
@@ -533,13 +665,13 @@ export class StationInternalsLayers {
     this.applyTouched();
   }
 
-  /** Mark the line that the row is in as pointed at, here or elsewhere. */
+  /** Mark the line or the icon that the row is in as pointed at, here or elsewhere. */
   setHoveredPathway(pathway_id: string | null): void {
-    const line = pathway_id === null ? null : this.lineOf(pathway_id);
-    if (line !== this.hoveredLine) {
-      this.markLine(this.hoveredLine, { hovered: false });
-      this.hoveredLine = line;
-      this.markLine(line, { hovered: true });
+    const mark = this.markOf(pathway_id);
+    if (!isSameMark(mark, this.hoveredMark)) {
+      this.mark(this.hoveredMark, { hovered: false });
+      this.hoveredMark = mark;
+      this.mark(mark, { hovered: true });
     }
   }
 
@@ -567,12 +699,21 @@ export class StationInternalsLayers {
     }
   }
 
-  /** The id of the line that a row is in; null for one inside a stack. */
-  private lineOf(pathway_id: string): string | null {
-    const line = this.data.pathways.features.find(({ properties }) =>
-      (JSON.parse(properties.pathway_ids) as unknown[]).includes(pathway_id)
-    );
-    return line?.properties.pathway_id ?? null;
+  private markOf(pathway_id: string | null): PathwayMark | null {
+    if (pathway_id === null) {
+      return null;
+    }
+    const { pathways, spots } = this.data;
+    const holds = ({ properties }: { properties: { pathway_ids: string } }) =>
+      (JSON.parse(properties.pathway_ids) as unknown[]).includes(pathway_id);
+    const line = pathways.features.find(holds);
+    if (line) {
+      return { source: PATHWAYS_SOURCE, id: line.properties.pathway_id };
+    }
+    const spot = spots.features.find(holds);
+    return spot
+      ? { source: PATHWAY_SPOTS_SOURCE, id: spot.properties.pathway_id }
+      : null;
   }
 
   /** Run again after new data, as `applyFocus`. */
@@ -595,69 +736,40 @@ export class StationInternalsLayers {
   }
 
   private touchedBy(open: OpenObject): Touched | null {
-    const { pathways, stacks, platforms } = this.data;
-    const isStation = pathways.features.some(
+    const { pathways, spots, platforms } = this.data;
+    const drawn = [...pathways.features, ...spots.features];
+    const isStation = drawn.some(
       ({ properties }) => properties.station_id === open.id
     );
     if (open.type === 'stop' && isStation) {
       return null;
     }
-    const ways = [...pathways.features, ...stacks.features].map(
-      ({ properties: { stop_ids, pathway_ids } }) => ({
-        stop_ids: JSON.parse(stop_ids) as string[],
-        pathway_ids: JSON.parse(pathway_ids) as string[],
-      })
-    );
-    return touchedBy(
-      open,
-      // A place with several nodes and no pathway between them joins nothing.
-      ways.filter(({ pathway_ids }) => pathway_ids.length),
-      (id) => [
-        ...(platforms[id] ? [platforms[id]] : []),
-        ...Object.keys(platforms).filter((area) => platforms[area] === id),
-      ]
-    );
+    const ways = drawn.map(({ properties: { stop_ids, pathway_ids } }) => ({
+      stop_ids: JSON.parse(stop_ids) as string[],
+      pathway_ids: JSON.parse(pathway_ids) as string[],
+    }));
+    return touchedBy(open, ways, (id) => [
+      ...(platforms[id] ? [platforms[id]] : []),
+      ...Object.keys(platforms).filter((area) => platforms[area] === id),
+    ]);
   }
 
   /** Run again after new data, where the row can be drawn as something else. */
   private applyFocus(): void {
-    const { stacks } = this.data;
-    const holds = ({ properties }: { properties: { pathway_ids: string } }) =>
-      (JSON.parse(properties.pathway_ids) as unknown[]).includes(
-        this.focusedPathway
-      );
-    const { focusedPathway } = this;
-    const lineId = focusedPathway === null ? null : this.lineOf(focusedPathway);
-    const stack =
-      focusedPathway !== null && lineId === null
-        ? stacks.features.find(holds)
-        : undefined;
-    if (lineId !== this.focusedLine) {
-      this.markLine(this.focusedLine, { focused: false });
-      this.focusedLine = lineId;
-      this.markLine(lineId, { focused: true });
-    }
-    const stackId = stack?.properties.stop_ids ?? null;
-    if (stackId !== this.focusedStack) {
-      this.focusedStack = stackId;
-      if (this.map.getLayer(STATION_STACKS_LAYER)) {
-        for (const [name, value] of Object.entries(this.stackFocusLayout())) {
-          this.map.setLayoutProperty(
-            STATION_STACKS_LAYER,
-            name as keyof ReturnType<typeof this.stackFocusLayout>,
-            value
-          );
-        }
-      }
+    const mark = this.markOf(this.focusedPathway);
+    if (!isSameMark(mark, this.focusedMark)) {
+      this.mark(this.focusedMark, { focused: false });
+      this.focusedMark = mark;
+      this.mark(mark, { focused: true });
     }
   }
 
-  private markLine(
-    id: string | null,
+  private mark(
+    mark: PathwayMark | null,
     state: { focused: boolean } | { hovered: boolean }
   ): void {
-    if (id !== null && this.map.getSource(PATHWAYS_SOURCE)) {
-      this.map.setFeatureState({ source: PATHWAYS_SOURCE, id }, state);
+    if (mark && this.map.getSource(mark.source)) {
+      this.map.setFeatureState({ ...mark }, state);
     }
   }
 
@@ -671,6 +783,7 @@ export class StationInternalsLayers {
     for (const id of [
       STATION_GROUND_SOURCE,
       PATHWAYS_SOURCE,
+      PATHWAY_SPOTS_SOURCE,
       STATION_STACKS_SOURCE,
     ]) {
       if (this.map.getSource(id)) {
@@ -698,10 +811,10 @@ export class StationInternalsLayers {
     ] as unknown as ExpressionSpecification;
   }
 
-  /** `full` for the lines or the stacks that are touched, less for the rest. */
+  /** `full` for those that are touched, less for the rest. */
   private dim(
     full: number,
-    of: 'lines' | 'stacks' = 'lines',
+    of: 'lines' | 'spots' | 'stacks' = 'lines',
     faded = full * FADED
   ): number | ExpressionSpecification {
     const { touched, data } = this;
@@ -714,21 +827,23 @@ export class StationInternalsLayers {
         full,
       ] as unknown as ExpressionSpecification;
     }
-    const own = of === 'lines' ? touched.pathway_ids : touched.stop_ids;
-    const list = of === 'lines' ? 'pathway_ids' : 'stop_ids';
-    const features: Array<{ properties: PathwayLine | StationStack }> =
-      of === 'lines' ? data.pathways.features : data.stacks.features;
-    const lit = features.flatMap(({ properties }) =>
-      (JSON.parse(properties[list]) as string[]).some((id) => own.has(id))
-        ? [properties[list]]
-        : []
+    const isStack = of === 'stacks';
+    const own = isStack ? touched.stop_ids : touched.pathway_ids;
+    const list = isStack ? 'stop_ids' : 'pathway_ids';
+    const lists = isStack
+      ? data.stacks.features.map(({ properties }) => properties.stop_ids)
+      : data[of === 'spots' ? 'spots' : 'pathways'].features.map(
+          ({ properties }) => properties.pathway_ids
+        );
+    const lit = lists.filter((ids) =>
+      (JSON.parse(ids) as string[]).some((id) => own.has(id))
     );
     return [
       'case',
       [
         'any',
         ['in', ['get', list], ['literal', lit]],
-        ...(of === 'lines' ? [HOVERED] : []),
+        ...(isStack ? [] : [HOVERED]),
       ],
       full,
       faded,
@@ -788,6 +903,7 @@ export class StationInternalsLayers {
       [PATHWAYS_ARROWS_LAYER, 'icon-opacity', this.dim(1)],
       [PATHWAYS_ICONS_LAYER, 'icon-opacity', this.dim(1)],
       [PATHWAYS_CLICKAREA_LAYER, 'line-width', HIT_PX],
+      [PATHWAY_SPOTS_LAYER, 'icon-opacity', this.dim(1, 'spots')],
       [STATION_STACKS_LAYER, 'icon-opacity', this.dim(1, 'stacks')],
     ];
   }
@@ -967,24 +1083,7 @@ export class StationInternalsLayers {
         source: PATHWAYS_SOURCE,
         ...this.withFilter(PATHWAYS_ICONS_LAYER),
         layout: {
-          'icon-image': [
-            'case',
-            IS_MIXED,
-            [
-              'concat',
-              PATHWAY_COUNT_IMAGE_PREFIX,
-              byMode(({ category }) => category),
-              '|',
-              ['get', 'count'],
-            ],
-            ['>', ['get', 'count'], 1],
-            [
-              'concat',
-              byMode(({ icon }) => `${PATHWAY_COUNT_IMAGE_PREFIX}${icon}|`),
-              ['get', 'count'],
-            ],
-            byMode(({ icon }) => icon),
-          ] as unknown as ExpressionSpecification,
+          'icon-image': PATHWAY_ICON_IMAGE,
           'symbol-placement': 'line-center',
           // All of them, however crowded: an icon that is missing looks like a
           // pathway that is.
@@ -1021,30 +1120,44 @@ export class StationInternalsLayers {
     );
   }
 
-  /** The focused badge in the accent colour, and placed before all others. */
-  private stackFocusLayout() {
-    const byFocus = (focused: () => unknown, other: unknown) =>
-      this.focusedStack === null
-        ? other
-        : [
-            'case',
-            ['==', ['get', 'stop_ids'], this.focusedStack],
-            focused(),
-            other,
-          ];
-    return {
-      'icon-image': [
-        'concat',
-        STACK_IMAGE_PREFIX,
-        byFocus(() => mapAccent(this.map), PATHWAY_ICON_INK),
-        '|',
-        ['get', 'count'],
-      ] as unknown as ExpressionSpecification,
-      'symbol-sort-key': byFocus(
-        () => -1e6,
-        ['-', 0, ['get', 'count']]
-      ) as ExpressionSpecification,
-    };
+  /** On top of the stops, whose dots they can stand for. */
+  private addSpotLayers(): void {
+    if (this.map.getLayer(PATHWAY_SPOTS_LAYER)) {
+      return;
+    }
+    this.map.addLayer({
+      id: PATHWAY_SPOTS_FOCUS_LAYER,
+      type: 'symbol',
+      source: PATHWAY_SPOTS_SOURCE,
+      ...this.withFilter(PATHWAY_SPOTS_FOCUS_LAYER),
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': spotFrameImage(mapAccent(this.map)),
+      },
+      paint: {
+        'icon-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'focused'], false],
+          1,
+          HOVERED,
+          HOVERED_FRAME,
+          0,
+        ] as unknown as ExpressionSpecification,
+      },
+    });
+    this.map.addLayer({
+      id: PATHWAY_SPOTS_LAYER,
+      type: 'symbol',
+      source: PATHWAY_SPOTS_SOURCE,
+      minzoom: this.stackMinZoom(),
+      ...this.withFilter(PATHWAY_SPOTS_LAYER),
+      layout: {
+        ...spotIconLayout(),
+        'icon-image': PATHWAY_ICON_IMAGE,
+        'symbol-sort-key': byMode((_, mode) => pathwayIconRank(mode)),
+      },
+      paint: { 'icon-opacity': this.fade(this.dim(1, 'spots')) },
+    });
   }
 
   /** On top of the stops, where names make room for it. */
@@ -1059,7 +1172,16 @@ export class StationInternalsLayers {
       minzoom: this.stackMinZoom(),
       ...this.withFilter(STATION_STACKS_LAYER),
       layout: {
-        ...this.stackFocusLayout(),
+        'icon-image': [
+          'concat',
+          `${STACK_IMAGE_PREFIX}${PATHWAY_ICON_INK}|`,
+          ['get', 'count'],
+        ] as unknown as ExpressionSpecification,
+        'symbol-sort-key': [
+          '-',
+          0,
+          ['get', 'count'],
+        ] as unknown as ExpressionSpecification,
         'icon-offset': [
           'case',
           [

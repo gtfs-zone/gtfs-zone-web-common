@@ -2,7 +2,8 @@
 /**
  * Holds the invariants of the station internals: the ground blob clears every
  * node of its station by its radius; a pathway is drawn only between two nodes
- * of the same station; every such pathway is in exactly one line or one stack;
+ * of the same station; every such pathway is in exactly one line or one
+ * icon in its place;
  * one connection between two places is a line, two are a bowed line each and
  * more share one with their number; and any row can be focused by its id. Documented in src/map/station-hull.ts and
  * src/map/station-internals.ts.
@@ -15,6 +16,8 @@ import { roundedHull } from '../src/map/station-hull';
 import {
   PATHWAYS_ICONS_LAYER,
   PATHWAYS_SOURCE,
+  PATHWAY_SPOTS_LAYER,
+  PATHWAY_SPOTS_SOURCE,
   STATION_INTERNALS_LAYERS,
   STATION_STACKS_LAYER,
   StationInternalsLayers,
@@ -290,19 +293,22 @@ describe('lines and stacks', () => {
     assert.deepEqual(other.stacks, stacks);
   });
 
-  it('stacks a place with several nodes or a pathway to itself', () => {
-    const { stacks } = buildStationInternals(STATION, ROWS);
+  it('has an icon for the pathways of a place and a number for other nodes', () => {
+    const { spots, stacks } = buildStationInternals(STATION, ROWS);
     assert.deepEqual(
-      props(stacks).map(({ stop_ids, pathway_ids, count }) => [
+      props(spots).map(({ stop_ids, pathway_ids, count }) => [
         stop_ids,
         pathway_ids,
         count,
       ]),
       [
-        ['["a1","a2"]', '["lift"]', 2],
-        ['["b1","b2"]', '[]', 2],
+        ['["a1","a2"]', '["lift"]', 1],
         ['["c"]', '["self"]', 1],
       ]
+    );
+    assert.deepEqual(
+      props(stacks).map(({ stop_ids, count }) => [stop_ids, count]),
+      [['["b1","b2"]', 2]]
     );
   });
 
@@ -393,7 +399,7 @@ function fakeMap() {
       { source, id }: { source: string; id: string },
       state: { focused?: boolean; hovered?: boolean }
     ) => {
-      assert.equal(source, PATHWAYS_SOURCE);
+      assert.ok([PATHWAYS_SOURCE, PATHWAY_SPOTS_SOURCE].includes(source));
       const isHover = state.hovered !== undefined;
       const held = isHover ? hovered : focused;
       if (isHover ? state.hovered : state.focused) {
@@ -424,14 +430,11 @@ describe('StationInternalsLayers', () => {
     });
     internals.setData(buildStationInternals(STATION, ROWS));
     internals.addLayers();
-    const badge = () =>
-      JSON.stringify(fake.layers.get(STATION_STACKS_LAYER)!.layout);
-    return { ...fake, internals, badge, touched };
+    return { ...fake, internals, touched };
   };
-  const LIFT = JSON.stringify('["a1","a2"]');
 
-  it('focuses any row by its line or its stack', () => {
-    const { internals, focused, badge } = setUp();
+  it('focuses any row by its line or its icon', () => {
+    const { internals, focused } = setUp();
     internals.setData(
       buildStationInternals(STATION, [
         ...ROWS,
@@ -442,17 +445,15 @@ describe('StationInternalsLayers', () => {
     internals.setFocusedPathway('walk3');
     assert.deepEqual([...focused], ['stairs']);
     internals.setFocusedPathway('lift');
-    assert.deepEqual([...focused], []);
-    assert.ok(badge().includes(LIFT));
+    assert.deepEqual([...focused], ['lift']);
     internals.setFocusedPathway('way');
     assert.deepEqual([...focused], ['back']);
-    assert.ok(!badge().includes(LIFT));
     internals.setFocusedPathway(null);
     assert.deepEqual([...focused], []);
   });
 
   it('keeps the focus through new data and a style change', () => {
-    const { internals, layers, sources, focused, badge } = setUp();
+    const { internals, layers, sources, focused } = setUp();
     internals.setFocusedPathway('walk3');
     internals.setData(buildStationInternals(STATION, [ROWS[2], ROWS[4]]));
     assert.deepEqual([...focused], ['walk3']);
@@ -462,10 +463,11 @@ describe('StationInternalsLayers', () => {
     internals.addLayers();
     assert.deepEqual([...focused], ['walk3']);
     internals.setFocusedPathway('lift');
-    layers.clear();
-    sources.clear();
+    for (const lost of [layers, sources, focused]) {
+      lost.clear();
+    }
     internals.addLayers();
-    assert.ok(badge().includes(LIFT));
+    assert.deepEqual([...focused], ['lift']);
   });
 
   it('dims what an open stop or pathway does not touch, if anything is left', () => {
@@ -479,6 +481,7 @@ describe('StationInternalsLayers', () => {
       'pathways-core',
       'pathways-arrows',
       PATHWAYS_ICONS_LAYER,
+      PATHWAY_SPOTS_LAYER,
       STATION_STACKS_LAYER,
     ];
     internals.setFocusedStop('a2');
@@ -538,6 +541,8 @@ describe('StationInternalsLayers', () => {
     internals.setHoveredPathway('walk3');
     assert.deepEqual([...hovered], ['stairs']);
     internals.setHoveredPathway('lift');
+    assert.deepEqual([...hovered], ['lift']);
+    internals.setHoveredPathway(null);
     assert.deepEqual([...hovered], []);
   });
 

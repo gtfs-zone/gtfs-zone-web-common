@@ -198,6 +198,17 @@ export function badgeShapes(
   };
 }
 
+/** What goes under such a badge to say a state, `more` wider on every side. */
+export const frameShapes = (
+  color: string,
+  count: number,
+  more: number
+): { width: number; height: number; shapes: Shape[] } => {
+  const [width, height] = [pathwayWidth(count) + 2 * more, GRID + 2 * more];
+  const d = roundedBox([0, 0, width, height], PATHWAY_BADGE.edge + more);
+  return { width, height, shapes: [{ d, fill: color }] };
+};
+
 export function pathwayShapes(
   mode: string | number | undefined,
   look: Pick<GroundColors, 'edge'>,

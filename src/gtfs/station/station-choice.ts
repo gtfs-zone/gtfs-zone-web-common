@@ -10,7 +10,11 @@ import {
   showOptionPickerModal,
   type OptionPickerItem,
 } from '../../ui/option-picker';
-import { pathwayConnections } from '../pathway-connections';
+import {
+  pathwayConnections,
+  type ConnectedRow,
+  type PathwayConnection,
+} from '../pathway-connections';
 import { stopRowIcon } from '../stop-mark';
 import { modeName } from './station-labels';
 import type { StationTarget } from './station-views';
@@ -66,10 +70,25 @@ function pathwayEnds<T extends StationTarget>(
   };
 }
 
+/** Whether a pathway starts and ends at one place, where each row counts. */
+function isOnSpot<T extends StationTarget>(
+  { from_stop_id, to_stop_id }: Row,
+  { stop }: ChoiceLookup<T>
+): boolean {
+  const [from, to] = [from_stop_id, to_stop_id].map((id) => {
+    const { stop_lat = '', stop_lon = '' } = stop(id) ?? {};
+    return stop_lat !== '' && stop_lon !== ''
+      ? [Number(stop_lat), Number(stop_lon)].join()
+      : id;
+  });
+  return from === to;
+}
+
 /**
  * The picker's options; each `value` is the index of its target. The two rows of
  * one connection are one option, which stands for the row that has a mark or
- * else the first: its page links to the other.
+ * else the first: its page links to the other. At one place they are two, as the
+ * number in their icon says.
  */
 export function choiceOptions<T extends StationTarget>(
   targets: readonly T[],
@@ -81,8 +100,18 @@ export function choiceOptions<T extends StationTarget>(
     index,
     row: lookup.row(target) ?? ({} as Row),
   }));
+  type Found = (typeof found)[number];
+  const waysOf = <R extends ConnectedRow & { item: Found }>(rows: R[]) => {
+    const [own, others] = [true, false].map((onSpot) =>
+      rows.filter(({ item }) => isOnSpot(item.row, lookup) === onSpot)
+    );
+    return [
+      ...own.map((row): PathwayConnection<R> => ({ row, back: null })),
+      ...pathwayConnections(others),
+    ];
+  };
   const ways = [false, true].flatMap((removed) =>
-    pathwayConnections(
+    waysOf(
       found
         .filter(({ target }) => target.table === 'pathways')
         .filter(({ target }) => !!target.removed === removed)

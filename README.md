@@ -365,7 +365,7 @@ and `hidden` and `flex` on it.
 - `ring` is the colours of the station's lines and `badges` the lines beside its
   name, both of its `StopMarker`.
 - `overlay` (`diagram-overlay.ts`) is what the host marks over the layers, as its
-  own layers do on the map: stops, lines and numbers in a colour with a sign, each
+  own layers do on the map: stops, lines, icons and numbers in a colour with a sign, each
   with the rows that a click on it means. It says nothing of why. `extra` has
   places that the rows do not, such as those of removed stops. The graph shows
   none of it.
@@ -383,7 +383,7 @@ How it is made, for whoever changes it:
   and their selected, hovered and faded states come from `marks/` too, in the
   sizes the map has at zoom 18 (`diagram-svg.ts`). The rules are shared code, so
   that neither view can have its own: `joinPlaces` in `places.ts` (what is one
-  line, and what is a number at a place), `touchedBy` in `touching.ts` (what stays at full strength
+  line, and what is an icon or a number at a place), `touchedBy` in `touching.ts` (what stays at full strength
   while something is open) and `stopLabel` in `gtfs/stop-markers` (what a stop is
   called, and which have a name). The graph names every node, so there a node
   without a label falls back to `stopName`.
@@ -396,7 +396,11 @@ How it is made, for whoever changes it:
   position of the map, guesses included (`gtfs/stop-coords`). `layersLayout` adds
   the station itself, on its level or else on the highest plate.
 - `diagram-lines.ts` joins the nodes of each level to places, by the rule of the
-  map: a number where the feed gives several stops equal coordinates.
+  map: only stops that the feed gives equal coordinates share a place. A pathway
+  that starts and ends at one place has no line, so its icon is there, one per
+  mode with the number of its rows. It stands for the generic nodes that it joins;
+  any other stop keeps its marker, with a number from two on, and the icons are
+  below it.
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from
   the lowest up is right from any side; what stands between two plates is cut at
@@ -407,8 +411,8 @@ How it is made, for whoever changes it:
   is painted, what it holds and the `Thing` it stands for, so a drag builds no new
   drawing; labels are placed again when it ends. `pieceAt` in `diagram-hit.ts`
   finds what is at a point. The svg over the canvas takes the pointer and has a
-  `rect` for each node, number and level name, for the keyboard and readers only: there is
-  no element for a pathway or a shape. The graph is SVG.
+  `rect` for each node, number, icon in its place and level name, for the keyboard and readers only: there is
+  no element for a pathway with a line or a shape. The graph is SVG.
 - A pathway is one `Thing` (`diagram-thing.ts`): its line, its icon or number and
   its arrow light up together, whichever is pointed at, here and on the map.
 - The cursor is the pointer only on what a click opens, by the same `Thing` as the
@@ -482,7 +486,7 @@ pane.show({ station_id, kind, rows, key, focus, ring, shapes, notice });
 - `map/station-click.ts`: `stationClickAt(map, point, stops.clickLayer)` gives the
   rows that a click on the map means, as `onOpen` does for a drawing: a stop on
   its marker with any others on the very same spot, else the nearest line, all rows
-  of a badge or a shared line. A host with layers of its own over the station's passes them as an overlay.
+  of an icon in its place or a shared line, or the stops of a number. A host with layers of its own over the station's passes them as an overlay.
 - `gtfs/station/station-choice.ts`: `chooseTarget(targets, lookup)` lets the reader
   pick one of several, and answers at once for one.
 - On the map, `StationInternalsLayers` marks and fades by `setFocusedPathway`,
@@ -620,8 +624,8 @@ map, in lists and keys and in the station diagram. It imports neither MapLibre
 nor the DOM.
 
 - A mark is, from outside in: a pale edge, an ink outline, a flat inside, an ink
-  glyph. A place is round. A pathway is a rounded square on its line, and wider
-  with the number of connections. A generic node is a plain dot, a boarding area
+  glyph. A place is round. A pathway is a rounded square on its line, or on its
+  place where it has none, and wider with a number of several. A generic node is a plain dot, a boarding area
   is half filled, and a stop without a location of its own has a dashed outline.
 - A line is a core in a casing of a pixel a side, both at full opacity. A dashed
   line has no casing, and a colour that holds by itself.
