@@ -936,8 +936,8 @@ export function layersScene(
         pathwayIconRank(a.mode) - pathwayIconRank(b.mode)
     )
     .map((spot: DrawnSpot): Piece => {
-      const { node, rows: own, mode, offset } = spot;
-      const count = own.length;
+      const { node, connections, mode, offset } = spot;
+      const count = connections.length;
       const { x: right, y: down } = spotPixels(offset);
       const at = (seen: Sight) => {
         const { x, y } = seen.at(spots.get(node)!);
@@ -953,7 +953,7 @@ export function layersScene(
       iconRoom.take(
         boxAround({ x: x / zoom, y: y / zoom }, iconWidth(count) / zoom, icon)
       );
-      const thing = pathwayThing(own.map((row) => ({ row, back: null })));
+      const thing = pathwayThing(connections);
       const isOpen = isFocused(spot);
       const label = escapeHtml(thing.tip.replaceAll('\n', ', '));
       button(

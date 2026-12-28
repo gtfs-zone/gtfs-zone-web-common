@@ -71,7 +71,7 @@ The public surface, the app shell and the four edits a consumer needs are in
   the rarer kinds on top (`pathwayIconRank`). A way published once per direction is one connection, except for
   escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
   this). A pathway that ends where it starts is in an icon below the marker of its
-  place, one per mode. Every row is in one line or one such icon
+  place, one per mode with the number of its connections. Every row is in one line or one such icon
   (`pathway_ids`), and every stop has its marker, in a number from two at one
   place on, so a click can always reach both. An icon never stands for a stop
   (`tests/station-reach.test.ts`). Stops are one place only where

@@ -215,7 +215,14 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
   const meantBy = (feature: MapGeoJSONFeature): T[] => {
     const rows = rowsIn(feature);
     const isGoneOneWay = !!rows[0]?.removed !== !!rows[1]?.removed;
-    if (feature.properties.count !== 1 || rows.length !== 2 || isGoneOneWay) {
+    // An icon in its place has no nearer end: its rows are one entry of the list.
+    const isSpot = feature.geometry.type === 'Point';
+    if (
+      isSpot ||
+      feature.properties.count !== 1 ||
+      rows.length !== 2 ||
+      isGoneOneWay
+    ) {
       return rows;
     }
     const only = overlay?.onlyKeyOf(feature.properties) ?? null;

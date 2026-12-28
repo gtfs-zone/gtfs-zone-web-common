@@ -12,6 +12,7 @@ import { pieceAt } from '../src/gtfs/station/diagram-hit';
 import { layersScene } from '../src/gtfs/station/diagram-layers';
 import { layersLayout } from '../src/gtfs/station/diagram-layout';
 import { sightOf } from '../src/gtfs/station/diagram-look';
+import { rowsOfLine } from '../src/gtfs/pathway-connections';
 import { joinPlaces } from '../src/gtfs/station/places';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
 import { buildGraph } from '../src/gtfs/station/station-graph';
@@ -89,11 +90,9 @@ test('every stop of a place is alone there or in its number, whatever joins it',
     });
     const rows = [
       ...pairs.flatMap(({ lines }) =>
-        lines.flatMap(({ connections }) =>
-          connections.flatMap(({ row, back }) => (back ? [row, back] : [row]))
-        )
+        lines.flatMap(({ connections }) => rowsOfLine(connections))
       ),
-      ...spots.flatMap((spot) => spot.rows),
+      ...spots.flatMap((spot) => rowsOfLine(spot.connections)),
     ];
     expect(rows.map(({ pathway_id }) => pathway_id).sort()).toEqual(
       pathways.map(({ pathway_id }) => pathway_id).sort()

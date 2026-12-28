@@ -63,6 +63,18 @@ describe('what a click means', () => {
     expect(keys(at(0))).toEqual(['stops:A']);
   });
 
+  it('leaves the directions of an icon to the list, which has them as one', () => {
+    const icon: At = [
+      { stop_ids: '["A","B"]', pathway_ids: '["UP","DOWN"]', count: 1 },
+      0,
+      0,
+    ];
+    expect(keys(mapWith({ 'pathway-spots': [icon] }))).toEqual([
+      'pathways:UP',
+      'pathways:DOWN',
+    ]);
+  });
+
   it('is every stop on the spot of the topmost, once, and no neighbour', () => {
     const map = mapWith({
       'stops-clickarea': [

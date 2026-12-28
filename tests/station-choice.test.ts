@@ -90,7 +90,7 @@ describe('the list', () => {
     expect(options.map(({ value }) => value).sort()).toEqual(['0', '1']);
   });
 
-  it('has an entry for each direction at one place, as its icon counts them', () => {
+  it('has the directions at one place as one, as its icon counts them', async () => {
     const at = { stop_lat: '1.0', stop_lon: '2' };
     const stops: typeof STOPS = {
       N1: { ...STOPS.N1, ...at },
@@ -100,21 +100,34 @@ describe('the list', () => {
       up: way('N1', 'N2', '5'),
       down: way('N2', 'N1', '5'),
     };
-    const options = choiceOptions(targets('pathways', 'up', 'down'), {
+    const here = {
       ...lookup,
-      row: ({ key }) => rows[key],
-      stop: (id) => stops[id],
-    });
+      row: ({ key }: StationTarget) => rows[key],
+      stop: (id: string) => stops[id],
+    };
+    const both = targets('pathways', 'up', 'down');
+    const options = choiceOptions(both, here);
     expect(options.map(({ primary, detail }) => [primary, detail])).toEqual([
-      ['N1 \u2192 N2', 'up \u00b7 Street \u2192 Tracks'],
-      ['N2 \u2192 N1', 'down \u00b7 Tracks \u2192 Street'],
+      ['N2 \u2194 N1', 'down, up \u00b7 Tracks \u2194 Street'],
     ]);
+    expect(await chooseTarget(both, here)).toEqual(both[1]);
   });
 
   it('keeps a removed direction apart from the one still there', () => {
     const [a, c] = targets('pathways', 'a', 'c');
     const gone = { ...c, removed: true };
     expect(choiceOptions([a, gone], lookup)).toHaveLength(2);
+  });
+
+  it('has an entry for each removed direction, whose page has no switch', () => {
+    const gone = targets('pathways', 'a', 'c').map((target) => ({
+      ...target,
+      removed: true,
+    }));
+    expect(choiceOptions(gone, lookup).map(({ value }) => value)).toEqual([
+      '0',
+      '1',
+    ]);
   });
 
   it('opens the only entry without asking', async () => {

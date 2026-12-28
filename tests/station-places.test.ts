@@ -1,6 +1,6 @@
 /**
  * Pathways that start and end at one place have an icon there per mode, with the
- * number of their rows, below the marker that every stop keeps, and stops have
+ * number of their connections (AGENTS.md, Architecture), below the marker that every stop keeps, and stops have
  * their number from two on (src/gtfs/station/places.ts). The map and the layers
  * both ask here.
  */
@@ -22,7 +22,11 @@ const at = (stop_ids: string[], ...rows: ReturnType<typeof row>[]) => {
   return {
     icons: spots.map((spot) => [
       spot.mode,
-      spot.rows.map(({ pathway_id }) => pathway_id),
+      spot.connections.map(({ row, back }) =>
+        [row, ...(back ? [back] : [])]
+          .map(({ pathway_id }) => pathway_id)
+          .join()
+      ),
     ]),
     offsets: spots.map(({ offset }) => offset),
     numbers: stacks.map(({ stop_ids, count }) => [stop_ids, count]),
@@ -48,7 +52,7 @@ describe('one place', () => {
   it('has one icon per mode, whichever stops its rows join', () => {
     const { icons, numbers } = at(
       ['n1', 'n2', 'n3'],
-      row('b', 'n2', 'n1', '5'),
+      row('b', 'n2', 'n3', '5'),
       row('a', 'n1', 'n2', '5'),
       row('c', 'n3', 'n1', '5'),
       row('w', 'n3', 'n3', '')
@@ -58,6 +62,18 @@ describe('one place', () => {
       [5, ['a', 'b', 'c']],
     ]);
     expect(numbers).toEqual([[['n1', 'n2', 'n3'], 3]]);
+  });
+
+  it('counts the two directions of a way once, but every escalator', () => {
+    const upAndDown = (mode: string) =>
+      at(
+        ['n1', 'n2', 'n3'],
+        row('up', 'n1', 'n2', mode),
+        row('down', 'n2', 'n1', mode),
+        row('other', 'n2', 'n3', mode)
+      ).icons;
+    expect(upAndDown('5')).toEqual([[5, ['down,up', 'other']]]);
+    expect(upAndDown('4')).toEqual([[4, ['down', 'other', 'up']]]);
   });
 
   it('has no number for one stop, nor for the station with one', () => {

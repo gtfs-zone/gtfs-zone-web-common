@@ -188,7 +188,7 @@ export interface PathwaySpot extends SpotOffset {
   /** JSON arrays, sorted, as in a line. */
   pathway_ids: string;
   stop_ids: string;
-  /** Of its rows, each of which is a choice of its own. */
+  /** Connections, as in a line. */
   count: number;
   station_id: string;
   pathway_mode: number;
@@ -288,7 +288,8 @@ function drawPathways(
     pathways: { type: 'FeatureCollection', features: lines },
     spots: {
       type: 'FeatureCollection',
-      features: spots.map(({ place, mode, rows, offset }) => {
+      features: spots.map(({ place, mode, connections, offset }) => {
+        const rows = rowsOfLine(connections);
         const ids = sortedIds(rows);
         return {
           type: 'Feature',
@@ -297,7 +298,7 @@ function drawPathways(
             pathway_id: ids[0],
             pathway_ids: JSON.stringify(ids),
             stop_ids: JSON.stringify(endsOf(rows)),
-            count: rows.length,
+            count: connections.length,
             station_id,
             pathway_mode: mode,
             ...offset,

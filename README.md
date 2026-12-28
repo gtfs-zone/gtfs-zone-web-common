@@ -398,7 +398,7 @@ How it is made, for whoever changes it:
 - `diagram-lines.ts` joins the nodes of each level to places, by the rule of the
   map: only stops that the feed gives equal coordinates share a place. A pathway
   that starts and ends at one place has no line, so its icon is there, one per
-  mode with the number of its rows, below the marker. An icon never stands for a
+  mode with the number of its connections, below the marker. An icon never stands for a
   stop: each keeps its marker, with a number from two on that lists them.
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from

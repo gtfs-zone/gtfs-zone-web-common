@@ -9,7 +9,6 @@ import { pathwayIds, rowsOfLine, sharedMode } from '../pathway-connections';
 import type { PlacedNode, StationLayout } from './diagram-layout';
 import { joinPlaces, type SpotOffset } from './places';
 import type { Connection, StationGraph } from './station-graph';
-import type { PathwayRow } from './station-rows';
 import type { Way } from './touching';
 
 export interface DrawnLine {
@@ -32,7 +31,7 @@ export interface DrawnLine {
 export interface DrawnSpot {
   /** One of the stops there. */
   node: PlacedNode;
-  rows: PathwayRow[];
+  connections: Connection[];
   pathway_ids: string[];
   mode: string;
   offset: SpotOffset;
@@ -100,10 +99,10 @@ export function joinedIn(graph: StationGraph, layout: StationLayout): Joined {
         };
       })
     ),
-    spots: spots.map(({ mode, rows, offset }) => ({
-      node: nodes.get(rows[0].from_stop_id)!,
-      rows,
-      pathway_ids: pathwayIds(rows),
+    spots: spots.map(({ mode, connections, offset }) => ({
+      node: nodes.get(connections[0].row.from_stop_id)!,
+      connections,
+      pathway_ids: pathwayIds(rowsOfLine(connections)),
       mode: String(mode),
       offset,
     })),
@@ -128,16 +127,11 @@ export function asideOf(
 }
 
 /** What `touchedBy` asks for, as on the map. */
-export const waysIn = ({ lines, spots }: Joined): Way[] => [
-  ...lines.map(({ connections, pathway_ids }) => ({
+export const waysIn = ({ lines, spots }: Joined): Way[] =>
+  [...lines, ...spots].map(({ connections, pathway_ids }) => ({
     stop_ids: rowsOfLine(connections).flatMap((row) => [
       row.from_stop_id,
       row.to_stop_id,
     ]),
     pathway_ids,
-  })),
-  ...spots.map(({ rows, pathway_ids }) => ({
-    stop_ids: rows.flatMap((row) => [row.from_stop_id, row.to_stop_id]),
-    pathway_ids,
-  })),
-];
+  }));

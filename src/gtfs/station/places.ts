@@ -38,14 +38,15 @@ export interface SpotOffset {
 
 /**
  * The pathways of one mode that start and end at one place, whichever of its
- * stops they join: an icon with their number, since there is no line to draw.
+ * stops they join: an icon with the number of their connections, since there is
+ * no line to draw.
  */
 export interface PlaceSpot<R> {
   /** Index of the place. */
   place: number;
   mode: number;
-  /** Sorted by id. */
-  rows: R[];
+  /** Sorted by the id of their first rows. */
+  connections: PathwayConnection<R>[];
   offset: SpotOffset;
 }
 
@@ -138,13 +139,15 @@ export function joinPlaces<R extends ConnectedRow>(
     for (const row of within.sort(byId)) {
       modes.set(modeOf(row), [...(modes.get(modeOf(row)) ?? []), row]);
     }
-    const icons = [...modes].sort(([a], [b]) => a - b);
+    const icons = [...modes]
+      .sort(([a], [b]) => a - b)
+      .map(([mode, own]) => ({ mode, connections: pathwayConnections(own) }));
     const offsets = spotOffsets(
-      icons.map(([, own]) => own.length),
+      icons.map(({ connections }) => connections.length),
       places[place].stop_ids.includes(station_id) ? 'station' : 'stop'
     );
-    icons.forEach(([mode, own], i) =>
-      spots.push({ place, mode, rows: own, offset: offsets[i] })
+    icons.forEach((icon, i) =>
+      spots.push({ place, ...icon, offset: offsets[i] })
     );
   }
   return {

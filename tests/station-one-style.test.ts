@@ -113,6 +113,32 @@ test('every node is where the map has it, a guess too', () => {
   }
 });
 
+test('both directions of a lift at one place are one icon without a number', () => {
+  const lift = {
+    ...ROWS.pathways.find((p) => p.pathway_id === 'ab')!,
+    pathway_mode: '5',
+    is_bidirectional: '0',
+  };
+  const pathways = [
+    { ...lift, pathway_id: 'up' },
+    {
+      ...lift,
+      pathway_id: 'down',
+      from_stop_id: lift.to_stop_id,
+      to_stop_id: lift.from_stop_id,
+    },
+  ];
+  const { spots } = buildStationInternals(ROWS.stops, pathways);
+  expect(
+    spots.features.map(({ properties: p }) => [p.pathway_ids, p.count])
+  ).toEqual([['["down","up"]', 1]]);
+  const own = buildGraph({ ...ROWS, pathways });
+  const joined = joinedIn(own, layersLayout(own, null));
+  expect(
+    joined.spots.map((p) => [p.pathway_ids, p.connections.length])
+  ).toEqual([[['down', 'up'], 1]]);
+});
+
 test('only equal coordinates are one place: of all levels, or of each', () => {
   const { spots, stacks } = buildStationInternals(ROWS.stops, ROWS.pathways);
   expect(stacks.features.map((f) => f.properties.stop_ids)).toEqual([
