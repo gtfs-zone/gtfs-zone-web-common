@@ -104,8 +104,8 @@ export interface Piece {
   isPlate?: boolean;
   /** A stop's mark in the host's overlay, for the pointer as a node. */
   isStop?: boolean;
-  /** A pathway's icon that stands for the stops under it. */
-  isOnStops?: boolean;
+  /** An icon in the host's overlay, which is over the stops of the station. */
+  isOverStops?: boolean;
   paint(pen: Pen, seen: Sight, isHovered: boolean): void;
   /**
    * Whether a point of the pane is on it; without it nothing is. `near` is beside

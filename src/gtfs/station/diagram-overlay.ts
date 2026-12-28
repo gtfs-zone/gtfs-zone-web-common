@@ -291,8 +291,6 @@ export function overlayPieces(
     }
   }
 
-  const spotIcons: Piece[] = [];
-  const spotSigns: Piece[] = [];
   for (const spot of spots) {
     const node = nodeOf(spot.stop_id);
     if (!node) {
@@ -307,11 +305,11 @@ export function overlayPieces(
     room.take(boxAround(at(made), wide, DIAGRAM_ICON_PX));
     for (const mark of [frameMark(count, spot), iconMark(mode, count, false)]) {
       const piece = markPiece(mark, own, alpha, at, 0);
-      spotIcons.push({ ...piece, isOnStops: true });
+      icons.push({ ...piece, isOverStops: true });
     }
     const sign = signMark(spot.sign, OVERLAY.lineSign);
     const away = (wide - DIAGRAM_ICON_PX) / 2 + OVERLAY.lineSignAway;
-    spotSigns.push({
+    signs.push({
       thing: nothing,
       paint: (pen, seen) =>
         pen.mark(sign, moved(at(seen), away, -OVERLAY.lineSignAway), alpha),
@@ -351,10 +349,8 @@ export function overlayPieces(
     ...signs,
     ...moves,
     ...places,
-    ...spotIcons,
     ...labels,
     ...stopSigns,
-    ...spotSigns,
     ...numbers,
   ];
 }

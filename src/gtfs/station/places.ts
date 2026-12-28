@@ -49,7 +49,7 @@ export interface PlaceSpot<R> {
   offset: SpotOffset;
 }
 
-/** A place with several stops that no icon stands for. */
+/** A place with several stops. */
 export interface PlaceStack {
   /** Index of the place. */
   place: number;
@@ -63,12 +63,12 @@ export interface PlaceStack {
 }
 
 /**
- * Where the icons of a place go, by the numbers in them: side by side on it, or
- * below the marker that is there too.
+ * Where the icons of a place go, by the numbers in them: side by side, below the
+ * marker of its stops.
  */
 export function spotOffsets(
   counts: readonly number[],
-  marker: keyof typeof SPOT_ICONS.below | null
+  marker: keyof typeof SPOT_ICONS.below
 ): SpotOffset[] {
   const { gap, below } = SPOT_ICONS;
   const widths = counts.map(pathwayWidth);
@@ -77,7 +77,7 @@ export function spotOffsets(
   return widths.map((width) => {
     const x = left + width / 2;
     left += width + gap;
-    return { x, y: marker ? below[marker] : 0 };
+    return { x, y: below[marker] };
   });
 }
 
@@ -100,15 +100,14 @@ export const spotAfter = (
 });
 
 /**
+ * Every stop keeps its marker, whatever pathways are at its place.
+ *
  * @param rows a row with an end that is at none of the places is left out
- * @param isPlain whether a stop has no marker to keep where an icon of a pathway
- *   that it is an end of can stand for it
  */
 export function joinPlaces<R extends ConnectedRow>(
   station_id: string,
   places: ReadonlyArray<{ stop_ids: readonly string[] }>,
-  rows: readonly R[],
-  isPlain: (stop_id: string) => boolean
+  rows: readonly R[]
 ): { pairs: PlacePair<R>[]; spots: PlaceSpot<R>[]; stacks: PlaceStack[] } {
   const placeOf = new Map<string, number>();
   places.forEach(({ stop_ids }, index) =>
@@ -134,16 +133,7 @@ export function joinPlaces<R extends ConnectedRow>(
   const idOf = ({ pathway_id }: R) => String(pathway_id ?? '');
   const byId = (one: R, two: R) => (idOf(one) < idOf(two) ? -1 : 1);
   const spots: PlaceSpot<R>[] = [];
-  /** Of each place, the stops that keep their marker. */
-  const kept = places.map(({ stop_ids }) => [...stop_ids].sort());
   for (const [place, within] of inside) {
-    const ends = new Set(
-      within.flatMap(({ from_stop_id, to_stop_id }) => [
-        String(from_stop_id),
-        String(to_stop_id),
-      ])
-    );
-    kept[place] = kept[place].filter((id) => !ends.has(id) || !isPlain(id));
     const modes = new Map<number, R[]>();
     for (const row of within.sort(byId)) {
       modes.set(modeOf(row), [...(modes.get(modeOf(row)) ?? []), row]);
@@ -151,11 +141,7 @@ export function joinPlaces<R extends ConnectedRow>(
     const icons = [...modes].sort(([a], [b]) => a - b);
     const offsets = spotOffsets(
       icons.map(([, own]) => own.length),
-      kept[place].includes(station_id)
-        ? 'station'
-        : kept[place].length > 0
-          ? 'stop'
-          : null
+      places[place].stop_ids.includes(station_id) ? 'station' : 'stop'
     );
     icons.forEach(([mode, own], i) =>
       spots.push({ place, mode, rows: own, offset: offsets[i] })
@@ -177,7 +163,8 @@ export function joinPlaces<R extends ConnectedRow>(
       ),
     })),
     spots,
-    stacks: kept.flatMap((stop_ids, place) => {
+    stacks: places.flatMap((each, place) => {
+      const stop_ids = [...each.stop_ids].sort();
       const count = stop_ids.filter((stop_id) => stop_id !== station_id).length;
       return count > 1 ? [{ place, stop_ids, count }] : [];
     }),

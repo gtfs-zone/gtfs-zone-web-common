@@ -48,14 +48,19 @@ describe('what a click means', () => {
     expect(keys(map)).toEqual(['stops:A', 'stops:B']);
   });
 
-  it('is every pathway of an icon in its place, before the stops under it', () => {
-    const map = mapWith({
-      'pathway-spots': [
-        [{ stop_ids: '["A","B"]', pathway_ids: '["UP","DOWN"]' }, 0, 0],
-      ],
-      'stops-clickarea': [[{ stop_id: 'A' }, 0, 0]],
-    });
-    expect(keys(map)).toEqual(['pathways:UP', 'pathways:DOWN']);
+  it('is every pathway of an icon below its place, but a stop on its marker', () => {
+    const icon: At = [
+      { stop_ids: '["A","B"]', pathway_ids: '["UP","DOWN"]' },
+      0,
+      0,
+    ];
+    const at = (y: number) =>
+      mapWith({
+        'pathway-spots': [icon],
+        'stops-clickarea': [[{ stop_id: 'A' }, 0, y]],
+      });
+    expect(keys(at(-11))).toEqual(['pathways:UP', 'pathways:DOWN']);
+    expect(keys(at(0))).toEqual(['stops:A']);
   });
 
   it('is every stop on the spot of the topmost, once, and no neighbour', () => {
@@ -213,16 +218,13 @@ describe('what a click means', () => {
       expect(both({})).toEqual(['THERE']);
     });
 
-    it('is a stop of the host before an icon of the map, and after its own', () => {
-      const own = { 'own-stops': [[{ stop_id: 'A' }, 0, 0]] as At[] };
+    it('is the icon of the host before the stops and icons of the map', () => {
       const icon = (id: string): At[] => [[{ pathway_ids: `["${id}"]` }, 0, 0]];
-      const under = { ...own, 'pathway-spots': icon('P') };
-      expect(at(under)).toEqual(['A']);
-      const over = { ...under, 'own-spots': icon('OWN') };
-      expect(at(over)).toEqual(['OWN']);
-      const number: At[] = [[{ stop_ids: '["B"]' }, 0, 0]];
-      expect(at({ ...over, 'station-stacks': number })).toEqual(['OWN']);
-      expect(at({ ...over, 'own-stacks': number })).toEqual(['B']);
+      const both = { 'own-spots': icon('OWN'), 'pathway-spots': icon('P') };
+      expect(at(both)).toEqual(['OWN']);
+      const stop: At[] = [[{ stop_id: 'A' }, 0, 0]];
+      expect(at({ ...both, 'stops-clickarea': stop })).toEqual(['OWN']);
+      expect(at({ ...both, 'own-stops': stop })).toEqual(['A']);
     });
 
     it('keeps a row that is gone apart from the one still there', () => {

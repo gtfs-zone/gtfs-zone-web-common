@@ -293,7 +293,7 @@ describe('lines and stacks', () => {
     assert.deepEqual(other.stacks, stacks);
   });
 
-  it('has an icon for the pathways of a place and a number for other nodes', () => {
+  it('has an icon for the pathways of a place and a number for its nodes', () => {
     const { spots, stacks } = buildStationInternals(STATION, ROWS);
     assert.deepEqual(
       props(spots).map(({ stop_ids, pathway_ids, count }) => [
@@ -308,7 +308,10 @@ describe('lines and stacks', () => {
     );
     assert.deepEqual(
       props(stacks).map(({ stop_ids, count }) => [stop_ids, count]),
-      [['["b1","b2"]', 2]]
+      [
+        ['["a1","a2"]', 2],
+        ['["b1","b2"]', 2],
+      ]
     );
   });
 

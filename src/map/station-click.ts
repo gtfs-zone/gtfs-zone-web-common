@@ -1,7 +1,8 @@
 /**
  * What a click or the pointer means at a station's insides. It can mean several
- * things: the stops of a number badge, the pathways of an icon in its place, the rows of a line that
- * pathways share, two lines too close to tell apart, or stops drawn on one spot.
+ * things: the stops of a number badge, the rows of an icon in its place or of a
+ * line that pathways share, two lines too close to tell apart, or stops drawn on
+ * one spot.
  * `gtfs/station/station-choice.ts` lets the reader pick one.
  */
 
@@ -162,12 +163,10 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
     ...(overlay?.rowsOf(properties) ?? []),
   ];
 
-  const [ownStack] = hits(map, point, overlay?.stacks);
-  const [ownSpot] = hits(map, point, overlay?.spots);
-  if (ownSpot && !ownStack) {
-    return { targets: rowsIn(ownSpot), isNear: false };
-  }
-  const stack = ownStack ?? hits(map, point, STATION_STACKS_LAYER)[0];
+  const [stack] = [
+    ...hits(map, point, overlay?.stacks),
+    ...hits(map, point, STATION_STACKS_LAYER),
+  ];
   if (stack) {
     const stops = idsOf(stack.properties, 'stop_ids');
     return {
@@ -196,13 +195,13 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
       return away(stop) <= stopMarkPx(kind, map.getZoom()) / 2 + 1;
     })
     .sort((a, b) => away(a) - away(b));
-  // The overlay's stops are over the icons of the map.
-  const isOnOverlay = onMarker.some(
+  // The host's icons are over the stops of the map, and under its own.
+  const [ownSpot] = hits(map, point, overlay?.spots);
+  const isOnOwnStop = onMarker.some(
     ({ feature }) => feature.layer?.id === overlay?.stops
   );
-  const [spot] = hits(map, point, PATHWAY_SPOTS_LAYER);
-  if (spot && !isOnOverlay) {
-    return { targets: rowsIn(spot), isNear: false };
+  if (ownSpot && !isOnOwnStop) {
+    return { targets: rowsIn(ownSpot), isNear: false };
   }
   if (onMarker.length > 0) {
     return { targets: stopsOnSpot(map, onMarker), isNear: false };
@@ -237,6 +236,7 @@ export function stationClickAt<T extends StationTarget = StationTarget>(
   };
   const [icon] = [
     ...iconsAt(overlay?.icons),
+    ...iconsAt(PATHWAY_SPOTS_LAYER),
     ...iconsAt(PATHWAYS_ICONS_LAYER),
     ...hits(map, point, PATHWAYS_ARROWS_LAYER),
   ];

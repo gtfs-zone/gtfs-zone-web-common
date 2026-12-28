@@ -47,8 +47,7 @@ const [node, way, shape, level] = (
 ).map((kind) => piece(thing(kind, kind)));
 const number = piece(thing('stack', 'stack'));
 const beside = piece(thing('node', 'beside'), false, 'near');
-const icon = { ...way, isOnStops: true };
-const own = { ...piece(thing('mark', 'own')), isOnStops: true };
+const own = { ...piece(thing('mark', 'own')), isOverStops: true };
 const plate = piece(thing(null, 'plate'), true);
 
 test.each([
@@ -57,11 +56,10 @@ test.each([
   ['a plate lets nothing through', [node, plate, shape], shape],
   ['a plate covers what is below', [node, plate], plate],
   ['a node is over a pathway, whichever is drawn last', [node, way], node],
-  ['an icon in its place wins over the node under it', [node, icon], icon],
+  ['an icon of the host wins over the node under it', [node, own], own],
+  ['a stop of the host wins over its icon', [own, node], node],
   ['a pathway wins beside a node', [way, beside], way],
   ['a number wins over all', [number, node, way], number],
-  ['a number wins over an icon in its place', [number, icon], number],
-  ['an icon of the host wins over a number below', [number, own], own],
   ['a plate covers a number too', [number, plate, way], way],
 ])('%s', (_, pieces, found) => {
   expect(pieceAt(pieces, { x: 0, y: 0 }, {} as Sight)).toBe(found);

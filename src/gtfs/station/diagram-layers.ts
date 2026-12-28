@@ -943,7 +943,6 @@ export function layersScene(
     ];
   });
 
-  // As on the map, over the dots of the nodes that they stand for.
   const spotMarks = [...onSpot]
     .sort(
       (a, b) =>
@@ -977,7 +976,6 @@ export function layersScene(
       );
       return {
         thing,
-        isOnStops: true,
         paint(pen, seen, isHovered) {
           if (isOpen || isHovered) {
             pen.mark(frameAround, at(seen), isOpen ? 1 : HOVERED_FRAME);
@@ -1305,10 +1303,10 @@ export function layersScene(
     ...strongLast,
     ...arrowMarks,
     ...iconMarks,
+    ...spotMarks,
     // Over the icons, as on the map; those below are covered by plates.
     ...unlitOn(0),
     ...litNodes,
-    ...spotMarks,
     ...labels,
     ...(options.overlay
       ? overlayPieces(options.overlay, {

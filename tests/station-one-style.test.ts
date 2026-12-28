@@ -15,6 +15,7 @@ import type { DiagramOverlay } from '../src/gtfs/station/diagram-overlay';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import type { StationRows, StopRow } from '../src/gtfs/station/station-rows';
+import { SPOT_ICONS } from '../src/marks/tokens';
 import { stationOf } from './station-fixture';
 import { drawnOf, WHOLE } from './station-pen';
 
@@ -114,7 +115,9 @@ test('every node is where the map has it, a guess too', () => {
 
 test('only equal coordinates are one place: of all levels, or of each', () => {
   const { spots, stacks } = buildStationInternals(ROWS.stops, ROWS.pathways);
-  expect(stacks.features).toEqual([]);
+  expect(stacks.features.map((f) => f.properties.stop_ids)).toEqual([
+    '["a","b","c"]',
+  ]);
   expect(
     spots.features.map(({ properties: { pathway_ids, pathway_mode } }) => [
       pathway_ids,
@@ -126,7 +129,9 @@ test('only equal coordinates are one place: of all levels, or of each', () => {
     ['["ab"]', 6],
   ]);
   const joined = joinedIn(graph, layersLayout(graph, null));
-  expect(joined.stacks).toEqual([]);
+  expect(joined.stacks.map(({ nodes }) => nodes.map(({ id }) => id))).toEqual([
+    ['a', 'b'],
+  ]);
   expect(
     joined.spots.map(({ pathway_ids, mode, offset }) => [
       pathway_ids,
@@ -134,8 +139,8 @@ test('only equal coordinates are one place: of all levels, or of each', () => {
       offset,
     ])
   ).toEqual([
-    [['ab'], '6', { x: 0, y: 0 }],
-    [['loop'], '1', { x: 0, y: 0 }],
+    [['ab'], '6', { x: 0, y: SPOT_ICONS.below.stop }],
+    [['loop'], '1', { x: 0, y: SPOT_ICONS.below.stop }],
   ]);
 });
 
@@ -168,8 +173,11 @@ test('two lines between two places bow apart, whichever way each runs', () => {
   expect(sides).toEqual([0.5, 0.5]);
 });
 
-test('a stop means every stop at its place', () => {
-  const node = drawn().find(({ thing }) => thing.id === 'a')!;
+test('a stop and its number mean every stop at their place', () => {
+  const pieces = drawn();
+  const number = pieces.find(({ thing }) => thing.kind === 'stack')!;
+  expect(keysOf(number.thing.targets)).toEqual(['a', 'b']);
+  const node = pieces.find(({ thing }) => thing.id === 'a')!;
   expect(keysOf(node.thing.targets)).toEqual(['a', 'b']);
 });
 

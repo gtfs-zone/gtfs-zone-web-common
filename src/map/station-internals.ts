@@ -1,10 +1,10 @@
 /**
  * A station's internals on the map: the ground blob under its nodes, its
- * pathway graph, an icon at the place that a pathway does not leave, and a count
- * at each place that holds more nodes than that. Every
- * station is built at once and faded in by zoom, so
- * zooming into any station shows its insides; an app that expands one station
- * (the editor, on focus) narrows the layers to it at full opacity.
+ * pathway graph, an icon below the place that a pathway does not leave, and a
+ * count at each place that holds several nodes. Every station is built at once
+ * and faded in by zoom, so zooming into any station shows its insides; an app
+ * that expands one station (the editor, on focus) narrows the layers to it at
+ * full opacity.
  *
  * The child stops themselves live in the stop source, and `stop-marker-style.ts`
  * draws them; its nodes fade in over the same zooms.
@@ -79,8 +79,8 @@ export const PATHWAYS_ICONS_LAYER = 'pathways-icons';
 export const PATHWAYS_ARROWS_LAYER = 'pathways-arrows';
 export const PATHWAYS_CLICKAREA_LAYER = 'pathways-clickarea';
 /**
- * The icons of pathways that start and end at one place, over the stops. Its
- * own hit test layer, as the numbers are.
+ * The icons of pathways that start and end at one place, over those of the lines.
+ * Its own hit test layer.
  */
 export const PATHWAY_SPOTS_LAYER = 'pathway-spots';
 /** Drawn over the stops, and its own hit test layer. */
@@ -196,7 +196,7 @@ export interface PathwaySpot extends SpotOffset {
   offset: [number, number];
 }
 
-/** A place with several nodes that no icon stands for. */
+/** A place with several nodes. */
 export interface StationStack {
   station_id: string;
   /** JSON array, sorted. */
@@ -247,15 +247,9 @@ function drawPathways(
   station_id: string,
   places: readonly Place[],
   nodes: ReadonlyMap<string, Coord>,
-  rows: readonly InternalsPathway[],
-  isPlain: (stop_id: string) => boolean
+  rows: readonly InternalsPathway[]
 ): Omit<StationInternalsData, 'ground' | 'platforms'> {
-  const { pairs, spots, stacks } = joinPlaces(
-    station_id,
-    places,
-    rows,
-    isPlain
-  );
+  const { pairs, spots, stacks } = joinPlaces(station_id, places, rows);
   const lines: StationInternalsData['pathways']['features'] = [];
   for (const { a, b, lines: drawn } of pairs) {
     const [from, to] = [places[a].at, places[b].at];
@@ -427,13 +421,11 @@ export function buildStationInternals(
         });
       }
     }
-    const isGuess = (id: string) => !hasValidCoords(byId.get(id)!);
     const drawn = drawPathways(
       station_id,
-      placesOf(placed, isGuess),
+      placesOf(placed, (id) => !hasValidCoords(byId.get(id)!)),
       placed,
-      rowsOf.get(station_id) ?? [],
-      (id) => Number(byId.get(id)!.location_type) === 3 && !isGuess(id)
+      rowsOf.get(station_id) ?? []
     );
     lines.push(...drawn.pathways.features);
     spots.push(...drawn.spots.features);
@@ -1120,44 +1112,51 @@ export class StationInternalsLayers {
     );
   }
 
-  /** On top of the stops, whose dots they can stand for. */
+  /** Under the stops, as the icons of the lines. */
   private addSpotLayers(): void {
     if (this.map.getLayer(PATHWAY_SPOTS_LAYER)) {
       return;
     }
-    this.map.addLayer({
-      id: PATHWAY_SPOTS_FOCUS_LAYER,
-      type: 'symbol',
-      source: PATHWAY_SPOTS_SOURCE,
-      ...this.withFilter(PATHWAY_SPOTS_FOCUS_LAYER),
-      layout: {
-        ...spotIconLayout(),
-        'icon-image': spotFrameImage(mapAccent(this.map)),
+    const before = this.options.pathwaysBefore();
+    this.map.addLayer(
+      {
+        id: PATHWAY_SPOTS_FOCUS_LAYER,
+        type: 'symbol',
+        source: PATHWAY_SPOTS_SOURCE,
+        ...this.withFilter(PATHWAY_SPOTS_FOCUS_LAYER),
+        layout: {
+          ...spotIconLayout(),
+          'icon-image': spotFrameImage(mapAccent(this.map)),
+        },
+        paint: {
+          'icon-opacity': [
+            'case',
+            ['boolean', ['feature-state', 'focused'], false],
+            1,
+            HOVERED,
+            HOVERED_FRAME,
+            0,
+          ] as unknown as ExpressionSpecification,
+        },
       },
-      paint: {
-        'icon-opacity': [
-          'case',
-          ['boolean', ['feature-state', 'focused'], false],
-          1,
-          HOVERED,
-          HOVERED_FRAME,
-          0,
-        ] as unknown as ExpressionSpecification,
+      before
+    );
+    this.map.addLayer(
+      {
+        id: PATHWAY_SPOTS_LAYER,
+        type: 'symbol',
+        source: PATHWAY_SPOTS_SOURCE,
+        minzoom: this.stackMinZoom(),
+        ...this.withFilter(PATHWAY_SPOTS_LAYER),
+        layout: {
+          ...spotIconLayout(),
+          'icon-image': PATHWAY_ICON_IMAGE,
+          'symbol-sort-key': byMode((_, mode) => pathwayIconRank(mode)),
+        },
+        paint: { 'icon-opacity': this.fade(this.dim(1, 'spots')) },
       },
-    });
-    this.map.addLayer({
-      id: PATHWAY_SPOTS_LAYER,
-      type: 'symbol',
-      source: PATHWAY_SPOTS_SOURCE,
-      minzoom: this.stackMinZoom(),
-      ...this.withFilter(PATHWAY_SPOTS_LAYER),
-      layout: {
-        ...spotIconLayout(),
-        'icon-image': PATHWAY_ICON_IMAGE,
-        'symbol-sort-key': byMode((_, mode) => pathwayIconRank(mode)),
-      },
-      paint: { 'icon-opacity': this.fade(this.dim(1, 'spots')) },
-    });
+      before
+    );
   }
 
   /** On top of the stops, where names make room for it. */

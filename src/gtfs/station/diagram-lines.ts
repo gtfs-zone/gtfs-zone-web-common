@@ -74,11 +74,7 @@ export function joinedIn(graph: StationGraph, layout: StationLayout): Joined {
   const { pairs, spots, stacks } = joinPlaces(
     station_id,
     places,
-    graph.rows.pathways,
-    (id) => {
-      const { stop, estimated } = nodes.get(id)!;
-      return Number(stop.location_type) === 3 && !estimated;
-    }
+    graph.rows.pathways
   );
   const placed = new Map<string, readonly PlacedNode[]>();
   for (const { stop_ids } of places) {

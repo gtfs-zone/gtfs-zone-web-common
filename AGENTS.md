@@ -70,9 +70,11 @@ The public surface, the app shell and the four edits a consumer needs are in
   differ. Every line has its icon, however short it is or crowded the station,
   the rarer kinds on top (`pathwayIconRank`). A way published once per direction is one connection, except for
   escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
-  this). A pathway that ends where it starts is in the stack of its place, a
-  number on the stop's marker. Every row is in one line or one stack
-  (`pathway_ids`), so a click can always reach it. Stops are one place only where
+  this). A pathway that ends where it starts is in an icon below the marker of its
+  place, one per mode. Every row is in one line or one such icon
+  (`pathway_ids`), and every stop has its marker, in a number from two at one
+  place on, so a click can always reach both. An icon never stands for a stop
+  (`tests/station-reach.test.ts`). Stops are one place only where
   the feed gives them equal coordinates, with no distance threshold (`placesOf`);
   in the layers each level has places of its own. A stop without coordinates is
   never one place with another: `gtfs/unplaced-stops.ts` puts it somewhere apart,

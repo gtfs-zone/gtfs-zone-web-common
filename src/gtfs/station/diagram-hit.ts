@@ -44,17 +44,16 @@ export const isInBox = ({ x, y, w, h }: Rect, at: Point): boolean =>
 
 /**
  * What wins where several are hit, as on the map: a number, a stop on its mark
- * or an icon in its place, a pathway, a stop beside its mark, and then what is on top.
+ * or an icon of the host over it, a pathway, a stop beside its mark, and then what is on top.
  */
 function rankOf(
-  { thing: { kind }, isStop, isOnStops }: Piece,
+  { thing: { kind }, isStop, isOverStops }: Piece,
   hit: true | 'near'
 ) {
-  // An icon of the host is over the numbers of the station.
-  if (kind === 'stack' || (isOnStops && kind === 'mark')) {
+  if (kind === 'stack') {
     return 0;
   }
-  if (isOnStops) {
+  if (isOverStops) {
     return 1;
   }
   if (kind === 'node' || isStop) {
