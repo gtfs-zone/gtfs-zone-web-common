@@ -403,7 +403,9 @@ How it is made, for whoever changes it:
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from
   the lowest up is right from any side; what stands between two plates is cut at
-  each plate it passes and sorted by nearness.
+  each plate it passes and sorted by nearness. Icons, then the markers of stops,
+  then their numbers are over all plates, in the order of the map, so that no icon
+  of any level covers a stop.
 - The layers are painted on one canvas, at rest as in motion (`diagram-pen.ts`,
   `diagram-marks.ts`), since a turn moves every mark and elements for them are
   many times slower. `layersScene` makes the pieces, bottom first, each with how it

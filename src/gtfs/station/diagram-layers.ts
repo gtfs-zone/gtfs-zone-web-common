@@ -845,17 +845,6 @@ export function layersScene(
     return [...texts, leader];
   };
 
-  const unlitOn = (row: number): Piece[] => [
-    ...nodes
-      .filter((node) => node.row === row && (!lit || !isLit(node)))
-      .map(drawNode),
-    ...stacks
-      .filter(
-        ({ nodes: own }) => own[0].row === row && (!lit || !own.some(isLit))
-      )
-      .map(drawStack),
-  ];
-
   // From the bottom up, so that what is higher covers what is lower.
   const plates: Array<Piece | Standing[]> = [];
   for (let row = rows.length - 1; row >= 0; row--) {
@@ -865,9 +854,6 @@ export function layersScene(
       ...drawShapes(row),
       ...onPlates[row]
     );
-    if (row > 0) {
-      plates.push(...unlitOn(row));
-    }
   }
   const names = rows.flatMap((_, i) => drawName(rows.length - 1 - i));
 
@@ -987,15 +973,22 @@ export function layersScene(
       };
     });
 
-  const litNodes = lit
-    ? [
-        ...nodes
-          .filter(isLit)
-          .sort((a, b) => Number(a === focusNode) - Number(b === focusNode))
-          .map(drawNode),
-        ...stacks.filter(({ nodes: own }) => own.some(isLit)).map(drawStack),
-      ]
-    : [];
+  // All plates at once, like the icons: on its own plate a marker would be under
+  // the icons of every other one.
+  const nodeMarks = [...nodes]
+    .sort(
+      (a, b) =>
+        Number(isLit(a)) - Number(isLit(b)) ||
+        Number(a === focusNode) - Number(b === focusNode) ||
+        b.row - a.row
+    )
+    .map(drawNode);
+  const stackMarks = [...stacks]
+    .sort(
+      ({ nodes: a }, { nodes: b }) =>
+        Number(a.some(isLit)) - Number(b.some(isLit)) || b[0].row - a[0].row
+    )
+    .map(drawStack);
 
   /**
    * Which names there are is the map's rule: the focus whatever is in the way,
@@ -1304,9 +1297,9 @@ export function layersScene(
     ...arrowMarks,
     ...iconMarks,
     ...spotMarks,
-    // Over the icons, as on the map; those below are covered by plates.
-    ...unlitOn(0),
-    ...litNodes,
+    // Over the icons and the numbers last, as on the map.
+    ...nodeMarks,
+    ...stackMarks,
     ...labels,
     ...(options.overlay
       ? overlayPieces(options.overlay, {

@@ -2,14 +2,18 @@
  * Whatever a station's rows are, a click can reach each of them on the map and in
  * the layers: every stop has a marker, and where several are at one place a number
  * that lists them all; every pathway between two of its stops is in one line or
- * one icon at a place, and no icon stands for a stop (AGENTS.md, README.md,
- * Station diagram).
+ * one icon at a place, and no icon stands for a stop. In the layers the markers
+ * and numbers of all levels are over the pathways of all levels, for the eye and
+ * for the pointer (AGENTS.md, README.md, Station diagram).
  */
 
 import { expect, test } from 'vitest';
+import { pieceAt } from '../src/gtfs/station/diagram-hit';
 import { layersScene } from '../src/gtfs/station/diagram-layers';
 import { layersLayout } from '../src/gtfs/station/diagram-layout';
+import { sightOf } from '../src/gtfs/station/diagram-look';
 import { joinPlaces } from '../src/gtfs/station/places';
+import type { StationFocus } from '../src/gtfs/station/spotlight';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import type { StationRows, StopRow } from '../src/gtfs/station/station-rows';
 import { buildStationInternals } from '../src/map/station-internals';
@@ -110,25 +114,22 @@ test('the map has every pathway in one line or one icon', () => {
   }
 });
 
+const layersOf = (rows: StationRows, focus: StationFocus) => {
+  const graph = buildGraph(rows);
+  return layersScene(graph, layersLayout(graph, null), focus, {
+    width: 1000,
+    height: 700,
+    top: 0,
+    orbit: null,
+    gap: 1,
+    look: WHOLE,
+    shapes: null,
+  });
+};
+
 test('the layers have a marker for every stop, and all at its place in it', () => {
   for (const rows of STATIONS.slice(0, 60)) {
-    const graph = buildGraph(rows);
-    const pieces = drawnOf(
-      layersScene(
-        graph,
-        layersLayout(graph, null),
-        { type: 'station' },
-        {
-          width: 1000,
-          height: 700,
-          top: 0,
-          orbit: null,
-          gap: 1,
-          look: WHOLE,
-          shapes: null,
-        }
-      )
-    );
+    const pieces = drawnOf(layersOf(rows, { type: 'station' }));
     const marked = pieces.filter(
       ({ thing, marks }) => thing.kind === 'node' && marks.length > 0
     );
@@ -141,5 +142,36 @@ test('the layers have a marker for every stop, and all at its place in it', () =
       .filter(({ thing, marks }) => thing.kind === 'pathway' && marks.length)
       .flatMap(({ thing }) => thing.targets.map(({ key }) => key));
     expect([...new Set(ways)].sort()).toEqual(pathways);
+  }
+});
+
+test('in the layers no pathway of any level is over a stop, whatever is open', () => {
+  for (const rows of STATIONS.slice(0, 15)) {
+    const { stops, pathways } = idsOf(rows);
+    const focuses: StationFocus[] = [
+      { type: 'station' },
+      { type: 'node', id: stops[1] },
+      ...pathways.slice(0, 1).map((id) => ({ type: 'pathway' as const, id })),
+    ];
+    for (const focus of focuses) {
+      const pose = layersOf(rows, focus).pose!;
+      for (const yaw of [pose.rest.yaw, pose.rest.yaw + 2]) {
+        const frame = pose.seenFrom({ ...pose.rest, yaw }, 1);
+        const seen = sightOf(frame, WHOLE);
+        const pieces = pose.pieces(frame);
+        const order = pieces.flatMap(({ thing: { kind } }) => {
+          const at = ['pathway', 'node', 'stack'].indexOf(kind ?? '');
+          return at < 0 ? [] : [at];
+        });
+        expect(order).toEqual([...order].sort());
+        for (const { thing, box } of pieces) {
+          if (thing.kind === 'node' || thing.kind === 'stack') {
+            const { x, y, w, h } = box!(seen);
+            const found = pieceAt(pieces, { x: x + w / 2, y: y + h / 2 }, seen);
+            expect(['node', 'stack']).toContain(found?.thing.kind);
+          }
+        }
+      }
+    }
   }
 });
