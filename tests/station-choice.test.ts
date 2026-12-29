@@ -119,15 +119,14 @@ describe('the list', () => {
     expect(choiceOptions([a, gone], lookup)).toHaveLength(2);
   });
 
-  it('has an entry for each removed direction, whose page has no switch', () => {
-    const gone = targets('pathways', 'a', 'c').map((target) => ({
+  it('opens a connection whose directions are both removed without asking', async () => {
+    const gone = targets('pathways', 'a', 'c', 'up', 'down').map((target) => ({
       ...target,
       removed: true,
     }));
-    expect(choiceOptions(gone, lookup).map(({ value }) => value)).toEqual([
-      '0',
-      '1',
-    ]);
+    const marked = { ...lookup, mark: () => '-' };
+    expect(await chooseTarget(gone.slice(0, 2), marked)).toEqual(gone[0]);
+    expect(choiceOptions(gone.slice(2), marked)).toHaveLength(2);
   });
 
   it('opens the only entry without asking', async () => {

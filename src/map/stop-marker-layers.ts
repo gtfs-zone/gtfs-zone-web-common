@@ -12,6 +12,7 @@ import type {
 } from 'maplibre-gl';
 import { markFont } from '../marks/canvas';
 import { mapAccent, mapGround } from './basemap-control';
+import { LAYER_MAX_ZOOM } from './layer-specs';
 import {
   clearDrawnImages,
   drawMissingImages,
@@ -266,7 +267,7 @@ export class StopMarkerLayers {
         map.setLayerZoomRange(
           layer.id,
           layer.minzoom ?? 0,
-          layer.maxzoom ?? 24
+          layer.maxzoom ?? LAYER_MAX_ZOOM
         );
       }
       const paints = Object.entries(layer.paint ?? {});
