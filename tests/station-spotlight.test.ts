@@ -104,7 +104,7 @@ test('a shape lights the nodes within it, and nothing before it is loaded', () =
           ],
         ],
       },
-      properties: { tags: { railway: 'platform' }, levels: [-2] },
+      properties: { railway: 'platform', level: '-2' },
     },
   ]);
   const focus = { type: 'shape', id: 'relation/201' } as const;

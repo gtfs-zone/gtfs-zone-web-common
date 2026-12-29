@@ -14,6 +14,7 @@ import {
 import { CanvasPen } from '../src/gtfs/station/diagram-pen';
 import type { StationFocus } from '../src/gtfs/station/spotlight';
 import type { StationRows, StopRow } from '../src/gtfs/station/station-rows';
+import { readShapes } from '../src/gtfs/station/station-shapes';
 import {
   ARROW_AWAY,
   DIAGRAM_ICON_PX,
@@ -367,4 +368,24 @@ test('without rows or a kind there is no drawing', () => {
   show({ kind: null });
   expect(root.classList.contains('hidden')).toBe(true);
   expect(notice.textContent).toBe('');
+});
+
+test('the legend has a kind that is on a level, by its floor or by a stop', () => {
+  const read = readShapes([
+    {
+      id: 'way/1',
+      geometry: { type: 'Point', coordinates: [7.434, 46.946] },
+      properties: { highway: 'elevator' },
+    },
+  ]);
+  const count = () => root.querySelectorAll('li').length;
+  show();
+  const without = count();
+  show({ shapes: read });
+  expect(count()).toBe(without);
+  const [shape] = read.shapes;
+  show({ shapes: { ...read, shapes: [{ ...shape, osmLevels: [0] }] } });
+  expect(count()).toBe(without + 1);
+  show({ shapes: { ...read, shapes: [{ ...shape, stopLevels: [0] }] } });
+  expect(count()).toBe(without + 1);
 });

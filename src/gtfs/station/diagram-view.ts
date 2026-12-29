@@ -1147,7 +1147,9 @@ export class DiagramView {
 
 const kindsWithLevels = ({ shapes, kinds }: StationShapes): ShapeKind[] => {
   const placed = new Set(
-    shapes.flatMap(({ kind, osmLevels }) => (osmLevels.length ? [kind] : []))
+    shapes.flatMap(({ kind, osmLevels, stopLevels }) =>
+      osmLevels.length || stopLevels ? [kind] : []
+    )
   );
   return kinds.filter((kind) => placed.has(kind));
 };

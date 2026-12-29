@@ -47,7 +47,10 @@ The public surface, the app shell and the four edits a consumer needs are in
   gtfs-zone-stations publishes. It stays free of DOM and imports only types, so
   that any tool can take it. The files' contract is `schema/` in that repo: a
   change to it needs a change here
-  ([README.md](README.md#published-stations)).
+  ([README.md](README.md#published-stations)). The same holds for `osm-cells.ts`
+  beside it, which loads OSM shapes for the station of any feed: nothing on that way
+  may need the dataset, and a cell that does not load is never "nothing there"
+  ([README.md](README.md#osm-shapes)).
 - `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
   pathways and lines, for the map, lists, keys and the station diagram
   ([README.md](README.md#marks)). No other module draws its own copy or has a hex

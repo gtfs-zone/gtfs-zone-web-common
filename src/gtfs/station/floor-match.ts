@@ -25,10 +25,10 @@ export type FloorMap = ReadonlyMap<number, Landing>;
 const NEAR_METRES = 8;
 
 /** Boards passengers: a platform or a boarding area. */
-const BOARDING = ['', '0', '4'];
+export const BOARDING = ['', '0', '4'];
 
 /** Only what OSM calls a platform, and not the line along its edge. */
-const isPlatform = ({ tags }: StationShape) =>
+export const isPlatform = ({ tags }: StationShape): boolean =>
   tags.railway === 'platform' || tags.public_transport === 'platform';
 
 const ascending = (a: number, b: number) => a - b;
@@ -181,7 +181,12 @@ export function chooseFloor(
   return choices;
 }
 
-/** @param shapes as `readShapes` gives them, on OSM's own floors */
+/**
+ * A platform whose `ref` names stops stays on their levels, wherever its floors
+ * land.
+ *
+ * @param shapes as `readShapes` gives them, on OSM's own floors
+ */
 export function moveShapes<S extends StationShapes>(
   shapes: S,
   floors: FloorMap
@@ -196,7 +201,8 @@ export function moveShapes<S extends StationShapes>(
         ...shape,
         levels: [
           ...new Set(
-            shape.osmLevels.map(landing).filter((level) => level !== null)
+            shape.stopLevels ??
+              shape.osmLevels.map(landing).filter((level) => level !== null)
           ),
         ],
         ...(first !== null && last !== null && { ends: [first, last] }),
