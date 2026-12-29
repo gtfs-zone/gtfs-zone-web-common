@@ -69,8 +69,8 @@ function pathwayEnds<T extends StationTarget>(
 /**
  * The picker's options; each `value` is the index of its target. The two rows of
  * one connection are one option, which stands for the row that has a mark or
- * else the first: its page links to the other. That of a removed row does not, so
- * there each row is an option.
+ * else the first: its page links to the other. The page of a removed row links
+ * to removed rows only, so a removed row and a live one are an option each.
  */
 export function choiceOptions<T extends StationTarget>(
   targets: readonly T[],
@@ -88,7 +88,7 @@ export function choiceOptions<T extends StationTarget>(
   const isGone = ({ item }: (typeof rows)[number]) => !!item.target.removed;
   const ways = [
     ...pathwayConnections(rows.filter((row) => !isGone(row))),
-    ...rows.filter(isGone).map((row) => ({ row, back: null })),
+    ...pathwayConnections(rows.filter(isGone)),
   ].map(({ row, back }) => {
     const items = back ? [row.item, back.item] : [row.item];
     const marked = items.filter(({ target }) => markOf(target));

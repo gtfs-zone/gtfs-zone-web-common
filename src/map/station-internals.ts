@@ -56,6 +56,7 @@ import {
   type Place,
 } from './pathway-fan';
 import {
+  LAYER_MAX_ZOOM,
   STATION_INTERNALS_ZOOM_MAX,
   STATION_INTERNALS_ZOOM_MIN,
 } from './layer-specs';
@@ -123,8 +124,6 @@ const GROUND_LINE_OPACITY = 0.45;
 const PATHWAYS_TILE_BUFFER = 512;
 
 const MAX_PARENT_HOPS = 5;
-/** The most a layer takes. */
-const MAX_ZOOM = 24;
 /** Meters that a pixel is at the equator at zoom 0. */
 const EQUATOR_M_PER_PX = 40_075_016.7 / 512;
 
@@ -639,7 +638,7 @@ export class StationInternalsLayers {
     }
     for (const id of [PATHWAY_SPOTS_LAYER, STATION_STACKS_LAYER]) {
       if (this.map.getLayer(id)) {
-        this.map.setLayerZoomRange(id, this.stackMinZoom(), MAX_ZOOM);
+        this.map.setLayerZoomRange(id, this.stackMinZoom(), LAYER_MAX_ZOOM);
       }
     }
     this.applyOpacity();
@@ -878,7 +877,7 @@ export class StationInternalsLayers {
       return [
         '>=',
         ['zoom'],
-        ['coalesce', ['get', 'arrow_zoom'], MAX_ZOOM + 1],
+        ['coalesce', ['get', 'arrow_zoom'], LAYER_MAX_ZOOM + 1],
       ] as unknown as FilterSpecification;
     }
     return null;

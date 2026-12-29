@@ -25,6 +25,12 @@ export const STOPS_CLICKAREA_LAYER = 'stops-clickarea';
 export const STATION_INTERNALS_ZOOM_MIN = 16;
 export const STATION_INTERNALS_ZOOM_MAX = 17;
 
+/**
+ * The `maxzoom` of a layer that is drawn however far in, the most MapLibre
+ * takes. The bound is exclusive: with `MAP_MAX_ZOOM` a layer is gone there.
+ */
+export const LAYER_MAX_ZOOM = 24;
+
 /** The route source and its layer stack, casing first. */
 export const ROUTES_SOURCE = 'routes';
 export const ROUTES_CASING_LAYER = 'routes-casing';
