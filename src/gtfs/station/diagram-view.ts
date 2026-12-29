@@ -78,6 +78,11 @@ export interface DiagramOptions {
    * which have no names in the drawing, stay.
    */
   hasTips?: boolean;
+  /**
+   * False for a host that has nothing to say of an OSM shape: the pointer then
+   * finds what is there without it.
+   */
+  hasShapeTargets?: boolean;
   /** Pixels at the top of the pane that the host's own controls cover. */
   top?: number;
 }
@@ -943,7 +948,11 @@ export class DiagramView {
     }
     const { left, top } = this.svg.getBoundingClientRect();
     const at = { x: clientX - left, y: clientY - top };
-    const piece = pieceAt(seen.pieces, at, seen);
+    const { hasShapeTargets = true } = this.options;
+    const pieces = hasShapeTargets
+      ? seen.pieces
+      : seen.pieces.filter(({ thing }) => thing.kind !== 'shape');
+    const piece = pieceAt(pieces, at, seen);
     return piece && this.targetAt(piece, at, seen);
   }
 

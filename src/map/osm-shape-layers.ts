@@ -405,6 +405,18 @@ export class OsmShapeLayers {
     this.paint();
   }
 
+  /** Takes everything off the map. The shapes are kept for the next `addLayers`. */
+  remove(): void {
+    const { map } = this;
+    if (!map.getSource(SHAPES_SOURCE)) {
+      return;
+    }
+    for (const id of layerIds) {
+      map.removeLayer(id);
+    }
+    map.removeSource(SHAPES_SOURCE);
+  }
+
   /** Draws these shapes, on the feed's levels, or none. */
   setShapes(shapes: StationShapes | null): void {
     if (shapes !== this.shapes) {

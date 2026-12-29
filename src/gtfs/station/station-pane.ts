@@ -31,7 +31,7 @@ export interface StationPaneOptions {
   onHover?: (targets: StationTarget[]) => void;
   /** For a host with pages of levels, which are only looked at without it. */
   onLevel?: (level_id: string) => void;
-  /** For a host that shows OSM shapes. */
+  /** For a host with pages of OSM shapes, which are only looked at without it. */
   onShape?: (shape_id: string) => void;
   /** Asked on each press: true for one that only closes something open. */
   isDismissal?: () => boolean;
@@ -83,6 +83,7 @@ export class StationPane {
       top: TOP,
       // As on the map, which has none.
       hasTips: false,
+      hasShapeTargets: Boolean(options.onShape),
       onSelect: (focus, targets) => this.select(focus, targets),
       onSelectLevel: options.onLevel,
       onHover: (_, targets) => options.onHover?.(targets),
