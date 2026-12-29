@@ -389,3 +389,45 @@ test('the legend has a kind that is on a level, by its floor or by a stop', () =
   show({ shapes: { ...read, shapes: [{ ...shape, stopLevels: [0] }] } });
   expect(count()).toBe(without + 1);
 });
+
+test('a shape is found by the pointer only for a host that opens them', () => {
+  const [lon, lat] = [7.434, 46.946];
+  const shapes = readShapes([
+    {
+      id: 'way/1',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [lon - 0.01, lat - 0.01],
+            [lon + 0.01, lat - 0.01],
+            [lon + 0.01, lat + 0.01],
+            [lon - 0.01, lat + 0.01],
+            [lon - 0.01, lat - 0.01],
+          ],
+        ],
+      },
+      properties: { indoor: 'room', level: '0;-1;-2' },
+    },
+  ]);
+  const cursor = () => root.querySelector('svg[role="group"]')!.classList;
+  // Beside every node, on the highest plate.
+  const at = { x: 500, y: 130 };
+  for (const [hasShapeTargets, focus] of [
+    [true, { type: 'shape', id: 'way/1' }],
+    [false, null],
+  ] as const) {
+    view = new DiagramView(root, { onSelect, hasShapeTargets });
+    show({ shapes });
+    send('pointermove', at);
+    expect(cursor().contains('is-over')).toBe(hasShapeTargets);
+    send('click', at);
+    expect(onSelect).toHaveBeenLastCalledWith(focus, []);
+    // What the feed has there is found all the same.
+    send('click', middleOf('deep-red'));
+    expect(onSelect).toHaveBeenLastCalledWith(
+      { type: 'node', id: 'deep-red' },
+      rowsOf('stops', 'deep-red')
+    );
+  }
+});

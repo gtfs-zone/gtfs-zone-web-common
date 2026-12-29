@@ -180,6 +180,8 @@ function fakeMap() {
   let data: GeoJSON.FeatureCollection | null = null;
   const map = {
     getSource: () => source,
+    removeSource: () => (source = undefined),
+    removeLayer: (id: string) => layers.delete(id),
     addSource: () => {
       source = { setData: (each) => (data = each as typeof data) };
     },
@@ -252,6 +254,20 @@ test('without shapes every layer is hidden, which takes the credit off', () => {
   osm.setShapes(null);
   expect(seen()).toBe(0);
   expect(lit('hovered')).toEqual([]);
+});
+
+test('taken off the map, nothing is left, and the shapes come back', () => {
+  const { map, layers, drawn } = fakeMap();
+  const osm = new OsmShapeLayers(map, { before: () => undefined });
+  osm.remove();
+  osm.setShapes(shapes);
+  osm.addLayers();
+  osm.remove();
+  expect(layers.size).toBe(0);
+  expect(map.getSource('osm-shapes')).toBeUndefined();
+  osm.addLayers();
+  expect(layers.size).toBe(9);
+  expect(drawn()).toBe(shapes.shapes.length);
 });
 
 test('a pointer means the smallest of the shapes that are drawn', () => {

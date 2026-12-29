@@ -473,7 +473,7 @@ const pane = new StationPane(document.getElementById('map')!, {
   onEmpty: () => {}, // one click on empty space, not the first of two
   onHover: (targets) => {}, // the rest is optional
   onLevel: (level_id) => {}, // for an app with pages of levels
-  onShape: (shape_id) => {}, // for one that shows OSM shapes
+  onShape: (shape_id) => {}, // for one with pages of OSM shapes
   isDismissal: () => false, // true for a press that only closes an editor
 });
 pane.show({ station_id, kind, rows, key, focus, ring, shapes, notice });
@@ -605,7 +605,7 @@ const moved = moveShapes(shapes, withChoices(floors, new Map(), new Set()));
 
 const layers = new OsmShapeLayers(map, { before: () => stops.bottomLayer });
 layers.addLayers(); // once the style is loaded, and after every basemap change
-layers.setShapes(moved); // null hides them
+layers.setShapes(moved); // null hides them, and remove() takes the layers off
 pane.show({ ...content, shapes: moved });
 ```
 

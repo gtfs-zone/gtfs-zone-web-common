@@ -113,6 +113,18 @@ describe('the pane', () => {
     expect(calls).toEqual(['pick graph']);
   });
 
+  it('looks for shapes only for a host that opens them', () => {
+    open('layers');
+    expect(drawing.hasShapeTargets).toBe(true);
+    new StationPane(document.getElementById('map')!, {
+      mapOnly: [],
+      onPick: () => {},
+      onOpen: () => {},
+      onEmpty: () => {},
+    });
+    expect(drawing.hasShapeTargets).toBe(false);
+  });
+
   it('opens what is clicked', () => {
     open('layers');
     click({ type: 'station' }, 'S');
