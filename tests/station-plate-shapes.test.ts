@@ -143,8 +143,9 @@ const steps = (levels: number[], incline?: string, extra = {}) =>
         ],
       },
       properties: {
-        tags: { highway: 'steps', ...(incline && { incline }) },
-        levels,
+        highway: 'steps',
+        level: levels.join(';'),
+        ...(incline && { incline }),
         ...extra,
       },
     },
@@ -169,7 +170,7 @@ test.each([
   ['a level without a plate', steps([-1, -0.5], 'up'), [false, true, false]],
   [
     'copies on other floors',
-    steps([-1, 0], 'up', { repeatOn: [1, 2] }),
+    steps([-1, 0], 'up', { repeat_on: '1-2' }),
     [true, true, false],
   ],
 ])('stairs with %s stay flat', (_, shapes, plates) => {

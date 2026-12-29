@@ -134,7 +134,8 @@ export function shapesOnPlates(
     return result;
   }
   const kinds = new Set<ShapeKind>();
-  const drawn = new Set<number>();
+  /** OSM's floors of the shapes on each plate. */
+  const drawn = rows.map(() => new Set<number>());
   const put = (shape: StationShape): void => {
     const { kind, form, osmLevels, levels, ends, geometry } = shape;
     const on = rows.flatMap(({ index }, row) =>
@@ -144,7 +145,7 @@ export function shapesOnPlates(
       return;
     }
     kinds.add(kind);
-    osmLevels.forEach((floor) => drawn.add(floor));
+    on.forEach((row) => osmLevels.forEach((floor) => drawn[row].add(floor)));
     const lines = linesOf(geometry).map((line) =>
       line.map(([lon, lat]) => toMetres(lon, lat))
     );
@@ -206,7 +207,7 @@ export function shapesOnPlates(
       index === null
         ? []
         : floorsOn(floors, index).filter(
-            (floor) => floor !== index && drawn.has(floor)
+            (floor) => floor !== index && drawn[row].has(floor)
           );
   });
   // Shapes come in drawing order, and the groups with them.

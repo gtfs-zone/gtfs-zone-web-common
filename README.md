@@ -374,9 +374,8 @@ and `hidden` and `flex` on it.
   share one), other rows leave the camera, the zoom, the opened boxes and the
   origin of the plan's metres as they are. A focus that is out of sight still
   moves the view to it. Another key starts anew.
-- `shapes` is what OpenStreetMap has there, or nothing. `readShapes` makes it from
-  GeoJSON features, `guessFloors` and `withChoices` say which level each OSM
-  floor is on, and `moveShapes` puts the shapes there. The pane shows the credit.
+- `shapes` is what OpenStreetMap has there, or nothing ([OSM shapes](#osm-shapes)).
+  The pane shows the credit.
 
 How it is made, for whoever changes it:
 
@@ -583,12 +582,58 @@ const catalog = new StationCatalog('https://stations-data.gtfs.zone/');
 const index = await catalog.loadIndex();
 const [nearest] = stationsNear(index, 46.949, 7.44, 300); // metres, nearest first
 const bundle = await catalog.loadBundle(nearest); // stops, levels, pathways
-const shapes = await catalog.loadShapes(nearest); // from OSM, or null
 ```
 
 `stationsNear` includes the radius itself and leaves out stations without a
 position. A missing file or another `schemaVersion` throws. `license` of a bundle
-is its source's and `license` of its shapes is OSM's: credit each.
+is its source's: credit it.
+
+## OSM shapes
+
+What OpenStreetMap has at a station (platforms, stairs, rooms, buildings), for the
+station of any feed. gtfs-zone-stations cuts OSM into static files, one per cell of
+a grid and region, and knows of no feed (its ADR 0008); only the browser brings the
+two together:
+
+```ts
+const cells = new OsmCells('https://stations-data.gtfs.zone/'); // one per page
+const graph = buildGraph(rows);
+const file = await cells.load(shapePlaces(graph), signal); // rejects on a failure
+const shapes = shapesAtStation(graph, file.features); // again when a stop moves
+const floors = guessFloors(graph, shapes.shapes);
+const moved = moveShapes(shapes, withChoices(floors, new Map(), new Set()));
+
+const layers = new OsmShapeLayers(map, { before: () => stops.bottomLayer });
+layers.addLayers(); // once the style is loaded, and after every basemap change
+layers.setShapes(moved); // null hides them
+pane.show({ ...content, shapes: moved });
+```
+
+- `gtfs/station/osm-cells.ts` loads the cells within 30 m of the places, from every
+  region that lists them, and gives each element once. A file is loaded once per
+  `OsmCells`. When one does not load, the whole call rejects and the next call asks
+  for it again. Aborting rejects the call, but not a file that another station waits
+  for too.
+- **No features means one of two things**: OSM has nothing near transit there, or no
+  covered region holds the place. The files do not tell them apart, so say neither.
+- `attribution` and `license` of what `load` gives are for the page. The map and the
+  pane show `OSM_CREDIT`, the same text as a link, by themselves.
+- `gtfs/station/osm-shapes.ts` keeps what comes within 30 m of a stop that has a
+  position, or of the station's own point if none has, in metres at that latitude.
+  Buildings follow the same rule. A shape is kept whole.
+- Floors are read from `level` and `repeat_on` as the OSM wiki defines them, a value
+  that is unclear in any part giving none (`osm-levels.ts`), and `floor-match.ts`
+  finds the feed's level for each.
+- A platform (`railway=platform` or `public_transport=platform`) whose `ref`, split at
+  `;`, has the exact `stop_id` of a platform or boarding area of the station is on the
+  level of that stop (`stopLevels`). It goes before a `level` tag of its own and before
+  a reader's choice of a floor, since it is no guess; the tag still counts in the
+  matching of the floors. Stops on different levels put the platform on each of them. A
+  stop without a usable `level_index` says nothing.
+- `map/osm-shape-layers.ts` draws them, under the layer that `before` names, and marks
+  and fades by `setFocus(level, shape)` and `setHovered(id)`. Search `SHAPE_HIT_LAYERS`
+  under a pointer and give what is found to `shapeAt`, after the station's own rows,
+  which win.
 
 ## Load modal
 

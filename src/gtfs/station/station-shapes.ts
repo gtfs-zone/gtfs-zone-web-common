@@ -5,6 +5,7 @@
  */
 
 import type { FloorMap } from './floor-match';
+import { parseLevels } from './osm-levels';
 
 /** An OSM element, a GeoJSON feature. */
 export interface OsmShape {
@@ -12,13 +13,8 @@ export interface OsmShape {
   id: string;
   geometry:
     GeoJSON.Point | GeoJSON.LineString | GeoJSON.Polygon | GeoJSON.MultiPolygon;
-  properties: {
-    /** Anyone's text: escape it. */
-    tags: Record<string, string>;
-    /** Floors in OSM's numbers, which need not be the feed's `level_index`. */
-    levels: number[];
-    repeatOn?: number[];
-  };
+  /** The tags of the element. Anyone's text: escape it. */
+  properties: Record<string, string>;
 }
 
 /** The lowest first: what comes later is drawn over it. */
@@ -46,6 +42,8 @@ export interface StationShape {
   osmLevels: readonly number[];
   /** Where they land in the feed's numbers, which all but the text goes by. */
   levels: number[];
+  /** Of the stops that the `ref` of a platform names, which go before `osmLevels`. */
+  stopLevels?: readonly number[];
   /**
    * The levels of its first and its last point, for stairs that OSM says join
    * two and which way they rise.
@@ -129,8 +127,9 @@ export function endsOf(
 
 export function readShapes(features: readonly OsmShape[]): StationShapes {
   const shapes = features.flatMap(
-    ({ id, geometry, properties }): StationShape[] => {
-      const { tags, levels, repeatOn = [] } = properties;
+    ({ id, geometry, properties: tags }): StationShape[] => {
+      const levels = parseLevels(tags.level ?? '');
+      const repeatOn = parseLevels(tags.repeat_on ?? '');
       const form = FORMS[geometry.type];
       const kind = kindOf(tags, form);
       // Stairs that are repeated on other floors are more than one flight.
@@ -156,9 +155,12 @@ export function readShapes(features: readonly OsmShape[]): StationShapes {
     }
   );
   shapes.sort((a, b) => rankOf(a.kind) - rankOf(b.kind));
-  const kinds = [...new Set(shapes.map(({ kind }) => kind))];
-  return { shapes, kinds, floors: new Map() };
+  return { shapes, kinds: kindsOf(shapes), floors: new Map() };
 }
+
+export const kindsOf = (shapes: readonly StationShape[]): ShapeKind[] => [
+  ...new Set(shapes.map(({ kind }) => kind)),
+];
 
 const alone = new WeakMap<StationShape, StationShapes>();
 

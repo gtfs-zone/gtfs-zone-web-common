@@ -6,7 +6,6 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-  type OsmShapes,
   type StationBundle,
   StationCatalog,
   type StationEntry,
@@ -61,29 +60,9 @@ const DEEP_SQUARE = entryAt('deep', 46.946, 7.434);
 const CENTRAL = entryAt('central', 46.949, 7.44);
 const STATIONS = [DEEP_SQUARE, CENTRAL];
 
-const SHAPES: OsmShapes = {
-  id: CENTRAL.id,
-  license: { urls: [], spdxIds: ['ODbL-1.0'], flags: {} },
-  features: [
-    {
-      id: 'way/1',
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [7.44, 46.949],
-          [7.441, 46.949],
-        ],
-      },
-      properties: { tags: { highway: 'steps' }, levels: [0, -1] },
-    },
-  ],
-};
-
 const files: Record<string, object> = {
   'index.json': { stations: STATIONS },
   ...Object.fromEntries(STATIONS.map((entry) => [entry.path, bundleOf(entry)])),
-  'osm-shapes/index.json': { stations: [CENTRAL.id] },
-  [`osm-shapes/${CENTRAL.path}`]: SHAPES,
 };
 
 const BASE = 'https://data.example/stations/';
@@ -115,35 +94,6 @@ describe('StationCatalog', () => {
       Response.json({ schemaVersion: 2, stations: [] })
     );
     await expect(newer.loadIndex()).rejects.toThrow('schemaVersion 2');
-  });
-
-  test('reads the list of shapes once, and only files that are there', async () => {
-    const asked: string[] = [];
-    const catalog = new StationCatalog(BASE, (input) => {
-      asked.push(String(input).slice(BASE.length));
-      return serve(input);
-    });
-    expect(await catalog.loadShapes(DEEP_SQUARE)).toBeNull();
-    expect(await catalog.loadShapes(CENTRAL)).toMatchObject(SHAPES);
-    expect(asked).toEqual([
-      'osm-shapes/index.json',
-      `osm-shapes/${CENTRAL.path}`,
-    ]);
-    expect(catalog.shapesUrl(CENTRAL)).toBe(
-      `${BASE}osm-shapes/${CENTRAL.path}`
-    );
-  });
-
-  test('a dataset without the list has no shapes; a failed list is read again', async () => {
-    const statuses = [503, 404, 200];
-    const catalog = new StationCatalog(
-      BASE,
-      async () => new Response('', { status: statuses.shift() })
-    );
-    await expect(catalog.loadShapes(CENTRAL)).rejects.toThrow('HTTP 503');
-    expect(await catalog.loadShapes(CENTRAL)).toBeNull();
-    expect(await catalog.loadShapes(CENTRAL)).toBeNull();
-    expect(statuses).toEqual([200]);
   });
 });
 

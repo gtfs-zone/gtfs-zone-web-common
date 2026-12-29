@@ -144,12 +144,12 @@ describe.each(STATIONS)('%s', (_, rows) => {
     {
       id: 'way/1',
       geometry: { type: 'LineString', coordinates: [[13, 52]] },
-      properties: { tags: { highway: 'steps', incline: 'up' }, levels: [0, 1] },
+      properties: { highway: 'steps', incline: 'up', level: '0;1' },
     },
     {
       id: 'way/2',
       geometry: { type: 'Point', coordinates: [13, 52] },
-      properties: { tags: { entrance: 'yes' }, levels: [] },
+      properties: { entrance: 'yes' },
     },
   ]);
   const guess = guessFloors(graph, read.shapes);

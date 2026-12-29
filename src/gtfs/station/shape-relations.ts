@@ -14,11 +14,20 @@ export const ON_METRES = 1;
 
 const METRES = 111_320;
 
+/**
+ * Metres that a degree takes to the east and to the north at a latitude. Not less
+ * than a hundredth at a pole, where a few metres would else be all longitudes.
+ */
+export const metresPerDegree = (lat: number) => ({
+  east: METRES * Math.max(Math.cos((lat / 180) * Math.PI), 0.01),
+  north: METRES,
+});
+
 /** The lines of a shape in metres around a place. */
 function linesAround(shape: StationShape, { lon, lat }: Place) {
-  const east = METRES * Math.cos((lat / 180) * Math.PI);
+  const { east, north } = metresPerDegree(lat);
   return linesOf(shape.geometry).map((line) =>
-    line.map(([x, y]) => [(x - lon) * east, (y - lat) * METRES])
+    line.map(([x, y]) => [(x - lon) * east, (y - lat) * north])
   );
 }
 
