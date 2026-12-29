@@ -257,7 +257,8 @@ The layout every app shares, in four parts that go together:
   `dropdown-hover` (hover on desktop, tap or focus on touch and keyboard). It
   lists every tool in `src/tools.json`, read through `ui/tools.ts`, with the
   current one marked and a "Beta" badge on tools whose `status` is `"beta"`
-  (default `"stable"`), then a version section: the release tracks and kept
+  (default `"stable"`), the data index (https://gtfs.zone/data/), then a
+  version section: the release tracks and kept
   versions in the deploy's `/versions.json`
   (`{ "versions": [{ "version", "url", "track"? }] }`, `track` being
   `"stable"` or `"beta"`), with the entry whose URL path is the build's
@@ -594,7 +595,8 @@ is its source's and `license` of its shapes is OSM's: credit each.
 `showLoadModal(options)` from `ui/load-modal` is every app's way into a feed,
 in two pages:
 
-- The list: app rows (`options.sections`), a "Custom feed" row, pinned
+- The list: app rows (`options.sections`, each under its `heading`, which
+  `headingHref` makes a link), a "Custom feed" row, pinned
   catalog rows (`options.pinned`, catalog feed id to a note line), the stored
   feeds (`options.library`), then the catalog. A stored feed opens in one
   click; its Refetch button, a catalog row and the custom row open the
@@ -607,12 +609,17 @@ in two pages:
   unless `options.details` or `options.linkedWith` is given. The search then
   sits above the rows and the modal is as tall as they need.
 - The details page: the schedule and realtime URL fields, proxy toggles and
-  zip upload, filled from the pick, with Back and Load. `options.details`
+  zip upload, filled from the pick, with Back and Load. A pick with a
+  catalog id links "All data for this feed". `options.details`
   adds an app block (html, `mount`, `read`) per pick; its value comes back as
   the result's `details`, and Load stays disabled while `read` returns an
   error. Load needs a schedule unless `options.allowRealtimeOnly` is set,
   which also accepts realtime endpoints alone (`isComplete` and
   `describeMissing` take the same option).
+
+`util/data-links` builds the links to the data pages on gtfs.zone:
+`DATA_INDEX_URL`, `datasetUrl(id)` and `feedDataUrl(feedId)`. Link a feed only
+when its catalog id is known.
 
 `ui/calendar-input` gives a details block its dates: `attachCalendarInput` pops
 the month grid from a text input, `mountCalendar(container, options)` renders

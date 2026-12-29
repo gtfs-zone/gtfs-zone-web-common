@@ -542,6 +542,10 @@ function saveToMemory(
   let bytes = new Uint8Array(0);
   const size = writeBase(store, result, {
     write(chunk, at) {
+      // Like a real file, which an empty write does not extend.
+      if (chunk.length === 0) {
+        return;
+      }
       if (at + chunk.length > bytes.length) {
         const grown = new Uint8Array(at + chunk.length);
         grown.set(bytes);
@@ -606,6 +610,23 @@ describe('base file', () => {
     const { store, result } = await load(files);
     const back = readBase(saveToMemory(store, result).src).store;
     assertMatches(back, files);
+  });
+
+  it('records the size written when the last tables are empty', async () => {
+    // Several row counts, so the last filled buffer ends at every alignment.
+    for (let n = 1; n <= 8; n++) {
+      const files = {
+        'stops.txt':
+          'stop_id,stop_name,wheelchair_boarding\n' +
+          Array.from({ length: n }, (_, i) => `S${i},Stop ${i},1\n`).join(''),
+        'stop_times.txt':
+          'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n',
+        'shapes.txt': 'shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n',
+      };
+      const { store, result } = await load(files);
+      const back = readBase(saveToMemory(store, result).src).store;
+      assert.deepEqual(back.rows('stops'), store.rows('stops'));
+    }
   });
 
   it('restores patterns mode without times', async () => {

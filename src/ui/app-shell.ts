@@ -9,10 +9,10 @@
  * `navbar-actions` (`#navbar-actions`, the dock button ids).
  *
  * The brand (logo and host) opens the tool switcher: every tool in
- * `tools.json`, then the release tracks and kept versions listed in
- * `/versions.json`, the build that is running marked by its URL. The version
- * section stays hidden while that file is missing, as it is on the dev server
- * and on previews.
+ * `tools.json`, the data index, then the release tracks and kept versions
+ * listed in `/versions.json`, the build that is running marked by its URL. The
+ * version section stays hidden while that file is missing, as it is on the dev
+ * server and on previews.
  *
  * Mount it before anything looks those ids up: in practice, from a module the
  * app's entry point imports first, since imported modules are evaluated before
@@ -20,6 +20,7 @@
  */
 
 import { z } from 'zod';
+import { DATA_INDEX_URL } from '../util/data-links';
 import { escapeHtml } from '../util/escape-html';
 import { t } from '../i18n/messages';
 import { TOOLS, findToolByHost, toolDescription } from './tools';
@@ -102,6 +103,11 @@ function renderToolItems(host: string): string {
   }).join('');
 }
 
+/** The data index, listed after the tools: a page, not a tool of its own. */
+function renderDataItem(): string {
+  return `<li><a href="${escapeHtml(DATA_INDEX_URL)}"><span class="flex flex-col items-start gap-0.5"><span class="font-semibold">${escapeHtml(t('shell.data'))}</span><span class="text-xs opacity-70">${escapeHtml(t('shell.dataNote'))}</span></span></a></li>`;
+}
+
 function renderToolMenu(opts: AppShellOptions, host: string): string {
   const version = opts.version ? escapeHtml(opts.version) : '';
   return `
@@ -114,10 +120,10 @@ function renderToolMenu(opts: AppShellOptions, host: string): string {
           <span class="text-primary">${escapeHtml(opts.brandPrefix)}</span>${escapeHtml(opts.brandSuffix)}<sup id="app-version" class="text-xs opacity-50 font-normal ml-1">${version}</sup>
         </div>
       </div>
-      <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box z-[60] w-80 max-w-[calc(100vw-1rem)] p-2 shadow-lg">
+      <ul tabindex="-1" class="dropdown-content menu flex-nowrap bg-base-100 rounded-box z-[60] w-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-8rem)] md:max-h-[calc(100dvh-5rem)] overflow-y-auto p-2 shadow-lg">
         <li>
           <h2 class="menu-title">${escapeHtml(t('shell.tools'))}</h2>
-          <ul>${renderToolItems(host)}</ul>
+          <ul class="whitespace-normal">${renderToolItems(host)}${renderDataItem()}</ul>
         </li>
         <li id="app-versions" class="hidden">
           <h2 class="menu-title">${escapeHtml(t('shell.versions'))}</h2>
