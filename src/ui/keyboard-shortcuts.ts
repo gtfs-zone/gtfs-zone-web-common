@@ -15,6 +15,11 @@ export interface ShortcutCommand {
   /** Fire even while a text field or CodeMirror has focus. */
   allowInInputFields?: boolean;
   /**
+   * Fire even while a select has focus. For keys a select has no use for, such
+   * as undo: a text field undoes its own typing, a select undoes nothing.
+   */
+  allowInSelect?: boolean;
+  /**
    * Fire while a modal is open. Asked on each key press with the topmost
    * modal's root element, so a modal that hosts real content (a timetable) can
    * keep a command that a confirm stacked on top of it does not get. Unset,
@@ -74,15 +79,20 @@ export class KeyboardShortcuts {
       if (shortcut) {
         // Don't trigger shortcuts if user is typing in an input field
         const activeElement = document.activeElement;
+        const isSelect = activeElement?.tagName === 'SELECT';
         const isInputField =
           activeElement &&
           (activeElement.tagName === 'INPUT' ||
             activeElement.tagName === 'TEXTAREA' ||
-            activeElement.tagName === 'SELECT' ||
+            isSelect ||
             (activeElement as HTMLElement).contentEditable === 'true' ||
             activeElement.classList.contains('cm-content')); // CodeMirror editor
 
-        if (!isInputField || shortcut.allowInInputFields) {
+        if (
+          !isInputField ||
+          shortcut.allowInInputFields ||
+          (isSelect && shortcut.allowInSelect)
+        ) {
           void Promise.resolve(shortcut.handler(e)).catch((error: unknown) =>
             notify.error(
               t('shortcuts.failed', {
