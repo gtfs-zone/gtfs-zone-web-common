@@ -1,5 +1,7 @@
 import { moduleState } from '../util/module-state';
+import { t } from '../i18n/messages';
 import { bindMoreButtons } from './more-list';
+import { notify } from './notification-system';
 
 export function renderTrashIcon(sizeClass = 'h-4 w-4'): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="${sizeClass}" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>`;
@@ -273,7 +275,8 @@ function enterConfirms(e: KeyboardEvent, modal: HTMLElement): boolean {
 /**
  * Show a DaisyUI modal and wait for the user to click an action.
  * Buttons are disabled while the action's onClick promise is pending.
- * If onClick returns true, the modal stays open (for validation failures).
+ * If onClick returns true, the modal stays open (for validation failures). If
+ * it throws or rejects, the modal stays open too, and a toast shows the error.
  *
  * `enterAction`: index of the action Enter runs; `null` opts out. Unset, it is
  *   the first `btn-primary` action, else a lone action that is not
@@ -363,6 +366,14 @@ export async function showModal(options: {
       try {
         keepOpen =
           options.actions.length > 0 && (await options.actions[idx].onClick());
+      } catch (error) {
+        console.error('[modal-utils] modal action failed', error);
+        notify.error(
+          t('modal.actionFailed', {
+            error: error instanceof Error ? error.message : String(error),
+          })
+        );
+        keepOpen = true;
       } finally {
         pending = false;
       }

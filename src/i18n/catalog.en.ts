@@ -121,6 +121,7 @@ export const en = {
   'search.stops': 'Stops',
   'search.routes': 'Routes',
 
+  'modal.actionFailed': 'Action failed: {error}',
   'shortcuts.failed': '{action} failed: {error}',
   'shortcuts.key.ctrl': 'Ctrl',
   'shortcuts.key.alt': 'Alt',
