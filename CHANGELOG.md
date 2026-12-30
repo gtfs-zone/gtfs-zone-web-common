@@ -1,3 +1,54 @@
+## v15.0.0 (2026-12-30)
+
+### BREAKING CHANGE
+
+- PathwayCategoryStyle.dash and modeDash are gone; every pathway line is solid.
+
+### Feat
+
+- **station**: show OSM shapes that open nothing
+- **map**: draw OSM shapes with shared layers
+- **station**: load OSM shapes from grid cells, for any feed
+- **ui**: let a modal have no bottom bar, and show an instance count as text
+- **station**: show a pathway whose ends are at one place as an icon there
+- **station**: draw the same station on the map and in the layers
+- **station**: share the views of an open station and what a click in them means
+- **station**: type how a feed wants to be credited
+- **station**: add the client of the published station dataset
+- **station**: make the map and the station diagram follow the same rules
+- **map**: draw the pathways of a station to the shared spec
+- **map**: draw every mark to one spec that holds on every basemap
+- **station**: draw the station diagram with the marks of the map
+- **marks**: add one source for how stops, pathways and lines look
+- **gtfs**: share one rule for the two rows of a pathway
+- **map**: bow two connections apart and give three or more one line
+- **map**: dim the pathway lines that do not touch the focused stop
+- **map**: merge the pathways and nodes a station has at one place
+- **ui**: let an app size the calendar, guide and load dialogs
+- **map**: draw pathways as solid lines that fan out in curves
+- **ui**: add optional labels under the navbar icons
+- **load-modal**: say that a feed can be uploaded or given by URL
+
+### Fix
+
+- **ui**: let undo and redo run from a focused select
+- **ui**: keep a modal usable when its action fails
+- **station**: spread stops without coordinates between the located ones
+- **ui**: turn keyboard shortcuts off in modals
+- **station**: name a kind in the legend whose shapes are on the level of a stop
+- **station**: open a connection whose rows are both removed as one
+- **store**: record the real size of a feed whose last tables are empty
+- **station**: count the connections of an icon at one place, not its rows
+- **station**: keep stops over the pathway icons of every level in the layers
+- **station**: keep the marker of every stop, with the pathway icons of its place below it
+- **station**: find the cursor again when the drawing moves
+- **map**: keep the opacity of stop names an expression
+
+### Perf
+
+- **station**: paint the layers on a canvas
+- **ui**: draw tooltips in one permanent host element
+
 ## v14.2.0 (2026-12-27)
 
 ### Feat
