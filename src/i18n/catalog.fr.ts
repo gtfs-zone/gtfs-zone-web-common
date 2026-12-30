@@ -127,6 +127,7 @@ export const fr: Translation<typeof en> = {
   'search.stops': 'Arrêts',
   'search.routes': 'Lignes',
 
+  'modal.actionFailed': "Échec de l'action : {error}",
   'shortcuts.failed': '{action} : échec ({error})',
   'shortcuts.key.shift': 'Maj',
   'shortcuts.key.escape': 'Échap',
