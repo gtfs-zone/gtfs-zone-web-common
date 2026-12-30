@@ -135,7 +135,7 @@ function renderRow(row: IssueListRow): string {
     : '';
   return `
     <li class="group relative rounded hover:bg-base-200 has-[[data-issue-open]:focus-visible]:bg-base-200" data-issue-severity="${row.severity}">
-      <button type="button" class="w-full min-w-0 flex items-center justify-between gap-2 text-left px-2 py-1 outline-none after:absolute after:inset-0 after:rounded" data-issue-open="${escapeHtml(row.key)}">
+      <button type="button" class="w-full min-w-0 flex cursor-pointer items-center justify-between gap-2 text-left px-2 py-1 outline-none after:absolute after:inset-0 after:rounded" data-issue-open="${escapeHtml(row.key)}">
         <span class="min-w-0"><span class="block text-sm">${row.labelHtml}</span>${why}</span>
         <span class="flex items-center gap-2 shrink-0">${quickFix}${severityCount(row.severity, row.count)}</span>
       </button>

@@ -88,6 +88,13 @@ describe('renderIssueList', () => {
     assert.match(html, /\[&_a\]:z-10/);
   });
 
+  it('shows the pointer over the whole row', () => {
+    assert.match(
+      renderIssueList(rows),
+      /<button[^>]*cursor-pointer[^>]*data-issue-open/
+    );
+  });
+
   it('shows counts as tinted text, not badges', () => {
     const html = renderIssueList(rows);
     assert.doesNotMatch(html, /class="badge[^"]*text-error|badge-error/);
