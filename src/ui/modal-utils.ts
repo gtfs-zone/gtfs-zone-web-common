@@ -146,6 +146,11 @@ export function modalStackDepth(): number {
   return shared.stack.length;
 }
 
+/** The root element of the topmost open modal, or null with none open. */
+export function topModal(): HTMLElement | null {
+  return shared.stack[shared.stack.length - 1]?.el ?? null;
+}
+
 /**
  * True when an event landed outside the topmost modal, i.e. on the page or on
  * the modal it covers. Delegated document listeners use it to stay quiet while
@@ -153,11 +158,11 @@ export function modalStackDepth(): number {
  * (the timetable is itself a modal).
  */
 export function isOutsideTopModal(target: EventTarget | null): boolean {
-  const top = shared.stack[shared.stack.length - 1];
+  const top = topModal();
   if (!top) {
     return false;
   }
-  return !(target instanceof Node) || !top.el.contains(target);
+  return !(target instanceof Node) || !top.contains(target);
 }
 
 // Everything inside a modal that Tab can land on, used to wrap focus at the

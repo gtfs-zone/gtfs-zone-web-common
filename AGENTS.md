@@ -125,6 +125,9 @@ These apply here and in every consumer:
   title, and its body says what happens to each row ("Each of the 2 copies
   merges into the row it duplicates"). The radio choice shows the bare
   verb (`label`). Every language follows the same pattern.
+- A keyboard shortcut (`ui/keyboard-shortcuts`) does nothing while a modal is
+  open, so the browser's own keys work there. A command a modal must keep says
+  so with `allowInModal`, which gets the topmost modal's element.
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
