@@ -1,7 +1,7 @@
 /**
  * Holds: every line between two places keeps a visible path of its own that
  * starts and ends at its nodes, fanned out symmetrically whichever way round
- * its row is; and nodes less than a meter apart are one place. No coordinate is
+ * its row is; and only nodes with the very same given coordinates are one place. No coordinate is
  * ever NaN. Documented in src/map/pathway-fan.ts.
  */
 import { describe, it } from 'vitest';
@@ -39,17 +39,10 @@ const fan = (count: number, from: Coord, to: Coord) =>
   );
 
 describe('fanPathways', () => {
-  it('draws a lone pathway straight, marked where it has no room for an icon', () => {
+  it('draws a lone pathway straight', () => {
     const [long] = fan(1, at(0, 0), at(30, 0));
     assert.deepEqual(long, {
       coords: [at(0, 0), at(30, 0)],
-      stub: false,
-      gap: 0,
-    });
-    const [short] = fan(1, at(0, 0), at(3, 0));
-    assert.deepEqual(short, {
-      coords: [at(0, 0), at(3, 0)],
-      stub: true,
       gap: 0,
     });
   });
@@ -68,11 +61,10 @@ describe('fanPathways', () => {
           near(step, steps[0]);
           assert.ok(step > 2.5 && step < 7.1, `${step} m apart`);
         });
-        for (const { coords, stub, gap: given } of paths) {
+        for (const { coords, gap: given } of paths) {
           near(given, steps[0]);
           assert.deepEqual(coords[0], at(0, 0));
           assert.deepEqual(coords.at(-1), at(length, 0));
-          assert.equal(stub, false);
         }
       }
     }
@@ -114,20 +106,21 @@ describe('fanPathways', () => {
 });
 
 describe('placesOf', () => {
-  it('joins nodes less than a meter apart, whatever their order', () => {
+  it('joins nodes with equal coordinates and no others, in any order', () => {
     const nodes: Array<[string, Coord]> = [
       ['a', at(0, 0)],
       ['far north', at(0, 30)],
-      ['b', at(0.5, 0.5)],
+      ['a hair off', at(0.001, 0)],
       ['c', at(0, 0)],
-      ['d', at(1.5, 0)],
       ['west', at(-40, 0)],
+      ['a guess', at(0, 0)],
     ];
-    const places = placesOf(new Map(nodes));
+    const isGuess = (id: string) => id === 'a guess';
+    const places = placesOf(new Map(nodes), isGuess);
     assert.deepEqual(
       places.map(({ stop_ids }) => stop_ids),
-      [['west'], ['a', 'c', 'b'], ['far north'], ['d']]
+      [['west'], ['a', 'c'], ['a guess'], ['far north'], ['a hair off']]
     );
-    assert.deepEqual(placesOf(new Map(nodes.reverse())), places);
+    assert.deepEqual(placesOf(new Map(nodes.reverse()), isGuess), places);
   });
 });

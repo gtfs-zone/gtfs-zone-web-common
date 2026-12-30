@@ -95,6 +95,41 @@ export const PATHWAY_LINE = { normal: 3, focused: 5, accent: 6, hovered: 5 };
 /** The accent ring around a mark that is pointed at or selected. */
 export const STATE_RING = { gap: 6, hovered: 1.5, selected: 2.5, fill: 0.2 };
 
+/**
+ * From a place to its number of stops, up and to the right in px: on the rim of
+ * a stop's marker and of a station's.
+ */
+export const STACK_AWAY = { stop: 11, station: 16 };
+
+/**
+ * The icons of pathways that start and end at one place, on the grid: between
+ * two of them, and from the middle of a marker that is there too down to them.
+ */
+export const SPOT_ICONS = { gap: 1, below: { stop: 28, station: 42 } };
+/** What the frame of such an icon adds on every side, on the grid. */
+export const SPOT_FRAME = { normal: 4, slight: 2.5 };
+
+/**
+ * What a host marks over a map or a drawing: how much the veil hides of what is
+ * below, the least size of a stop that shows a colour inside, a line and one of little weight, its old place, the sides of the signs,
+ * and how far from a pathway's icon, a stop's rim and a number its sign is.
+ */
+export const OVERLAY = {
+  veil: 0.55,
+  leastStop: 14,
+  line: 4,
+  slightLine: 2,
+  oldLine: 3,
+  move: 2,
+  dash: 2,
+  oldStop: 14,
+  lineSign: 13,
+  stopSign: 12,
+  lineSignAway: 9,
+  stopSignAway: { share: 0.35, more: 2 },
+  stackSignAway: { x: 11, y: 9 },
+};
+
 /** The marks are drawn on a square of this many units. */
 export const GRID = 24;
 
@@ -180,6 +215,19 @@ export const INSIDE_PX = {
   ] as ByZoom,
 };
 
+/** Size in px of the names of stations and of all other stops, by zoom. */
+export const NAME_PX = {
+  station: [
+    [12, 11.5],
+    [14, 13],
+    [19, 16],
+  ] as ByZoom,
+  stop: [
+    [15, 11],
+    [19, 13],
+  ] as ByZoom,
+};
+
 /** The zoom whose sizes the marks of the station diagram have. */
 const DIAGRAM_ZOOM = 18;
 const atDiagram = (stops: ByZoom): number =>
@@ -201,6 +249,10 @@ export const DIAGRAM_PX = {
   unlocated: atDiagram(INSIDE_PX.platform),
 };
 export const DIAGRAM_ICON_PX = atDiagram(PATHWAY_ICON_PX);
+export const DIAGRAM_NAME_PX = {
+  station: atDiagram(NAME_PX.station),
+  stop: atDiagram(NAME_PX.stop),
+};
 
 /** Diameter in px of a node in a list and a key. */
 export const LIST_PX = {

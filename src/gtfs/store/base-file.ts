@@ -118,7 +118,11 @@ class Layout {
   end = 0;
 
   add(a: Arr): BufRef {
-    this.end = align8(this.end);
+    // An empty buffer writes nothing, so padding for it would leave the file
+    // shorter than the recorded size.
+    if (a.byteLength > 0) {
+      this.end = align8(this.end);
+    }
     const ref = { t: arrayName(a), off: this.end, len: a.length };
     this.bufs.push({ ref, a });
     this.end += a.byteLength;

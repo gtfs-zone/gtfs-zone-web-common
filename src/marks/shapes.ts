@@ -15,6 +15,7 @@ import {
   type GroundColors,
   type PathwayCategory,
 } from './tokens';
+import { textOn } from './contrast';
 import {
   GLYPH,
   GLYPH_STROKE,
@@ -33,6 +34,8 @@ export interface PathShape {
   /** Of the stroke, whose caps and joins are round but for a dashed one. */
   width?: number;
   dash?: number[];
+  /** Where its 0, 0 is and how much larger it is, for a glyph in a badge. */
+  at?: { x: number; y: number; scale: number };
 }
 
 /** A number, in the middle of `x`, `y`. */
@@ -145,15 +148,17 @@ export function nodeShapes(role: NodeRole, look: NodeLook): Shape[] {
   }
 }
 
-const box = (width: number, inset: number, r: number, fill: string) => {
-  const side = GRID - 2 * inset;
-  const [w, h] = [width - 2 * inset - 2 * r, side - 2 * r];
-  const turn = (x: number, y: number) => `a${r} ${r} 0 0 1 ${x} ${y}`;
-  return {
-    d: `M${inset + r} ${inset}h${w}${turn(r, r)}v${h}${turn(-r, r)}h${-w}${turn(-r, -r)}v${-h}${turn(r, -r)}z`,
-    fill,
-  };
-};
+/** A box with round corners, `[x, y, width, height]`. */
+function roundedBox([x, y, w, h]: number[], r: number): string {
+  const [across, down] = [w - 2 * r, h - 2 * r];
+  const turn = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
+  return `M${x + r} ${y}h${across}${turn(r, r)}v${down}${turn(-r, r)}h${-across}${turn(-r, -r)}v${-down}${turn(r, -r)}z`;
+}
+
+const box = (width: number, inset: number, r: number, fill: string) => ({
+  d: roundedBox([inset, inset, width - 2 * inset, GRID - 2 * inset], r),
+  fill,
+});
 
 /** Width of the badge on the grid: wider with a number of several. */
 export const pathwayWidth = (count = 1): number =>
@@ -193,6 +198,17 @@ export function badgeShapes(
   };
 }
 
+/** What goes under such a badge to say a state, `more` wider on every side. */
+export const frameShapes = (
+  color: string,
+  count: number,
+  more: number
+): { width: number; height: number; shapes: Shape[] } => {
+  const [width, height] = [pathwayWidth(count) + 2 * more, GRID + 2 * more];
+  const d = roundedBox([0, 0, width, height], PATHWAY_BADGE.edge + more);
+  return { width, height, shapes: [{ d, fill: color }] };
+};
+
 export function pathwayShapes(
   mode: string | number | undefined,
   look: Pick<GroundColors, 'edge'>,
@@ -220,3 +236,131 @@ export const signShapes = (
   disc(10, INK),
   { d: SIGN[state], stroke: PAPER, width: 3 },
 ];
+
+/** Shapes in px, not on the grid. */
+export interface Badge {
+  width: number;
+  height: number;
+  shapes: Shape[];
+}
+
+/** The width of a text in the bold font of `TextShape`, in px. */
+export type Measure = (text: string, size: number) => number;
+
+const BADGE_TEXT_PX = 11;
+const LINE_BADGE = { height: 15, radius: 4, room: 8, gap: 3 };
+const STACK_BADGE = { height: 16, room: 9 };
+/** `sign` is the side of its grid, which its glyph fills the middle of. */
+const LABEL_BADGE = { height: 16, room: 10, sign: 18, signRoom: 10 };
+const BADGE_EDGE = 1.5;
+
+/** The lines at a stop, from the `badges` of its `StopMarker`. */
+export function lineBadges(
+  badges: string,
+  { text, halo, edge }: { text: string; halo: string; edge: string },
+  measure: Measure
+): Badge {
+  const { height, radius, room, gap } = LINE_BADGE;
+  const shapes: Shape[] = [];
+  let width = 0;
+  for (const badge of badges.split('|')) {
+    const [label, fill, ink] = badge.split('~');
+    const wide = Math.max(
+      height,
+      Math.ceil(measure(label, BADGE_TEXT_PX)) + room
+    );
+    shapes.push(
+      {
+        d: roundedBox([width + 1, 1, wide, height], radius),
+        fill: fill ? `#${fill}` : halo,
+        stroke: edge,
+        width: BADGE_EDGE,
+      },
+      {
+        text: label,
+        x: width + 1 + wide / 2,
+        y: 1 + height / 2,
+        size: BADGE_TEXT_PX,
+        fill: ink ? `#${ink}` : fill ? textOn(`#${fill}`) : text,
+      }
+    );
+    width += wide + gap;
+  }
+  return { width, height: height + 2, shapes };
+}
+
+/** The number of stops at one place. */
+export function stackBadge(
+  count: number | string,
+  {
+    fill,
+    ink = textOn(fill),
+    edge,
+  }: { fill: string; ink?: string; edge: string },
+  measure: Measure
+): Badge {
+  const { height, room } = STACK_BADGE;
+  const text = String(count);
+  const width = Math.max(
+    height,
+    Math.ceil(measure(text, BADGE_TEXT_PX)) + room
+  );
+  const inset = BADGE_EDGE / 2;
+  const side = [inset, inset, width - BADGE_EDGE, height - BADGE_EDGE];
+  return {
+    width,
+    height,
+    shapes: [
+      {
+        d: roundedBox(side, side[3] / 2),
+        fill,
+        stroke: edge,
+        width: BADGE_EDGE,
+      },
+      {
+        text,
+        x: width / 2,
+        y: height / 2,
+        size: BADGE_TEXT_PX,
+        fill: ink,
+      },
+    ],
+  };
+}
+
+/** The name of what was added, changed or removed, behind its sign. */
+export function labelBadge(
+  text: string,
+  { state, fill, edge }: { state: DiffState; fill: string; edge: string },
+  measure: Measure
+): Badge {
+  const { height, room, sign, signRoom } = LABEL_BADGE;
+  const width = Math.ceil(measure(text, BADGE_TEXT_PX)) + room + signRoom;
+  const ink = textOn(fill);
+  const scale = sign / GRID;
+  return {
+    width: width + 2,
+    height: height + 2,
+    shapes: [
+      {
+        d: roundedBox([1, 1, width, height], height / 2),
+        fill,
+        stroke: edge,
+        width: BADGE_EDGE,
+      },
+      {
+        text,
+        x: 1 + (width + signRoom) / 2,
+        y: 1 + height / 2,
+        size: BADGE_TEXT_PX,
+        fill: ink,
+      },
+      {
+        d: SIGN[state],
+        stroke: ink,
+        width: 2.4,
+        at: { x: 10 - sign / 2, y: 1 + (height - sign) / 2, scale },
+      },
+    ],
+  };
+}

@@ -2,10 +2,14 @@
 /**
  * Holds the invariants of the station internals: the ground blob clears every
  * node of its station by its radius; a pathway is drawn only between two nodes
- * of the same station; every such pathway is in exactly one line or one stack;
+ * of the same station; every such pathway is in exactly one line or one
+ * icon in its place;
+ * stops without coordinates are at equal distances along the route between
+ * located ones, and routes that would share a line are apart;
  * one connection between two places is a line, two are a bowed line each and
- * more share one with their number; and any row can be focused by its id. Documented in src/map/station-hull.ts and
- * src/map/station-internals.ts.
+ * more share one with their number; and any row can be focused by its id.
+ * Documented in src/map/station-hull.ts, src/map/station-internals.ts and
+ * src/gtfs/unplaced-stops.ts.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -15,6 +19,8 @@ import { roundedHull } from '../src/map/station-hull';
 import {
   PATHWAYS_ICONS_LAYER,
   PATHWAYS_SOURCE,
+  PATHWAY_SPOTS_LAYER,
+  PATHWAY_SPOTS_SOURCE,
   STATION_INTERNALS_LAYERS,
   STATION_STACKS_LAYER,
   StationInternalsLayers,
@@ -194,7 +200,6 @@ describe('lines and stacks', () => {
       station_id: 'S',
       pathway_mode: 1,
       is_mixed: false,
-      is_stub: false,
     });
     const east = line.geometry.coordinates.map(([lon]) =>
       Math.round(lon * 111320)
@@ -291,18 +296,24 @@ describe('lines and stacks', () => {
     assert.deepEqual(other.stacks, stacks);
   });
 
-  it('stacks a place with several nodes or a pathway to itself', () => {
-    const { stacks } = buildStationInternals(STATION, ROWS);
+  it('has an icon for the pathways of a place and a number for its nodes', () => {
+    const { spots, stacks } = buildStationInternals(STATION, ROWS);
     assert.deepEqual(
-      props(stacks).map(({ stop_ids, pathway_ids, count }) => [
+      props(spots).map(({ stop_ids, pathway_ids, count }) => [
         stop_ids,
         pathway_ids,
         count,
       ]),
       [
-        ['["a1","a2"]', '["lift"]', 2],
-        ['["b1","b2"]', '[]', 2],
+        ['["a1","a2"]', '["lift"]', 1],
         ['["c"]', '["self"]', 1],
+      ]
+    );
+    assert.deepEqual(
+      props(stacks).map(({ stop_ids, count }) => [stop_ids, count]),
+      [
+        ['["a1","a2"]', 2],
+        ['["b1","b2"]', 2],
       ]
     );
   });
@@ -326,21 +337,151 @@ describe('lines and stacks', () => {
 });
 
 describe('buildStopCoordResolver', () => {
-  it('puts a laid out stop on another one that is close, and no real one', () => {
+  const metres = (a: [number, number], b: [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]) * 111320;
+  const stops = [...STATION, node('one'), node('two'), node('alone')];
+  const ways = [row('1', 'b1', 'one'), row('2', 'one', 'two')];
+
+  it('keeps guesses apart from each other and from real places', () => {
+    const resolve = buildStopCoordResolver(stops, ways);
+    const guesses = ['one', 'two', 'alone'].map((id) => resolve(id)!);
+    const real = STATION.map(({ stop_id }) => resolve(stop_id)!);
+    guesses.forEach((at, i) => {
+      for (const other of [...guesses.slice(i + 1), ...real]) {
+        assert.ok(metres(at, other) > 2, `${metres(at, other)} m`);
+      }
+      assert.ok(metres(at, real[0]) < 200);
+    });
+  });
+
+  const at = (place: [number, number]) => [
+    place[0] * 111320,
+    place[1] * M_PER_DEG_LAT,
+  ];
+  const ends = [node('west', 0), node('east', 120)];
+  const route = (...ids: string[]) =>
+    ids.slice(1).map((id, i) => row(`${ids[i]} ${id}`, ids[i], id));
+
+  it('puts the stops of a route at about equal distances', () => {
+    // The side branches at `r1` must not draw it towards them.
+    const sides = ['s1', 's2', 's3', 's4'];
     const resolve = buildStopCoordResolver(
-      [...STATION, node('d', 94), node('close'), node('between')],
       [
-        row('1', 'c', 'close'),
-        row('2', 'close', 'd'),
-        row('3', 'b1', 'between'),
-        row('4', 'between', 'c'),
+        STATION[0],
+        ...ends,
+        ...['r1', 'r2', 'r3', ...sides].map((id) => node(id)),
+      ],
+      [
+        ...route('west', 'r1', 'r2', 'r3', 'east'),
+        ...sides.flatMap((id) => route('west', id, 'r1')),
       ]
     );
-    const east = (id: string) => Math.round(resolve(id)![0] * 111320);
-    assert.ok([90, 94].includes(east('close')));
-    assert.equal(east('between'), 75);
-    assert.equal(east('c'), 90);
-    assert.equal(east('d'), 94);
+    ['r1', 'r2', 'r3'].forEach((id, i) => {
+      const [x, y] = at(resolve(id)!);
+      assert.ok(Math.hypot(x - 30 * (i + 1), y) < 6, `${id} is at ${x}, ${y}`);
+    });
+  });
+
+  it('draws routes between the same two stops apart', () => {
+    const resolve = buildStopCoordResolver(
+      [STATION[0], ...ends, ...['a', 'b1', 'b2', 'b3'].map((id) => node(id))],
+      [
+        ...route('west', 'a', 'east'),
+        ...route('west', 'b1', 'b2', 'b3', 'east'),
+      ]
+    );
+    for (const id of ['b1', 'b2', 'b3']) {
+      const apart = metres(resolve('a')!, resolve(id)!);
+      assert.ok(apart > 5, `${id} is ${apart} m from the other`);
+    }
+  });
+
+  it('spreads the ways to a lone exit over the distance to it', () => {
+    // The hall is what would hold the ways back at the inner end.
+    const hall = Array.from({ length: 12 }, (_, i) => `hall${i}`);
+    const far = node('far', 300);
+    const resolve = buildStopCoordResolver(
+      [
+        STATION[0],
+        ...ends,
+        far,
+        ...[...hall, 'gate', 'a', 'b1', 'b2'].map((id) => node(id)),
+      ],
+      [
+        ...hall.flatMap((id) => [
+          ...route('west', id, 'east'),
+          ...route(id, 'gate'),
+        ]),
+        ...route('gate', 'a', 'far'),
+        ...route('gate', 'b1', 'b2', 'far'),
+      ]
+    );
+    const way = (...ids: string[]) =>
+      ids.slice(1).map((id, i) => metres(resolve(ids[i])!, resolve(id)!));
+    for (const steps of [
+      way('gate', 'a', 'far'),
+      way('gate', 'b1', 'b2', 'far'),
+    ]) {
+      assert.ok(Math.max(...steps) < 1.5 * Math.min(...steps), `${steps}`);
+    }
+    assert.ok(metres(resolve('a')!, resolve('b1')!) > 5);
+  });
+
+  it('puts stops joined between located ones at most a little outside those', () => {
+    const [EAST, NORTH, OUTSIDE] = [60, 16, 17];
+    const corners = [
+      [0, 0],
+      [EAST, 0],
+      [0, NORTH],
+      [EAST, NORTH],
+    ].map(([east, north], i) => ({
+      ...node(`corner${i}`, east),
+      stop_lat: String(north / M_PER_DEG_LAT),
+    }));
+    const between = Array.from({ length: 10 }, (_, i) => node(`between${i}`));
+    const joins = between.flatMap(({ stop_id }, i) =>
+      corners.map((corner, j) =>
+        row(`${i} ${j}`, stop_id, corner.stop_id, String(1 + (i % 5)))
+      )
+    );
+    const resolve = buildStopCoordResolver(
+      [STATION[0], ...corners, ...between],
+      joins
+    );
+    for (const { stop_id } of between) {
+      const [lon, lat] = resolve(stop_id)!;
+      const [x, y] = [lon * 111320, lat * M_PER_DEG_LAT];
+      const isInside =
+        x > -OUTSIDE &&
+        x < EAST + OUTSIDE &&
+        y > -OUTSIDE &&
+        y < NORTH + OUTSIDE;
+      assert.ok(isInside, `${stop_id} is at ${x}, ${y} m`);
+    }
+  });
+
+  it('does not depend on the order of the rows', () => {
+    const [one, other] = [
+      buildStopCoordResolver(stops, ways),
+      buildStopCoordResolver([...stops].reverse(), [...ways].reverse()),
+    ];
+    for (const { stop_id } of stops) {
+      assert.deepEqual(one(stop_id), other(stop_id));
+    }
+  });
+
+  it('has a place for whatever its station has one for, and no other', () => {
+    const resolve = buildStopCoordResolver(
+      [
+        ...stops,
+        { stop_id: 'lost' },
+        { stop_id: 'in', parent_station: 'lost' },
+      ],
+      [...ways, row('3', 'alone', 'alone'), row('4', 'in', 'lost')]
+    );
+    assert.ok(resolve('alone'));
+    assert.equal(resolve('in'), null);
+    assert.equal(resolve('lost'), null);
   });
 });
 
@@ -370,7 +511,7 @@ function fakeMap() {
       { source, id }: { source: string; id: string },
       state: { focused?: boolean; hovered?: boolean }
     ) => {
-      assert.equal(source, PATHWAYS_SOURCE);
+      assert.ok([PATHWAYS_SOURCE, PATHWAY_SPOTS_SOURCE].includes(source));
       const isHover = state.hovered !== undefined;
       const held = isHover ? hovered : focused;
       if (isHover ? state.hovered : state.focused) {
@@ -401,14 +542,11 @@ describe('StationInternalsLayers', () => {
     });
     internals.setData(buildStationInternals(STATION, ROWS));
     internals.addLayers();
-    const badge = () =>
-      JSON.stringify(fake.layers.get(STATION_STACKS_LAYER)!.layout);
-    return { ...fake, internals, badge, touched };
+    return { ...fake, internals, touched };
   };
-  const LIFT = JSON.stringify('["a1","a2"]');
 
-  it('focuses any row by its line or its stack', () => {
-    const { internals, focused, badge } = setUp();
+  it('focuses any row by its line or its icon', () => {
+    const { internals, focused } = setUp();
     internals.setData(
       buildStationInternals(STATION, [
         ...ROWS,
@@ -419,17 +557,15 @@ describe('StationInternalsLayers', () => {
     internals.setFocusedPathway('walk3');
     assert.deepEqual([...focused], ['stairs']);
     internals.setFocusedPathway('lift');
-    assert.deepEqual([...focused], []);
-    assert.ok(badge().includes(LIFT));
+    assert.deepEqual([...focused], ['lift']);
     internals.setFocusedPathway('way');
     assert.deepEqual([...focused], ['back']);
-    assert.ok(!badge().includes(LIFT));
     internals.setFocusedPathway(null);
     assert.deepEqual([...focused], []);
   });
 
   it('keeps the focus through new data and a style change', () => {
-    const { internals, layers, sources, focused, badge } = setUp();
+    const { internals, layers, sources, focused } = setUp();
     internals.setFocusedPathway('walk3');
     internals.setData(buildStationInternals(STATION, [ROWS[2], ROWS[4]]));
     assert.deepEqual([...focused], ['walk3']);
@@ -439,10 +575,11 @@ describe('StationInternalsLayers', () => {
     internals.addLayers();
     assert.deepEqual([...focused], ['walk3']);
     internals.setFocusedPathway('lift');
-    layers.clear();
-    sources.clear();
+    for (const lost of [layers, sources, focused]) {
+      lost.clear();
+    }
     internals.addLayers();
-    assert.ok(badge().includes(LIFT));
+    assert.deepEqual([...focused], ['lift']);
   });
 
   it('dims what an open stop or pathway does not touch, if anything is left', () => {
@@ -456,6 +593,7 @@ describe('StationInternalsLayers', () => {
       'pathways-core',
       'pathways-arrows',
       PATHWAYS_ICONS_LAYER,
+      PATHWAY_SPOTS_LAYER,
       STATION_STACKS_LAYER,
     ];
     internals.setFocusedStop('a2');
@@ -485,6 +623,19 @@ describe('StationInternalsLayers', () => {
     assert.deepEqual(touched.at(-1), ['a1', 'c']);
     internals.setFocusedPathway('gone');
     assert.deepEqual(dimmed(), []);
+    internals.setFocusedPathway(null);
+    internals.setSpotlight({
+      stop_ids: new Set(['c']),
+      pathway_ids: new Set(['way']),
+    });
+    assert.deepEqual(dimmed(), FADED);
+    assert.deepEqual(touched.at(-1), ['c']);
+    internals.setFocusedStop('a1');
+    assert.notDeepEqual(touched.at(-1), ['c']);
+    internals.setFocusedStop(null);
+    assert.deepEqual(touched.at(-1), ['c']);
+    internals.setSpotlight(null);
+    assert.deepEqual(dimmed(), []);
   });
 
   it('counts a boarding area and its platform as touching', () => {
@@ -502,6 +653,8 @@ describe('StationInternalsLayers', () => {
     internals.setHoveredPathway('walk3');
     assert.deepEqual([...hovered], ['stairs']);
     internals.setHoveredPathway('lift');
+    assert.deepEqual([...hovered], ['lift']);
+    internals.setHoveredPathway(null);
     assert.deepEqual([...hovered], []);
   });
 

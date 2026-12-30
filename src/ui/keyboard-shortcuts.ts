@@ -1,5 +1,5 @@
 import { notify } from './notification-system';
-import { isOutsideTopModal } from './modal-utils';
+import { topModal } from './modal-utils';
 import { t } from '../i18n/messages';
 import { getLocale } from '../i18n/index';
 
@@ -14,6 +14,18 @@ export interface ShortcutCommand {
   handler: (e?: Event) => void | Promise<void>;
   /** Fire even while a text field or CodeMirror has focus. */
   allowInInputFields?: boolean;
+  /**
+   * Fire even while a select has focus. For keys a select has no use for, such
+   * as undo: a text field undoes its own typing, a select undoes nothing.
+   */
+  allowInSelect?: boolean;
+  /**
+   * Fire while a modal is open. Asked on each key press with the topmost
+   * modal's root element, so a modal that hosts real content (a timetable) can
+   * keep a command that a confirm stacked on top of it does not get. Unset,
+   * the command is off in every modal and the key keeps its browser default.
+   */
+  allowInModal?: (topModal: HTMLElement) => boolean;
 }
 
 /**
@@ -21,7 +33,7 @@ export interface ShortcutCommand {
  *
  * The class holds no commands of its own: each app passes its own list, so the
  * only thing here is the dispatch — the key string, the input-field and
- * top-modal guards, and the error toast for a handler that rejects.
+ * modal guards, and the error toast for a handler that rejects.
  */
 export class KeyboardShortcuts {
   private shortcuts = new Map<string, ShortcutCommand>();
@@ -57,26 +69,30 @@ export class KeyboardShortcuts {
       if (!this.isActive()) {
         return;
       }
-      // A modal on top owns the keyboard. Keyed on the target rather than on
-      // "any modal is open" so the shortcuts still work inside a modal that
-      // hosts real content, like the timetable.
-      if (isOutsideTopModal(e.target)) {
-        return;
-      }
       const key = this.getKeyString(e);
       const shortcut = this.shortcuts.get(key);
+      const modal = topModal();
+      if (modal && !shortcut?.allowInModal?.(modal)) {
+        return;
+      }
 
       if (shortcut) {
         // Don't trigger shortcuts if user is typing in an input field
         const activeElement = document.activeElement;
+        const isSelect = activeElement?.tagName === 'SELECT';
         const isInputField =
           activeElement &&
           (activeElement.tagName === 'INPUT' ||
             activeElement.tagName === 'TEXTAREA' ||
+            isSelect ||
             (activeElement as HTMLElement).contentEditable === 'true' ||
             activeElement.classList.contains('cm-content')); // CodeMirror editor
 
-        if (!isInputField || shortcut.allowInInputFields) {
+        if (
+          !isInputField ||
+          shortcut.allowInInputFields ||
+          (isSelect && shortcut.allowInSelect)
+        ) {
           void Promise.resolve(shortcut.handler(e)).catch((error: unknown) =>
             notify.error(
               t('shortcuts.failed', {

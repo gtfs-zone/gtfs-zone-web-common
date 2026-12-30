@@ -43,9 +43,8 @@ const poseOf = ({ graph, layout }: ReturnType<typeof drawn>) =>
     ...pane,
     orbit: null,
     gap: 1,
-    zoom: 1,
+    look: { zoom: 1, x: 0, y: 0 },
     shapes: null,
-    palette,
   }).pose!;
 
 const deep = drawn(DEEP);

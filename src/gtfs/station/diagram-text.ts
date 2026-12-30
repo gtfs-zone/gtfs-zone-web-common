@@ -3,6 +3,8 @@
  * a name wraps and is never cut. No DOM.
  */
 
+import { markFont } from '../../marks/canvas';
+
 /** Without a DOM to measure in: close enough to keep labels apart. */
 export function textWidth(text: string, size: number): number {
   let width = 0;
@@ -11,6 +13,21 @@ export function textWidth(text: string, size: number): number {
     width += letter >= '\u2e80' ? 1 : /[\p{Lu}_%@&]/u.test(letter) ? 0.72 : 0.6;
   }
   return width * size;
+}
+
+let measuring: OffscreenCanvasRenderingContext2D | null | undefined;
+
+/** The width of a text in a badge, as on the map; a guess without a canvas. */
+export function badgeTextWidth(text: string, size: number): number {
+  measuring ??=
+    typeof OffscreenCanvas === 'undefined'
+      ? null
+      : new OffscreenCanvas(1, 1).getContext('2d');
+  if (!measuring) {
+    return textWidth(text, size);
+  }
+  measuring.font = markFont(size);
+  return measuring.measureText(text).width;
 }
 
 /**

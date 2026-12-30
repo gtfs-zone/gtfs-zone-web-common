@@ -10,7 +10,9 @@ import type {
   LayerSpecification,
   Map as MapLibreMap,
 } from 'maplibre-gl';
+import { markFont } from '../marks/canvas';
 import { mapAccent, mapGround } from './basemap-control';
+import { LAYER_MAX_ZOOM } from './layer-specs';
 import {
   clearDrawnImages,
   drawMissingImages,
@@ -51,8 +53,8 @@ function paintImage(id: string): DrawnImage | null {
   if (!context) {
     return null;
   }
-  const image = stopMarkerImage(id, (text, font) => {
-    context.font = font;
+  const image = stopMarkerImage(id, (text, size) => {
+    context.font = markFont(size);
     return context.measureText(text).width;
   });
   if (!image) {
@@ -265,7 +267,7 @@ export class StopMarkerLayers {
         map.setLayerZoomRange(
           layer.id,
           layer.minzoom ?? 0,
-          layer.maxzoom ?? 24
+          layer.maxzoom ?? LAYER_MAX_ZOOM
         );
       }
       const paints = Object.entries(layer.paint ?? {});

@@ -67,3 +67,9 @@ export function modesInCategory(category: PathwayCategory): number[] {
     .map(Number)
     .filter((mode) => PATHWAY_MODE_STYLES[mode].category === category);
 }
+
+/** Where icons cover each other, a higher one is on top: gates are the fewest. */
+export const pathwayIconRank = (mode: unknown): number =>
+  PATHWAY_CATEGORY_ORDER.indexOf(
+    (PATHWAY_MODE_STYLES[Number(mode)] ?? PATHWAY_MODE_STYLES[1]).category
+  );

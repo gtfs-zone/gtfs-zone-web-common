@@ -336,13 +336,13 @@ turned, or as a graph. `DiagramView` is the pane:
 
 ```ts
 const view = new DiagramView(element, {
-  onSelect: (focus, pathway_ids) => {}, // what was clicked; null for empty space
+  onSelect: (focus, targets) => {}, // what was clicked, and the rows it means
   onSelectLevel: (level_id) => {}, // optional: levels are buttons with it only
-  onHover: (focus, pathway_ids) => {}, // optional: what is pointed at, or null
+  onHover: (focus, targets) => {}, // optional: the same for what is pointed at
   hasTips: true, // false for a host whose map has no tooltips
   top: 0, // pixels at the top that the host's own controls cover
 });
-view.show({ kind, rows, key, focus, ring, shapes, notice });
+view.show({ kind, rows, key, focus, ring, badges, overlay, shapes, notice });
 view.setHovered(focus); // what is pointed at elsewhere; null ends it
 view.placeAt({ x, y }, levelRow); // { lon, lat } on that level, or null
 ```
@@ -360,24 +360,30 @@ and `hidden` and `flex` on it.
 - `focus` is a `StationFocus`: the station, or a node, pathway, level or shape by
   its id. A click changes nothing in the pane; the host answers `onSelect` with
   another `show`.
-- A line or an icon can stand for several pathways: `pathway_ids` has every row in
-  it, both directions of a way included. `ring` is the colours of the station's
-  lines, as on its marker on the map.
+- `targets` are the rows that the same click on the map means: one, or several of
+  a line, a number or a place. The focus is null for a number and for a mark of
+  the overlay; without targets either the click was on empty space.
+- `ring` is the colours of the station's lines and `badges` the lines beside its
+  name, both of its `StopMarker`.
+- `overlay` (`diagram-overlay.ts`) is what the host marks over the layers, as its
+  own layers do on the map: stops, lines, icons and numbers in a colour with a sign, each
+  with the rows that a click on it means. It says nothing of why. `extra` has
+  places that the rows do not, such as those of removed stops. The graph shows
+  none of it.
 - While `key` stays the same (the station's `stop_id` unless given; two feeds can
   share one), other rows leave the camera, the zoom, the opened boxes and the
   origin of the plan's metres as they are. A focus that is out of sight still
   moves the view to it. Another key starts anew.
-- `shapes` is what OpenStreetMap has there, or nothing. `readShapes` makes it from
-  GeoJSON features, `guessFloors` and `withChoices` say which level each OSM
-  floor is on, and `moveShapes` puts the shapes there. The pane shows the credit.
+- `shapes` is what OpenStreetMap has there, or nothing ([OSM shapes](#osm-shapes)).
+  The pane shows the credit.
 
 How it is made, for whoever changes it:
 
 - The layers show the same objects as the map, so nodes, pathways, icons, names
   and their selected, hovered and faded states come from `marks/` too, in the
   sizes the map has at zoom 18 (`diagram-svg.ts`). The rules are shared code, so
-  that neither view can have its own: `drawnLines` in `gtfs/pathway-connections`
-  (what is one line), `touchedBy` in `touching.ts` (what stays at full strength
+  that neither view can have its own: `joinPlaces` in `places.ts` (what is one
+  line, and what is an icon or a number at a place), `touchedBy` in `touching.ts` (what stays at full strength
   while something is open) and `stopLabel` in `gtfs/stop-markers` (what a stop is
   called, and which have a name). The graph names every node, so there a node
   without a label falls back to `stopName`.
@@ -386,14 +392,37 @@ How it is made, for whoever changes it:
   `spotlight.ts` picks what a focus lights, `station-labels.ts` has the words.
 - `diagram-layout.ts` places the nodes in metres around an origin, a row per
   `level_index`, and groups what walkways join, which is our own construct. Both
-  drawings read it. A level without a node has no plate.
+  drawings read it. A level without a node has no plate. Every node has the
+  position of the map (`gtfs/stop-coords`), and those without coordinates are
+  laid out around the located ones by stress majorization, so that distance
+  follows the number of pathways, and the ways to a lone exit are spread over the
+  distance to it (`gtfs/unplaced-stops`).
+  `layersLayout` adds the station itself, on its level or else on the highest
+  plate.
+- `diagram-lines.ts` joins the nodes of each level to places, by the rule of the
+  map: only stops that the feed gives equal coordinates share a place. A pathway
+  that starts and ends at one place has no line, so its icon is there, one per
+  mode with the number of its connections, below the marker. An icon never stands for a
+  stop: each keeps its marker, with a number from two on that lists them.
 - The layers are a parallel projection of metres (`diagram-camera.ts`), stacked
   by `diagram-stack.ts`. The reader is always above, so drawing the plates from
   the lowest up is right from any side; what stands between two plates is cut at
-  each plate it passes and sorted by nearness in its `data-gap` group. What moves
-  with the orbit is a `Mover`, set on the elements with its `data-mover`, so a
-  drag builds no new drawing; labels are placed again when it ends. What the
-  pointer finds of a shape or a flight shares the mover of its drawing.
+  each plate it passes and sorted by nearness. Icons, then the markers of stops,
+  then their numbers are over all plates, in the order of the map, so that no icon
+  of any level covers a stop.
+- The layers are painted on one canvas, at rest as in motion (`diagram-pen.ts`,
+  `diagram-marks.ts`), since a turn moves every mark and elements for them are
+  many times slower. `layersScene` makes the pieces, bottom first, each with how it
+  is painted, what it holds and the `Thing` it stands for, so a drag builds no new
+  drawing; labels are placed again when it ends. `pieceAt` in `diagram-hit.ts`
+  finds what is at a point. The svg over the canvas takes the pointer and has a
+  `rect` for each node, number, icon in its place and level name, for the keyboard and readers only: there is
+  no element for a pathway with a line or a shape. The graph is SVG.
+- A pathway is one `Thing` (`diagram-thing.ts`): its line, its icon or number and
+  its arrow light up together, whichever is pointed at, here and on the map.
+- The cursor is the pointer only on what a click opens, by the same `Thing` as the
+  click and `onHover`, and that of the map elsewhere. It is found again when the
+  drawing moves under a pointer that rests.
 - `diagram-place.ts` is the way back, from a point of the pane and a level to a
   position.
 - `diagram-pivot.ts` picks what the layers turn around, once for each drag, and
@@ -434,6 +463,46 @@ How it is made, for whoever changes it:
   `diagram-text.ts` wraps. In the layers the focus is always named; any other name
   that has no room is left out until the reader zooms in, as on the map. The name
   of a level stays in the pane, at its left edge if need be.
+
+## Station views
+
+An app that opens a station has the same views of it: the map, the layers and the
+graph, with one open object. The app owns that object, the rows and the URL.
+
+```ts
+const pane = new StationPane(document.getElementById('map')!, {
+  mapOnly: ['auto-zoom-mount'], // ids of what hides with the map
+  onPick: (kind) => {}, // the switch: 'map', 'layers' or 'graph'
+  onOpen: (targets) => {}, // the rows that were clicked
+  onEmpty: () => {}, // one click on empty space, not the first of two
+  onHover: (targets) => {}, // the rest is optional
+  onLevel: (level_id) => {}, // for an app with pages of levels
+  onShape: (shape_id) => {}, // for one with pages of OSM shapes
+  isDismissal: () => false, // true for a press that only closes an editor
+});
+pane.show({ station_id, kind, rows, key, focus, ring, shapes, notice });
+```
+
+- `gtfs/station/station-pane.ts` hosts the switch and the `DiagramView`, whose
+  content (above) it passes on. `pane.bar` has room for more buttons. `show`
+  returns whether it uncovered the map.
+- `gtfs/station/station-views.ts` has the pure part: `viewInParams` and
+  `withViewParam` for `view=` in the hash, absent for the map.
+- `map/station-click.ts`: `stationClickAt(map, point, stops.clickLayer)` gives the
+  rows that a click on the map means, as `onOpen` does for a drawing: a stop on
+  its marker with any others on the very same spot, else the nearest line, all rows
+  of an icon in its place or a shared line, or the stops of a number. A host with layers of its own over the station's passes them as an overlay.
+- `gtfs/station/station-choice.ts`: `chooseTarget(targets, lookup)` lets the reader
+  pick one of several, and answers at once for one.
+- On the map, `StationInternalsLayers` marks and fades by `setFocusedPathway`,
+  `setFocusedStop` and `setHoveredPathway`; `setSpotlight` is for a focus that is
+  neither, such as a level. Its `onTouched` goes to `StopMarkerLayers.setSpotlight`.
+- `gtfs/station/hover-rows.ts` marks in the views what is pointed at in the rows of
+  a page, and the other way round.
+- `gtfs/station/pathway-direction.ts` is how a pathway's page shows its direction:
+  an arrow between its ends, the words, and a switch between the two rows of one
+  published once per direction.
+- `gtfs/stop-mark.ts` has the icon of a stop in a list and the size of its mark.
 
 ## GTFS spec
 
@@ -507,6 +576,69 @@ state and role chips. The modal lists the feeds the host app can use by default
 newest schedule first, with a "show all" toggle. Nothing is baked into a
 consumer's `public/`.
 
+## Published stations
+
+`gtfs/station/station-catalog.ts` reads the station dataset that
+gtfs-zone-stations publishes at `https://stations-data.gtfs.zone`:
+
+```ts
+const catalog = new StationCatalog('https://stations-data.gtfs.zone/');
+const index = await catalog.loadIndex();
+const [nearest] = stationsNear(index, 46.949, 7.44, 300); // metres, nearest first
+const bundle = await catalog.loadBundle(nearest); // stops, levels, pathways
+```
+
+`stationsNear` includes the radius itself and leaves out stations without a
+position. A missing file or another `schemaVersion` throws. `license` of a bundle
+is its source's: credit it.
+
+## OSM shapes
+
+What OpenStreetMap has at a station (platforms, stairs, rooms, buildings), for the
+station of any feed. gtfs-zone-stations cuts OSM into static files, one per cell of
+a grid and region, and knows of no feed (its ADR 0008); only the browser brings the
+two together:
+
+```ts
+const cells = new OsmCells('https://stations-data.gtfs.zone/'); // one per page
+const graph = buildGraph(rows);
+const file = await cells.load(shapePlaces(graph), signal); // rejects on a failure
+const shapes = shapesAtStation(graph, file.features); // again when a stop moves
+const floors = guessFloors(graph, shapes.shapes);
+const moved = moveShapes(shapes, withChoices(floors, new Map(), new Set()));
+
+const layers = new OsmShapeLayers(map, { before: () => stops.bottomLayer });
+layers.addLayers(); // once the style is loaded, and after every basemap change
+layers.setShapes(moved); // null hides them, and remove() takes the layers off
+pane.show({ ...content, shapes: moved });
+```
+
+- `gtfs/station/osm-cells.ts` loads the cells within 30 m of the places, from every
+  region that lists them, and gives each element once. A file is loaded once per
+  `OsmCells`. When one does not load, the whole call rejects and the next call asks
+  for it again. Aborting rejects the call, but not a file that another station waits
+  for too.
+- **No features means one of two things**: OSM has nothing near transit there, or no
+  covered region holds the place. The files do not tell them apart, so say neither.
+- `attribution` and `license` of what `load` gives are for the page. The map and the
+  pane show `OSM_CREDIT`, the same text as a link, by themselves.
+- `gtfs/station/osm-shapes.ts` keeps what comes within 30 m of a stop that has a
+  position, or of the station's own point if none has, in metres at that latitude.
+  Buildings follow the same rule. A shape is kept whole.
+- Floors are read from `level` and `repeat_on` as the OSM wiki defines them, a value
+  that is unclear in any part giving none (`osm-levels.ts`), and `floor-match.ts`
+  finds the feed's level for each.
+- A platform (`railway=platform` or `public_transport=platform`) whose `ref`, split at
+  `;`, has the exact `stop_id` of a platform or boarding area of the station is on the
+  level of that stop (`stopLevels`). It goes before a `level` tag of its own and before
+  a reader's choice of a floor, since it is no guess; the tag still counts in the
+  matching of the floors. Stops on different levels put the platform on each of them. A
+  stop without a usable `level_index` says nothing.
+- `map/osm-shape-layers.ts` draws them, under the layer that `before` names, and marks
+  and fades by `setFocus(level, shape)` and `setHovered(id)`. Search `SHAPE_HIT_LAYERS`
+  under a pointer and give what is found to `shapeAt`, after the station's own rows,
+  which win.
+
 ## Load modal
 
 `showLoadModal(options)` from `ui/load-modal` is every app's way into a feed,
@@ -549,8 +681,8 @@ map, in lists and keys and in the station diagram. It imports neither MapLibre
 nor the DOM.
 
 - A mark is, from outside in: a pale edge, an ink outline, a flat inside, an ink
-  glyph. A place is round. A pathway is a rounded square on its line, and wider
-  with the number of connections. A generic node is a plain dot, a boarding area
+  glyph. A place is round. A pathway is a rounded square on its line, or on its
+  place where it has none, and wider with a number of several. A generic node is a plain dot, a boarding area
   is half filled, and a stop without a location of its own has a dashed outline.
 - A line is a core in a casing of a pixel a side, both at full opacity. A dashed
   line has no casing, and a colour that holds by itself.

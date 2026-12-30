@@ -1,74 +1,14 @@
 /* Imported from the app's stylesheet, beside ui/app-shell.css. */
 
-.station-diagram :is([data-node], [data-pathway], [data-level], [data-box]) {
+/* The colours that the marks on the canvas have: black for those of the light
+   theme. */
+.station-diagram canvas {
+  color: light-dark(#000, #fff);
+}
+
+/* On what a click opens; elsewhere it is the cursor of the map. */
+.station-diagram .is-over:not(:active) {
   cursor: pointer;
-}
-
-/* Unseen until it is pointed at or has the focus. */
-.station-diagram .shape-hit {
-  fill: var(--color-primary);
-  fill-opacity: 0;
-  fill-rule: evenodd;
-  stroke: var(--color-primary);
-  stroke-opacity: 0;
-  stroke-width: 2.5;
-  cursor: pointer;
-  pointer-events: all;
-}
-
-.station-diagram .shape-hit:is([data-form='line'], [data-form='point']) {
-  fill: none;
-  stroke-width: 11;
-  stroke-linecap: square;
-  pointer-events: stroke;
-}
-
-.station-diagram .shape-hit[data-form='point'] {
-  stroke-width: 17;
-}
-
-.station-diagram .shape-hit.is-hovered {
-  fill-opacity: 0.25;
-  stroke-opacity: 0.6;
-}
-
-.station-diagram .shape-hit.is-focused {
-  pointer-events: none;
-  fill-opacity: 0.35;
-  stroke-opacity: 0.9;
-}
-
-.station-diagram .shape-flight {
-  cursor: pointer;
-}
-
-.station-diagram .shape-flight:is(.is-hovered, .is-focused) .ramp {
-  fill: color-mix(in oklab, var(--color-primary) 25%, var(--color-base-100));
-}
-
-.station-diagram .shape-flight:is(.is-hovered, .is-focused) .rim {
-  stroke: var(--color-primary);
-}
-
-.station-diagram .shape-flight.is-focused .ramp {
-  fill: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-100));
-  fill-opacity: 1;
-}
-
-.station-diagram .shape-flight.is-focused .rim {
-  stroke-width: 2.5;
-}
-
-.station-diagram .shape-shaft {
-  cursor: pointer;
-}
-
-.station-diagram .shape-shaft:is(.is-hovered, .is-focused) .walls {
-  fill: var(--color-primary);
-}
-
-.station-diagram .shape-shaft:is(.is-hovered, .is-focused) .rim {
-  stroke: var(--color-primary);
 }
 
 .station-diagram svg [tabindex]:focus {
@@ -90,22 +30,11 @@
 }
 
 /* The hovered state of a node and of a pathway, as on the map. */
-.station-diagram :is(.node-hover, .way-hover) {
+.station-diagram .way-hover {
   opacity: 0;
 }
 
-.station-diagram
-  :is([data-node], [data-pathway]):is(:hover, :focus-visible, .is-hovered) {
+.station-diagram .is-hovered,
+.station-diagram .is-hovered .way-hover {
   opacity: 1;
-}
-
-.station-diagram
-  [data-node]:is(:hover, :focus-visible, .is-hovered)
-  .node-hover,
-.station-diagram [data-pathway]:is(:hover, .is-hovered) .way-hover {
-  opacity: 1;
-}
-
-.station-diagram .is-over-node {
-  cursor: pointer;
 }

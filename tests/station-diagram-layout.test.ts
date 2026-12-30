@@ -12,6 +12,7 @@ import type { StationFocus } from '../src/gtfs/station/spotlight';
 import type { LevelRow, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import { stationOf } from './station-fixture';
+import { drawnOf, expectNumbers, WHOLE } from './station-pen';
 
 const stop = (
   stop_id: string,
@@ -127,25 +128,25 @@ test('nodes without coordinates land between their neighbours, marked', () => {
   expect(y.y).toBeLessThan(b.y);
 });
 
-test('a station without any coordinates still gets distinct places', () => {
+test('what the map cannot place still gets places of its own', () => {
   const ids = ['a', 'b', 'c', 'd'];
   const { nodes } = layoutOf(
     ids.map((id) => stop(id, 'low', null)),
-    [way('a', 'b')]
+    [way('a', 'b'), way('c', 'd')]
   );
   const places = ids.map((id) => nodes.get(id)!);
   expect(places.every(({ x, y }) => Number.isFinite(x + y))).toBe(true);
   expect(new Set(places.map(({ x, y }) => `${x} ${y}`)).size).toBe(4);
 });
 
-test('nodes that share a point are moved apart on one row only', () => {
+test('nodes that share a point stay there', () => {
   const { nodes } = layoutOf([
     stop('a', 'low', HERE),
     stop('b', 'low', HERE),
     stop('c', 'street', HERE),
   ]);
   const [a, b, c] = ['a', 'b', 'c'].map((id) => nodes.get(id)!);
-  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1);
+  expect([b.x, b.y]).toEqual([a.x, a.y]);
   expect([c.x, c.y]).toEqual([a.x, a.y]);
   expect(b.estimated).toBe(false);
 });
@@ -225,16 +226,18 @@ test('both drawings escape the data, for every kind of focus', () => {
   ];
   const pane = { width: 800, height: 600, top: 0, palette };
   for (const state of states) {
-    for (const { markup } of [
+    for (const scene of [
       layersScene(graph, layout, state, {
         ...pane,
         orbit: null,
         gap: 1,
-        zoom: 1,
+        look: WHOLE,
         shapes: null,
       }),
       graphScene(graph, layout, state, { ...pane, expanded: new Set() }),
     ]) {
+      const { markup } = scene;
+      expectNumbers(drawnOf(scene));
       expect(markup).toContain('&lt;script&gt;');
       expect(markup).not.toContain('<script');
       expect(markup).not.toMatch(/NaN|Infinity|undefined/);

@@ -59,6 +59,10 @@ export interface StopMarker {
   readonly badges?: string;
 }
 
+/** The colours of a marker's ring as `#rrggbb`; none for one in ink. */
+export const ringColors = ({ ring }: Pick<StopMarker, 'ring'>): string[] =>
+  ring ? ring.split('-').map((color) => `#${color}`) : [];
+
 /** Everything the layers read of a stop feature. */
 export interface StopFeatureProperties extends StopMarker {
   /** The promoted feature id. */

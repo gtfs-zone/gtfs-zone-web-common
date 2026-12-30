@@ -17,6 +17,24 @@ export interface Pane {
   top: number;
 }
 
+/** The layers as they are looked at, which puts everything on the pane. */
+export interface Sight {
+  frame: Frame;
+  look: Look;
+  /** Where a spot is, in pixels of the pane. */
+  at(spot: Spot): Point;
+  /** The same for a point of the drawing. */
+  on(point: Point): Point;
+}
+
+export function sightOf(frame: Frame, look: Look): Sight {
+  const on = ({ x, y }: Point): Point => ({
+    x: x * look.zoom + look.x,
+    y: y * look.zoom + look.y,
+  });
+  return { frame, look, on, at: (spot) => on(frame.project(spot)) };
+}
+
 const DRAG_PX = 4;
 const MARGIN = 12;
 

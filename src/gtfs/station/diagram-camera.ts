@@ -4,7 +4,11 @@
  */
 
 import type { Point } from './diagram-layout';
+import type { Sight } from './diagram-look';
+import type { Pen } from './diagram-pen';
 import type { Rect } from './diagram-svg';
+import type { Thing } from './diagram-thing';
+import type { StationTarget } from './station-views';
 
 /** A place in the station: metres east, north and up. */
 export interface Spot extends Point {
@@ -49,15 +53,11 @@ export interface Frame {
   /** Pixels for a metre that is not foreshortened, before the zoom. */
   scale: number;
   project(spot: Spot): Point;
-  /** What is at a height, from metres to pixels, as an SVG transform. */
-  plane(z: number): string;
   /** More is nearer to the reader. */
   nearness(spot: Spot): number;
   /** The spot at a height that is drawn at a point. */
   spotAt(point: Point, z: number): Spot;
 }
-
-const round = (value: number) => Math.round(value * 1e4) / 1e4;
 
 /**
  * @param pivot the spot that stays where it is while the station turns
@@ -80,12 +80,6 @@ export function frameOf(
     zoom,
     scale,
     project,
-    plane(z) {
-      const { x, y } = project({ x: 0, y: 0, z });
-      const turned = [cos, -sin * flat, -sin, -cos * flat];
-      const values = [...turned.map((value) => value * scale), x, y];
-      return `matrix(${values.map(round).join(' ')})`;
-    },
     nearness: (spot) => (spot.z - pivot.z) * flat - away(spot) * steep,
     spotAt({ x, y }, z) {
       const right = (x - at.x) / scale;
@@ -103,10 +97,25 @@ export function frameOf(
 export const farthestFirst = (nearness: readonly number[]): number[] =>
   nearness.map((_, i) => i).sort((a, b) => nearness[a] - nearness[b] || a - b);
 
-/** An attribute that follows the orbit and the zoom. */
-export interface Mover {
-  attribute: 'd' | 'transform';
-  at(frame: Frame): string;
+/** A part of the drawing that is one in the order of drawing. */
+export interface Piece {
+  thing: Thing;
+  /** Covers what is below it from the pointer. */
+  isPlate?: boolean;
+  /** A stop's mark in the host's overlay, for the pointer as a node. */
+  isStop?: boolean;
+  /** An icon in the host's overlay, which is over the stops of the station. */
+  isOverStops?: boolean;
+  paint(pen: Pen, seen: Sight, isHovered: boolean): void;
+  /**
+   * Whether a point of the pane is on it; without it nothing is. `near` is beside
+   * a stop's mark, where a pathway wins.
+   */
+  holds?(at: Point, seen: Sight): boolean | 'near';
+  /** Of what it stands for, the rows that are meant at a point. */
+  meantAt?(at: Point, seen: Sight): readonly StationTarget[];
+  /** Around it, for what is shown beside it. */
+  box?(seen: Sight): Rect;
 }
 
 /** What it takes to look at a drawing from elsewhere without a new one. */
@@ -120,14 +129,11 @@ export interface Pose {
   heights: readonly number[];
   /** The `level_index` of each plate; null for what has no known level. */
   levels: ReadonlyArray<number | null>;
-  /** By the `data-mover` of the elements that carry the attribute. */
-  movers: Mover[];
   /**
-   * How near each child of a `data-gap` element is, which are the things
-   * between two plates. All else is in the right order from any side, since
-   * the reader is always above.
+   * The drawing, the farthest first. Only what stands between two plates
+   * changes places as the station turns, since the reader is always above.
    */
-  gaps: Array<(frame: Frame) => number[]>;
+  pieces(frame: Frame): Piece[];
   /** Around the plates and the names beside them. */
   boxIn(frame: Frame): Rect;
   /** Of each plate, the highest first. */

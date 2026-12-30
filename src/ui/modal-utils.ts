@@ -1,5 +1,7 @@
 import { moduleState } from '../util/module-state';
+import { t } from '../i18n/messages';
 import { bindMoreButtons } from './more-list';
+import { notify } from './notification-system';
 
 export function renderTrashIcon(sizeClass = 'h-4 w-4'): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="${sizeClass}" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>`;
@@ -146,6 +148,11 @@ export function modalStackDepth(): number {
   return shared.stack.length;
 }
 
+/** The root element of the topmost open modal, or null with none open. */
+export function topModal(): HTMLElement | null {
+  return shared.stack[shared.stack.length - 1]?.el ?? null;
+}
+
 /**
  * True when an event landed outside the topmost modal, i.e. on the page or on
  * the modal it covers. Delegated document listeners use it to stay quiet while
@@ -153,11 +160,11 @@ export function modalStackDepth(): number {
  * (the timetable is itself a modal).
  */
 export function isOutsideTopModal(target: EventTarget | null): boolean {
-  const top = shared.stack[shared.stack.length - 1];
+  const top = topModal();
   if (!top) {
     return false;
   }
-  return !(target instanceof Node) || !top.el.contains(target);
+  return !(target instanceof Node) || !top.contains(target);
 }
 
 // Everything inside a modal that Tab can land on, used to wrap focus at the
@@ -268,7 +275,8 @@ function enterConfirms(e: KeyboardEvent, modal: HTMLElement): boolean {
 /**
  * Show a DaisyUI modal and wait for the user to click an action.
  * Buttons are disabled while the action's onClick promise is pending.
- * If onClick returns true, the modal stays open (for validation failures).
+ * If onClick returns true, the modal stays open (for validation failures). If
+ * it throws or rejects, the modal stays open too, and a toast shows the error.
  *
  * `enterAction`: index of the action Enter runs; `null` opts out. Unset, it is
  *   the first `btn-primary` action, else a lone action that is not
@@ -280,7 +288,8 @@ function enterConfirms(e: KeyboardEvent, modal: HTMLElement): boolean {
  *   `preventDefault` on it. A disabled primary does nothing; Enter never
  *   falls through to another action.
  * `escapeAction`: index of the action triggered by Escape; also controls
- *   whether the X button is rendered.
+ *   whether the X button is rendered. With no `actions` at all the modal has no
+ *   bottom bar, its content takes that height, and Escape and the X just close.
  * `onMount`: called after the modal is in the DOM; receives a `close`
  *   callback so the mount handler can close the modal programmatically.
  * `bodyScroll`: false makes the body a fixed flex column that never scrolls,
@@ -306,7 +315,10 @@ export async function showModal(options: {
         ${options.escapeAction !== undefined ? `<button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" data-dismiss>${renderCloseIcon()}</button>` : ''}
         <h3 class="font-bold text-lg">${options.title}</h3>
         <div class="${options.bodyScroll === false ? 'flex flex-col overflow-hidden' : 'scroll-host overflow-y-auto'} flex-1 min-h-0 py-4">${options.body}</div>
-        <div class="modal-action">
+        ${
+          options.actions.length === 0 && !options.actionBarContent
+            ? ''
+            : `<div class="modal-action">
           ${options.actionBarContent ? `<div class="flex items-center gap-2 flex-1">${options.actionBarContent}</div>` : ''}
           ${options.actions
             .map(
@@ -314,7 +326,8 @@ export async function showModal(options: {
                 `<button class="btn ${a.className ?? ''}" data-idx="${i}"${i === enterAction ? ' data-modal-primary' : ''}>${a.label}</button>`
             )
             .join('')}
-        </div>
+        </div>`
+        }
       </div>
     `;
     // Focus moves into the modal below; remember where it came from so closing
@@ -351,7 +364,16 @@ export async function showModal(options: {
         .forEach((b) => ((b as HTMLButtonElement).disabled = true));
       let keepOpen: boolean | void;
       try {
-        keepOpen = await options.actions[idx].onClick();
+        keepOpen =
+          options.actions.length > 0 && (await options.actions[idx].onClick());
+      } catch (error) {
+        console.error('[modal-utils] modal action failed', error);
+        notify.error(
+          t('modal.actionFailed', {
+            error: error instanceof Error ? error.message : String(error),
+          })
+        );
+        keepOpen = true;
       } finally {
         pending = false;
       }
@@ -419,6 +441,7 @@ export async function showModal(options: {
     if (
       enterAction === null &&
       options.enterAction === undefined &&
+      options.actions.length > 0 &&
       !modal.querySelector('[data-modal-primary]')
     ) {
       console.warn(

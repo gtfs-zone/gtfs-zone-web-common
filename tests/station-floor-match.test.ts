@@ -327,3 +327,17 @@ test('every shape moves, both ends of a flight too, and what OSM says stays', ()
   expect(gone.shapes.map(({ levels }) => levels)).toEqual([[], [-3]]);
   expect(gone.shapes[1].ends).toBeUndefined();
 });
+
+test('a platform on the level of a stop has its floor named there alone', () => {
+  // OSM's 0 lands on -1; the platform names a stop on -3.
+  const named = { ...platform(0, [0]), stopLevels: [-3] };
+  const moved = moveShapes(
+    setOf(named),
+    new Map([[0, { to: -1, chosen: false }]])
+  );
+  expect(moved.shapes[0].levels).toEqual([-3]);
+  const layout = layoutStation(graphOf(stop(0, '-1'), stop(0, '-3')));
+  const { plates } = shapesOnPlates(layout, moved);
+  expect(plates.map(({ hits }) => hits.length)).toEqual([0, 1]);
+  expect(plates.map(({ renumbered }) => renumbered)).toEqual([[], []]);
+});

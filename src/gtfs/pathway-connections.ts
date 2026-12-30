@@ -33,7 +33,7 @@ const ESCALATOR = 4;
 const text = (value: unknown): string => String(value ?? '');
 
 /** An absent or unknown mode counts as a walkway, as it is drawn. */
-const modeOf = ({ pathway_mode }: ConnectedRow): number =>
+export const modeOf = ({ pathway_mode }: ConnectedRow): number =>
   Number(pathway_mode) || 1;
 
 function canHaveWayBack(row: ConnectedRow): boolean {

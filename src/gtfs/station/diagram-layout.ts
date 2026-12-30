@@ -1,16 +1,20 @@
 /**
- * Where a diagram puts the nodes of one station: metres east and north on a
+ * Where a diagram puts the nodes of one station: metres east and north, where
+ * the map has them, on a
  * row per `level_index`, and in a group with the nodes that walkways join it
  * to. Both diagrams read this, and neither changes it. Pure, no DOM.
  */
 
 import type { LevelRow, Place, StopRow } from './station-rows';
 import {
+  buildGraph,
   levelIndex,
   placeOf,
   type Connection,
   type StationGraph,
 } from './station-graph';
+import { buildStopCoordResolver } from '../stop-coords';
+import { placeLoose } from '../unplaced-stops';
 
 /** The two drawings. */
 export type DiagramKind = 'layers' | 'graph';
@@ -89,12 +93,6 @@ export interface StationLayout {
 export const WALKWAY = '1';
 
 const METERS_PER_DEGREE = 111_320;
-/** Radians between one spread node and the next, so that none line up. */
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-/** Points closer than this, in metres, are one point. */
-const SAME_POINT = 0.5;
-const MEAN_STEPS = 60;
-const SPREAD_STEPS = 80;
 const ORDER_SWEEPS = 6;
 
 const typeOf = (stop: StopRow) => Number(stop.location_type || 0);
@@ -120,23 +118,6 @@ function makeRows(graph: StationGraph, nodes: PlacedNode[]): LayoutRow[] {
   );
   sorted.forEach((row, at) => row.nodes.forEach((node) => (node.row = at)));
   return sorted;
-}
-
-function neighboursOf(links: LayoutLink[]): Map<PlacedNode, PlacedNode[]> {
-  const near = new Map<PlacedNode, PlacedNode[]>();
-  const add = (a: PlacedNode, b: PlacedNode) => {
-    const list = near.get(a);
-    if (!list) {
-      near.set(a, [b]);
-    } else if (!list.includes(b)) {
-      list.push(b);
-    }
-  };
-  for (const { from, to } of links) {
-    add(from, to);
-    add(to, from);
-  }
-  return near;
 }
 
 /** Published coordinates in metres around the origin, else around their middle. */
@@ -181,98 +162,36 @@ function placePublished(
   return { extent, origin, toMetres, toPlace };
 }
 
-/** Moves nodes that share a point apart, the first one staying on it. */
-function spreadShared(row: LayoutRow, step: number): void {
-  const taken = new Map<string, number>();
-  for (const node of row.nodes) {
-    if (node.estimated) {
-      continue;
-    }
-    const key = [node.x, node.y]
-      .map((value) => Math.round(value / SAME_POINT))
-      .join();
-    const before = taken.get(key) ?? 0;
-    taken.set(key, before + 1);
-    const radius = step * Math.sqrt(before);
-    node.x += radius * Math.cos(before * GOLDEN_ANGLE);
-    node.y += radius * Math.sin(before * GOLDEN_ANGLE);
-  }
-}
-
 /**
- * Places what has no coordinates between what it is joined to, then pushes
- * nodes of a row apart, since whole branches settle on the node they hang off.
+ * Puts what has no coordinates where the map does, by the same function, and what
+ * the map has no place for beside it, by the same calculation.
  */
-function estimate(
-  rows: LayoutRow[],
-  near: ReadonlyMap<PlacedNode, PlacedNode[]>,
-  extent: number
+function placeMissing(
+  graph: StationGraph,
+  nodes: readonly PlacedNode[],
+  toMetres: StationLayout['toMetres']
 ): void {
-  const loose = rows.flatMap((row) => row.nodes.filter((n) => n.estimated));
-  if (!loose.length) {
+  if (!nodes.some(({ estimated }) => estimated)) {
     return;
   }
-  const known = new Set(
-    rows.flatMap((row) => row.nodes.filter((n) => !n.estimated))
+  const { stops, pathways } = graph.rows;
+  const resolve = buildStopCoordResolver(
+    stops.map((stop) => {
+      const { lon, lat } = placeOf(stop) ?? {};
+      return { ...stop, stop_lon: lon, stop_lat: lat };
+    }),
+    pathways
   );
-  // Breadth first, so that each node starts at a neighbour already placed.
-  for (const node of known) {
-    for (const next of near.get(node) ?? []) {
-      if (!known.has(next)) {
-        known.add(next);
-        [next.x, next.y] = [node.x, node.y];
-      }
-    }
-  }
-  loose.forEach((node, i) => {
-    const radius = known.has(node) ? 0.1 : 2 * Math.sqrt(i + 1);
-    node.x += radius * Math.cos(i * GOLDEN_ANGLE);
-    node.y += radius * Math.sin(i * GOLDEN_ANGLE);
+  const places = nodes.map((node) => {
+    const at = node.estimated && toMetres ? resolve(node.id) : null;
+    const { x, y } = at ? toMetres!(...at) : node;
+    return { node, id: node.id, x, y, isLoose: node.estimated && !at };
   });
-  const towardsNeighbours = (share: number) => {
-    for (const node of loose) {
-      const others = near.get(node);
-      if (others) {
-        const x = others.reduce((sum, other) => sum + other.x, 0);
-        const y = others.reduce((sum, other) => sum + other.y, 0);
-        node.x += (x / others.length - node.x) * share;
-        node.y += (y / others.length - node.y) * share;
-      }
-    }
-  };
-  for (let step = 0; step < MEAN_STEPS; step++) {
-    towardsNeighbours(1);
-  }
-  const span = Math.max(extent, 40);
-  for (let step = 0; step < SPREAD_STEPS; step++) {
-    towardsNeighbours(0.12);
-    for (const { nodes } of rows) {
-      const room = Math.min(15, (0.8 * span) / Math.sqrt(nodes.length));
-      for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-          const [a, b] = [nodes[i], nodes[j]];
-          const moving = Number(a.estimated) + Number(b.estimated);
-          let [dx, dy] = [b.x - a.x, b.y - a.y];
-          let apart = Math.hypot(dx, dy);
-          if (!moving || apart >= room) {
-            continue;
-          }
-          if (apart < 1e-6) {
-            [dx, dy, apart] = [Math.cos(i + j), Math.sin(i + j), 1];
-          }
-          const push = ((room - apart) * 0.6) / moving / apart;
-          if (a.estimated) {
-            a.x -= dx * push;
-            a.y -= dy * push;
-          }
-          if (b.estimated) {
-            b.x += dx * push;
-            b.y += dy * push;
-          }
-        }
-      }
-    }
-  }
+  placeLoose(
+    places,
+    pathways.map(({ from_stop_id, to_stop_id }) => [from_stop_id, to_stop_id])
+  );
+  places.forEach(({ node, x, y }) => Object.assign(node, { x, y }));
 }
 
 /** Platforms say most about a group, then entrances. */
@@ -427,10 +346,7 @@ export function layoutStation(
   const all = [...nodes.values()];
   const rows = makeRows(graph, all);
   const published = placePublished(graph, all, origin);
-  const { extent } = published;
-  const step = Math.max(1.5, extent * 0.02);
-  rows.forEach((row) => spreadShared(row, step));
-  estimate(rows, neighboursOf(links), extent);
+  placeMissing(graph, all, published.toMetres);
   const groups = makeGroups(rows, links);
   const groupLinks = linkGroups(links);
   orderGroups(rows, groups, groupLinks);
@@ -444,4 +360,59 @@ export function layoutStation(
     dangling,
     ...published,
   };
+}
+
+/**
+ * With the station's own marker, which the layers have as the map does: on its
+ * level or else on top, since a station rarely has one. Without a place of its
+ * own the map does not draw it either.
+ */
+function withStation(
+  { station, levels }: StationGraph,
+  layout: StationLayout
+): StationLayout {
+  const { rows, nodes, toMetres } = layout;
+  const place = placeOf(station);
+  if (nodes.has(station.stop_id) || !rows.length || !place || !toMetres) {
+    return layout;
+  }
+  const index = levelIndex(levels.get(station.level_id ?? ''));
+  const own = rows.findIndex(
+    (row) => row.index !== null && row.index === index
+  );
+  const node: PlacedNode = {
+    id: station.stop_id,
+    stop: station,
+    ...toMetres(place.lon, place.lat),
+    row: Math.max(0, own),
+    group: -1,
+    estimated: false,
+  };
+  return {
+    ...layout,
+    nodes: new Map([...nodes, [node.id, node]]),
+    rows: rows.map((row, at) =>
+      at === node.row ? { ...row, nodes: [...row.nodes, node] } : row
+    ),
+  };
+}
+
+/**
+ * What the layers draw: the station too, and places that are not among its rows,
+ * see `DiagramOverlay`.
+ */
+export function layersLayout(
+  graph: StationGraph,
+  extra: { stops: readonly StopRow[]; levels: readonly LevelRow[] } | null,
+  origin: Place | null = null
+): StationLayout {
+  const { rows } = graph;
+  const more = extra?.stops.length
+    ? buildGraph({
+        ...rows,
+        stops: [...rows.stops, ...extra.stops],
+        levels: [...rows.levels, ...extra.levels],
+      })
+    : graph;
+  return withStation(more, layoutStation(more, origin));
 }

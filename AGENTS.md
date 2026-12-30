@@ -36,12 +36,21 @@ The public surface, the app shell and the four edits a consumer needs are in
   goes there with a `tool.*` string in every catalog. `status` is `"stable"`
   (default) or `"beta"`; a tool that is not public yet is left out.
 - `src/gtfs/station/` draws one station from its GTFS rows, as layers in 3D or
-  as a graph. The host owns rows, focus and shapes; nothing there may import an
+  as a graph. The host owns rows, focus and shapes; no drawing may import an
   app's state, routing or fetching, or take a published station id for granted.
   Rows can be half finished in any way and must not throw
-  (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
-  `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
+  (`tests/station-half-finished.test.ts`). All but `diagram-view.ts`,
+  `diagram-gestures.ts` and `diagram-pen.ts` is plain data in and strings or data
+  out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
+- `src/gtfs/station/station-catalog.ts` is the client of the dataset that
+  gtfs-zone-stations publishes. It stays free of DOM and imports only types, so
+  that any tool can take it. The files' contract is `schema/` in that repo: a
+  change to it needs a change here
+  ([README.md](README.md#published-stations)). The same holds for `osm-cells.ts`
+  beside it, which loads OSM shapes for the station of any feed: nothing on that way
+  may need the dataset, and a cell that does not load is never "nothing there"
+  ([README.md](README.md#osm-shapes)).
 - `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
   pathways and lines, for the map, lists, keys and the station diagram
   ([README.md](README.md#marks)). No other module draws its own copy or has a hex
@@ -61,16 +70,30 @@ The public surface, the app shell and the four edits a consumer needs are in
   connection between two places is a straight line, two are a bowed line each
   (`map/pathway-fan.ts`), symmetric and in the order of their ids, and from
   three on they share one line with their number, without an icon if their modes
-  differ. A way published once per direction is one connection, except for
+  differ. Every line has its icon, however short it is or crowded the station,
+  the rarer kinds on top (`pathwayIconRank`). A way published once per direction is one connection, except for
   escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
-  this). A pathway that ends where it starts is in the stack of its place, a
-  number on the stop's marker. Every row is in one line or one stack
-  (`pathway_ids`), so a click can always reach it. An arrow beside the icon says
-  that all of a line is walked one way.
+  this). A pathway that ends where it starts is in an icon below the marker of its
+  place, one per mode with the number of its connections. Every row is in one line or one such icon
+  (`pathway_ids`), and every stop has its marker, in a number from two at one
+  place on, so a click can always reach both. An icon never stands for a stop
+  (`tests/station-reach.test.ts`). Stops are one place only where
+  the feed gives them equal coordinates, with no distance threshold (`placesOf`);
+  in the layers each level has places of its own. A stop without coordinates is
+  never one place with another: `gtfs/unplaced-stops.ts` puts it between the
+  stops its pathways join it to, the same in every view. An arrow beside the icon
+  says that all of a line is walked one way. Its line, icon and arrow are one
+  thing to the pointer and light up together in every view.
 - The map and the station diagram follow the same rules through the same
-  functions: `drawnLines`, `stopLabel` and `touchedBy`
+  functions: `joinPlaces` (`gtfs/station/places.ts`), `buildStopCoordResolver`,
+  `stopLabel` and `touchedBy`
   (`gtfs/station/touching.ts`: what an open stop or pathway does not touch
   fades). Change the function, never one view.
+- The views of an open station are shared too: the switch and the drawings
+  (`gtfs/station/station-pane.ts`), what a click means (`map/station-click.ts`,
+  `gtfs/station/station-choice.ts`) and the rows of a page
+  ([README.md](README.md#station-views)). An app adds what only it has through
+  their options.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 
@@ -102,6 +125,10 @@ These apply here and in every consumer:
   title, and its body says what happens to each row ("Each of the 2 copies
   merges into the row it duplicates"). The radio choice shows the bare
   verb (`label`). Every language follows the same pattern.
+- A keyboard shortcut (`ui/keyboard-shortcuts`) does nothing while a modal is
+  open, so the browser's own keys work there. A command a modal must keep says
+  so with `allowInModal`, which gets the topmost modal's element. A focused
+  select blocks a command too, but for one with `allowInSelect` (undo, redo).
 - Realtime data that is arriving is marked with `liveDot()` from
   `gtfs-zone-web-common/ui/live-dot`, not a hand-made green dot or badge.
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or

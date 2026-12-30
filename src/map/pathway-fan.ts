@@ -9,23 +9,15 @@ type Coord = [number, number];
 const METERS_PER_DEG_LAT = 110540;
 const METERS_PER_DEG_LNG_EQUATOR = 111320;
 
-/** Nodes closer than this are one place: a line between them would not show. */
-const SAME_PLACE_M = 1;
-/** Below this length a lone pathway is too short to carry an icon. */
-const STUB_LENGTH_M = 4;
-
 /** Distance between neighbouring curves, as a share of the distance spanned. */
 const FAN_SPACING_SHARE = 0.2;
 /** Of all the curves together, so a fan of many stays longer than it is wide. */
 const FAN_WIDTH_SHARE = 0.4;
-/** The least that keeps two icons apart from `PATHWAY_ICONS_CLEAR_ZOOM` on. */
+/** The least that keeps two icons apart from zoom 19 on. */
 const FAN_SPACING_MIN_M = 2.6;
 const FAN_SPACING_MAX_M = 7;
 
 const CURVE_STEPS = 20;
-
-/** The zoom from which the icons of one fan no longer overlap, anywhere. */
-export const PATHWAY_ICONS_CLEAR_ZOOM = 19;
 
 export interface FanEdge {
   from: Coord;
@@ -35,8 +27,6 @@ export interface FanEdge {
 export interface FanPath {
   /** From the edge's `from` to its `to`. */
   coords: Coord[];
-  /** Too short to carry an icon. */
-  stub: boolean;
   /** Meters between the middles of neighbours; 0 for one on its own. */
   gap: number;
 }
@@ -69,31 +59,29 @@ const comparePoints = (a: Coord, b: Coord): number =>
 
 /**
  * The places of one station's nodes from west to east, the same whatever order
- * the nodes come in.
+ * the nodes come in. Nodes share a place only where they are given the very same
+ * coordinates, however close they are otherwise.
+ *
+ * @param isGuess a node without coordinates, which has a place of its own
  */
-export function placesOf(nodes: ReadonlyMap<string, Coord>): Place[] {
-  const places: Place[] = [];
+export function placesOf(
+  nodes: ReadonlyMap<string, Coord>,
+  isGuess: (stop_id: string) => boolean
+): Place[] {
+  const places = new Map<string, Place>();
   const sorted = [...nodes].sort(
     (a, b) => comparePoints(a[1], b[1]) || compare(a[0], b[0])
   );
   for (const [stop_id, at] of sorted) {
-    let place: Place | undefined;
-    for (let i = places.length - 1; i >= 0 && !place; i--) {
-      const [east, north] = metersBetween(places[i].at, at);
-      if (east >= SAME_PLACE_M) {
-        break;
-      }
-      if (Math.hypot(east, north) < SAME_PLACE_M) {
-        place = places[i];
-      }
-    }
+    const key = isGuess(stop_id) ? `guess ${stop_id}` : at.join();
+    const place = places.get(key);
     if (place) {
       place.stop_ids.push(stop_id);
     } else {
-      places.push({ at, stop_ids: [stop_id] });
+      places.set(key, { at, stop_ids: [stop_id] });
     }
   }
-  return places;
+  return [...places.values()];
 }
 
 /** A cubic from `a` to `b` whose controls are given in meters from each end. */
@@ -136,8 +124,7 @@ export function fanPathways(
   return edges.map(({ from, to }, index) => {
     const aside = (index - (edges.length - 1) / 2) * spacing;
     if (aside === 0) {
-      const stub = edges.length === 1 && length < STUB_LENGTH_M;
-      return { coords: [from, to], stub, gap };
+      return { coords: [from, to], gap };
     }
     // Off the fan's own axis, not the edge's: a row the other way round would
     // otherwise land on its sibling's side.
@@ -151,7 +138,6 @@ export function fanPathways(
         [nx + ex / 4, ny + ey / 4],
         [nx - ex / 4, ny - ey / 4]
       ),
-      stub: false,
       gap,
     };
   });

@@ -1,6 +1,6 @@
 /** Marks both diagrams share, as SVG markup. Strings only, no DOM. */
 
-import { modeMark, roleOf, type NodeRole } from '../../marks/glyphs';
+import { modeMark, roleOf } from '../../marks/glyphs';
 import {
   arrowMarkup,
   nodeMarkup,
@@ -11,17 +11,15 @@ import {
   CASING_PX,
   CATEGORY_COLORS,
   DIAGRAM_ICON_PX,
-  DIAGRAM_PX,
   LIST_PX,
   PATHWAY_LINE,
-  STATE_RING,
 } from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
-import { t } from '../../i18n/messages';
-import type { Orbit, Pose } from './diagram-camera';
+import type { Pose } from './diagram-camera';
 import { modeName, stopLevel, stopName, stopType } from './station-labels';
 import type { PlacedNode } from './diagram-layout';
 import type { Connection, StationGraph } from './station-graph';
+import { thing, thingAttributes, type Thing } from './diagram-thing';
 import { pathwayIds, rowsOfLine } from '../pathway-connections';
 import { stopLabel } from '../stop-markers';
 
@@ -43,6 +41,10 @@ export interface Rect {
 
 /** What a diagram draws, in pixels of the pane it was built for. */
 export interface Scene {
+  /**
+   * The drawing of the graph. Of the layers, which are drawn by `pose`, what the
+   * keyboard and readers find of them.
+   */
   markup: string;
   /** Around everything drawn. */
   bounds: Rect;
@@ -87,7 +89,7 @@ export function pathwayLine(
   return (
     (focused
       ? line(palette.accent, PATHWAY_LINE.accent)
-      : // Seen while the line is pointed at, see diagram-view.css.
+      : // Seen while any part of the pathway is pointed at, see diagram-view.css.
         `<g class="way-hover">${line(palette.accent, PATHWAY_LINE.hovered)}</g>`) +
     line(pathwayPageCasing(mode), CASING_PX) +
     line(modeColor(mode), 0)
@@ -98,52 +100,6 @@ export function pathwayLine(
 export const pathwayArrow = (mode: string): string =>
   arrowMarkup(mode, DIAGRAM_ICON_PX);
 
-/** How the station is turned and tilted, in an 80 by 80 box around 0, 0. */
-export function orbitMark({ yaw, pitch }: Orbit, palette: Palette): string {
-  const radius = 27;
-  const flat = Math.sin(pitch);
-  const [x, y] = [-Math.sin(yaw) * radius, -Math.cos(yaw) * flat * radius];
-  const turn = (Math.atan2(y, x) * 180) / Math.PI;
-  const up = -Math.cos(pitch) * radius;
-  const { text } = palette;
-  return (
-    `<ellipse rx="${radius}" ry="${f(radius * flat)}" fill="${text}" fill-opacity="0.08" stroke="${text}" stroke-opacity="0.5"/>` +
-    `<path d="M0 0V${f(up)}" stroke="${text}" stroke-opacity="0.5" stroke-width="1.5"/>` +
-    `<path d="M${f(-x)} ${f(-y)}L${f(x)} ${f(y)}" stroke="${text}" stroke-width="1.5"/>` +
-    `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(turn)})"><path d="M-3.5 -4.5 4.5 0 -3.5 4.5z" fill="${text}"/></g>` +
-    `<text x="${f(x * 1.3)}" y="${f(y * 1.3 + (y < 0 ? 1 : 7))}" text-anchor="middle" font-size="11" font-weight="700" fill="${text}">${escapeHtml(t('diagram.northLetter'))}</text>`
-  );
-}
-
-export interface NodeLook {
-  estimated: boolean;
-  focused: boolean;
-  /** The colours of the station's lines, `#rrggbb`. */
-  ring?: readonly string[];
-}
-
-const sizeOf = (role: NodeRole, ring: readonly string[] = []): number =>
-  DIAGRAM_PX[role === 'station' && ring.length > 1 ? 'interchange' : role];
-
-/**
- * A node's mark, centred on 0, 0; dashed where the position is a guess. As on
- * the map, a station with lines of several colours is larger.
- */
-export function nodeMark(
-  locationType: number,
-  { estimated, focused, ring }: NodeLook,
-  palette: Palette
-): string {
-  const role = estimated ? 'unlocated' : roleOf(locationType);
-  const size = sizeOf(role, ring);
-  const around = `r="${f(size / 2 + STATE_RING.gap)}" stroke="${palette.accent}"`;
-  const state = focused
-    ? `<circle ${around} stroke-width="${STATE_RING.selected}" fill="${palette.accent}" fill-opacity="${STATE_RING.fill}"/>`
-    : // Seen while the pointer is on the node, see diagram-view.css.
-      `<circle class="node-hover" ${around} stroke-width="${STATE_RING.hovered}" fill="none" pointer-events="none"/>`;
-  return state + nodeMarkup(role, size, ring);
-}
-
 /** The same mark in front of a name, in the size of a list. */
 export const nodeChipMark = (
   locationType: number,
@@ -153,13 +109,6 @@ export const nodeChipMark = (
   return nodeMarkup(role, LIST_PX[role], ring);
 };
 
-/** Half of a node's mark in pixels, see `nodeMark`. */
-export const nodeRadius = (
-  node: PlacedNode,
-  ring?: readonly string[]
-): number =>
-  sizeOf(node.estimated ? 'unlocated' : roleOf(locationType(node)), ring) / 2;
-
 export const locationType = ({ stop }: PlacedNode): number =>
   Number(stop.location_type || 0);
 
@@ -167,23 +116,31 @@ export const locationType = ({ stop }: PlacedNode): number =>
 export const isLandmark = (node: PlacedNode): boolean =>
   [0, 1, 2].includes(locationType(node));
 
-/** Shown at once beside the pointer or the keyboard focus. */
-export const tip = (...lines: string[]): string =>
-  ` data-tip="${escapeHtml(lines.filter(Boolean).join('\n'))}"`;
-
-/** Attributes that make a group stand for a node, for pointer and keyboard. */
-export function nodeAttributes(graph: StationGraph, node: PlacedNode): string {
+export function nodeThing(graph: StationGraph, node: PlacedNode): Thing {
   const { stop } = node;
-  const [name, type] = [stopName(graph, stop), stopType(stop)];
-  const about = [type, stopLevel(graph, stop)].filter(Boolean).join(', ');
-  return `data-node="${escapeHtml(node.id)}" tabindex="0" role="button" aria-label="${escapeHtml(`${name}, ${type}`)}"${tip(name, about)}`;
+  const about = [stopType(stop), stopLevel(graph, stop)].filter(Boolean);
+  return thing(
+    'node',
+    node.id,
+    [stopName(graph, stop), about.join(', ')],
+    [{ table: 'stops', key: node.id }]
+  );
 }
 
+/** Attributes that make an element stand for a node, for pointer and keyboard. */
+export const nodeAttributes = (
+  graph: StationGraph,
+  node: PlacedNode
+): string => {
+  const label = `${stopName(graph, node.stop)}, ${stopType(node.stop)}`;
+  return `${thingAttributes(nodeThing(graph, node))} tabindex="0" role="button" aria-label="${escapeHtml(label)}"`;
+};
+
 /**
- * Attributes for what stands for some pathways, a line or an icon: its id by the
- * first of them, as on the map, and all of them for a click.
+ * What stands for some pathways, a line or an icon: its id by the first of them,
+ * as on the map, and all of them for a click.
  */
-export function pathwayAttributes(connections: readonly Connection[]): string {
+export function pathwayThing(connections: readonly Connection[]): Thing {
   const rows = rowsOfLine(connections);
   const ids = pathwayIds(rows);
   const counts = new Map<string, number>();
@@ -195,10 +152,11 @@ export function pathwayAttributes(connections: readonly Connection[]): string {
     connections.length > 1
       ? [...counts].map(([name, many]) => `${name}: ${many}`)
       : [modeName(rows[0].pathway_mode), rows[0].pathway_name];
-  return (
-    (ids.length
-      ? ` data-pathway="${escapeHtml(ids[0])}" data-pathways="${escapeHtml(JSON.stringify(ids))}"`
-      : '') + tip(...lines)
+  return thing(
+    ids.length ? 'pathway' : null,
+    ids[0] ?? '',
+    lines,
+    ids.map((key) => ({ table: 'pathways', key }))
   );
 }
 
@@ -276,6 +234,17 @@ export class Room {
     return best;
   }
 }
+
+export const boxAround = (
+  { x, y }: { x: number; y: number },
+  w: number,
+  h = w
+): Rect => ({
+  x: x - w / 2,
+  y: y - h / 2,
+  w,
+  h,
+});
 
 export function around(points: Array<{ x: number; y: number }>): Rect | null {
   if (!points.length) {
