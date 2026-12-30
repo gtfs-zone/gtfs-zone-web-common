@@ -2,8 +2,8 @@
 /**
  * Holds: while a modal is open no app shortcut runs and its key keeps the
  * browser default, wherever the focus is, unless the command's `allowInModal`
- * accepts the topmost modal. A focused select counts as an input field. The
- * modal's own Escape still works. Documented on `ShortcutCommand` in
+ * accepts the topmost modal. A focused select counts as an input field, but not
+ * for a command with `allowInSelect`, which a text field still blocks. The modal's own Escape still works. Documented on `ShortcutCommand` in
  * `src/ui/keyboard-shortcuts.ts` and in AGENTS.md (UI conventions).
  */
 import { afterEach, beforeEach, describe, it } from 'vitest';
@@ -33,6 +33,7 @@ new KeyboardShortcuts([
   {
     ...command('ctrl+z'),
     allowInModal: (modal) => modal.querySelector('#grid') !== null,
+    allowInSelect: true,
   },
 ]).initialize();
 
@@ -113,5 +114,25 @@ describe('KeyboardShortcuts', () => {
     assert.equal(press('d'), false);
     press('F1');
     assert.deepEqual(ran, ['f1']);
+  });
+
+  it('runs an allowInSelect command from a select, not from a text field', () => {
+    const fields = '<select><option>Denver</option></select><input>';
+    const pressIn = (selector: string) => {
+      document.querySelector<HTMLElement>(selector)?.focus();
+      return press('z', { ctrlKey: true });
+    };
+
+    document.body.innerHTML = fields;
+    assert.equal(pressIn('select'), true);
+    assert.equal(pressIn('input'), false);
+    document.body.innerHTML = '';
+
+    open(`<div id="grid">${fields}</div>`);
+    assert.equal(pressIn('#grid select'), true);
+    assert.equal(press('d'), false);
+    assert.equal(press('f', { ctrlKey: true }), false);
+    assert.equal(pressIn('#grid input'), false);
+    assert.deepEqual(ran, ['ctrl+z', 'ctrl+z']);
   });
 });

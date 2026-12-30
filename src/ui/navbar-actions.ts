@@ -137,7 +137,7 @@ function renderLocaleMenu(
   return (
     `<div class="dropdown dropdown-end">` +
     `<div id="${id}" tabindex="0" role="button" class="${ICON_BTN_CLASS} text-xs font-semibold" aria-label="${label}" aria-haspopup="menu">${current.toUpperCase()}${shortLabel}</div>` +
-    `<ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box z-50 mt-1 w-36 p-2 shadow-sm">${options}</ul>` +
+    `<ul tabindex="-1" class="dropdown-content menu bg-base-100 border border-base-300 rounded-box z-50 mt-1 w-36 p-2 shadow-lg">${options}</ul>` +
     `</div>`
   );
 }
