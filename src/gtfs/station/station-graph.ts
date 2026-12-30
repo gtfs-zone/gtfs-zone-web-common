@@ -3,10 +3,14 @@
  * level, and what lies next to a focused row. Built once per `StationRows`, no DOM.
  */
 
+import {
+  isOneWay,
+  pathwayConnections,
+  type PathwayConnection,
+} from '../pathway-connections';
 import { hasValidCoords } from '../stop-coords';
 import { fittablePoint } from '../../util/bbox';
 import type {
-  GtfsRow,
   LevelRow,
   PathwayRow,
   Place,
@@ -14,12 +18,7 @@ import type {
   StopRow,
 } from './station-rows';
 
-/** One line on the map: a pathway row, or the two rows of a two-way one. */
-export interface Connection {
-  row: PathwayRow;
-  /** The row back, when each direction is published on its own. */
-  back: PathwayRow | null;
-}
+export type Connection = PathwayConnection<PathwayRow>;
 
 /** From where the reader stands: a node, or a level as a whole. */
 export type Direction = 'out' | 'in' | 'both' | 'loop';
@@ -79,8 +78,6 @@ export function placeOf(stop: StopRow): Place | null {
     : null;
 }
 
-const isTwoWay = (row: GtfsRow): boolean => row.is_bidirectional === '1';
-
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   const list = map.get(key);
   if (list) {
@@ -90,32 +87,6 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   }
 }
 
-/**
- * Many feeds publish a two-way pathway as two one-way rows. Each row with a
- * return of the same mode is joined to it; every other row stands alone.
- */
-export function pairPathways(rows: readonly PathwayRow[]): Connection[] {
-  const waiting = new Map<string, Connection[]>();
-  const connections: Connection[] = [];
-  for (const row of rows) {
-    const { from_stop_id: from, to_stop_id: to, pathway_mode: mode = '' } = row;
-    const pairable = !isTwoWay(row) && from !== to;
-    const first = pairable
-      ? waiting.get(JSON.stringify([mode, to, from]))?.shift()
-      : undefined;
-    if (first) {
-      first.back = row;
-      continue;
-    }
-    const connection: Connection = { row, back: null };
-    connections.push(connection);
-    if (pairable) {
-      push(waiting, JSON.stringify([mode, from, to]), connection);
-    }
-  }
-  return connections;
-}
-
 export function buildGraph(given: StationRows): StationGraph {
   const { station: own, levels } = given;
   const rows = given.stops.some(({ stop_id }) => stop_id === own.stop_id)
@@ -123,7 +94,7 @@ export function buildGraph(given: StationRows): StationGraph {
     : { ...given, stops: [own, ...given.stops] };
   const stops = new Map(rows.stops.map((stop) => [stop.stop_id, stop]));
   const station = stops.get(own.stop_id)!;
-  const connections = pairPathways(rows.pathways);
+  const connections = pathwayConnections(rows.pathways);
   const pathways = new Map<string, Connection>();
   const touching = new Map<string, Connection[]>();
   for (const connection of connections) {
@@ -170,8 +141,8 @@ export function pathwayRow(
     : connection.row;
 }
 
-function directionFrom({ row, back }: Connection, fromHere: boolean) {
-  if (back || isTwoWay(row)) {
+function directionFrom(connection: Connection, fromHere: boolean) {
+  if (!isOneWay(connection)) {
     return 'both';
   }
   return fromHere ? 'out' : 'in';

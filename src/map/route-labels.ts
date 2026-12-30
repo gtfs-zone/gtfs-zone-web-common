@@ -13,7 +13,7 @@ import type {
   SymbolLayerSpecification,
 } from 'maplibre-gl';
 
-import { contrastTextColor } from '../gtfs/route-colors';
+import { textOn } from '../marks/contrast';
 import { clearDrawnImages, drawMissingImages } from './missing-images';
 
 export const ROUTE_LABELS_LAYER = 'routes-label';
@@ -101,7 +101,7 @@ function labelPills(label: RouteLabel): Pill[] {
     ? label.parts.map((part) => ({
         text: part.text,
         color: part.color,
-        textColor: part.textColor ?? contrastTextColor(part.color),
+        textColor: part.textColor ?? textOn(part.color),
       }))
     : [{ text: label.text, color: label.color, textColor: label.textColor }];
 }

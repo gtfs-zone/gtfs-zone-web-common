@@ -1,6 +1,6 @@
 /**
  * Names in a drawing. The end of a name often tells it from its neighbour, so
- * a name wraps; what has no room at all loses its middle. No DOM.
+ * a name wraps and is never cut. No DOM.
  */
 
 /** Without a DOM to measure in: close enough to keep labels apart. */
@@ -44,15 +44,3 @@ export function wrapText(text: string, width: number, size: number): string[] {
 
 export const widest = (lines: readonly string[], size: number): number =>
   Math.max(...lines.map((line) => textWidth(line, size)));
-
-/** At most `length` letters, of which the middle gives way and never the end. */
-export function shortenMiddle(text: string, length: number): string {
-  const letters = [...text];
-  if (letters.length <= length) {
-    return text;
-  }
-  const kept = Math.max(2, length - 1);
-  const end = Math.ceil(kept / 2);
-  const start = letters.slice(0, kept - end).join('');
-  return `${start.trimEnd()}\u2026${letters.slice(-end).join('').trimStart()}`;
-}

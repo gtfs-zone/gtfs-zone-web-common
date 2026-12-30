@@ -1,15 +1,7 @@
-/**
- * No letter of a name is lost when it wraps, and one that is shortened keeps
- * its end, which often tells it from the next name.
- */
+/** No letter of a name is lost when it wraps. */
 
 import { expect, test } from 'vitest';
-import {
-  shortenMiddle,
-  textWidth,
-  widest,
-  wrapText,
-} from '../src/gtfs/station/diagram-text';
+import { textWidth, widest, wrapText } from '../src/gtfs/station/diagram-text';
 
 const LONG =
   'Bottom of elevator between Government Center & North center platform and passageway to Copley & West to Top of elevator between Government Center & North center platform and passageway to Copley & West';
@@ -35,16 +27,6 @@ test('lines break at spaces when the words fit', () => {
     'between',
     'platform',
   ]);
-});
-
-test('shortening drops the middle and keeps the start and the end', () => {
-  const short = shortenMiddle(LONG, 26);
-  expect([...short].length).toBeLessThanOrEqual(26);
-  const [start, end] = short.split('\u2026');
-  expect(LONG.startsWith(start)).toBe(true);
-  expect(LONG.endsWith(end)).toBe(true);
-  expect(end.length).toBeGreaterThan(8);
-  expect(shortenMiddle('Gleis 1', 26)).toBe('Gleis 1');
 });
 
 test('a no-break space keeps its words on one line', () => {

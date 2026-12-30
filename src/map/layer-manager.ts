@@ -51,7 +51,9 @@ import {
   tileUrl,
   useTileFeed,
 } from './store-tiles';
+import { FADED, GROUNDS, INK, PAPER, STATE_RING } from '../marks/tokens';
 import { clearThemeColorCache, resolveThemeColor } from '../util/theme-color';
+import { mapAccent, mapGround } from './basemap-control';
 import {
   extendBBox,
   fittableBounds,
@@ -81,10 +83,12 @@ import {
   ROUTES_SOURCE,
   ROUTE_CASING_WIDTH_STOPS,
   ROUTE_HIT_WIDTH,
+  ROUTE_SPOTLIGHT_BUMP,
   ROUTE_WIDTH_STOPS,
   STOPS_CLICKAREA_LAYER,
   STOPS_HALO_LAYER,
   STOPS_SOURCE,
+  routeCasingColor,
   routeMatch,
   routeSortKeyExpression,
   routeSpotlightOpacity,
@@ -127,6 +131,7 @@ const VEHICLES_SOURCE = 'vehicles';
 const VEHICLES_HALO_LAYER = 'vehicles-halo';
 const VEHICLES_CASING_LAYER = 'vehicles-casing';
 const VEHICLES_DOT_LAYER = 'vehicles-dot';
+const VEHICLES_ARROW_OUTLINE_LAYER = 'vehicles-arrow-outline';
 const VEHICLES_ARROW_CASING_LAYER = 'vehicles-arrow-casing';
 const VEHICLES_ARROW_RING_LAYER = 'vehicles-arrow-ring';
 const VEHICLES_ARROW_LAYER = 'vehicles-arrow';
@@ -146,6 +151,7 @@ const LAYER_ORDER = [
   VEHICLES_HALO_LAYER,
   VEHICLES_CASING_LAYER,
   VEHICLES_DOT_LAYER,
+  VEHICLES_ARROW_OUTLINE_LAYER,
   VEHICLES_ARROW_CASING_LAYER,
   VEHICLES_ARROW_RING_LAYER,
   VEHICLES_ARROW_LAYER,
@@ -175,22 +181,15 @@ const HIT_LAYERS = [
  */
 const RESCALE_TOLERANCE = 0.05;
 
-/** Opacity of routes and vehicles off the spotlighted route. */
-const SPOTLIGHT_ROUTE_DIM = 0.2;
-const SPOTLIGHT_VEHICLE_DIM = 0.25;
-/** Width multipliers for the spotlighted route's line and casing. */
-const SPOTLIGHT_LINE_BUMP = 1.35;
-const SPOTLIGHT_CASING_BUMP = 1.3;
 /** line-sort-key for the spotlighted route, far above any natural key. */
 const SPOTLIGHT_SORT_KEY = 1_000_000;
 
 /**
  * Zoom range over which the direction arrows fade in, above the stop band so
- * they appear last, and their opacity once in.
+ * they appear last.
  */
 const ROUTE_ARROW_FADE_ZOOM_MIN = 12;
 const ROUTE_ARROW_FADE_ZOOM_MAX = 13.5;
-const ROUTE_ARROW_OPACITY = 0.85;
 
 /** Fill for a vehicle whose trip or route does not resolve in the schedule. */
 export const VEHICLE_UNMATCHED_COLOR = '#94a3b8';
@@ -201,18 +200,12 @@ const FOCUSED: ExpressionSpecification = [
   false,
 ];
 
-/**
- * Selection color, resolved from the active DaisyUI theme. Red is reserved for
- * errors, so selection must not use it. The fallback is only reached when the
- * token cannot be read at all.
- */
-function accentColor(): string {
-  return resolveThemeColor('--color-primary', '#3b82f6');
-}
-
 /** Outer ring of every vehicle, so a route-colored marker reads on top of its
  *  own route line; the white inner ring keeps it readable on dark basemaps. */
-const VEHICLE_CASING_COLOR = '#0f172a';
+const VEHICLE_CASING_COLOR = INK;
+
+/** Around that ring, which may have the colour of a delay class. */
+const VEHICLE_OUTLINE_PX = 1;
 
 /** Outer ring colour by `delay_class`, the same rule as `formatDelay`. */
 function delayRing(): ExpressionSpecification {
@@ -259,7 +252,7 @@ const VEHICLE_LABEL_OFFSET = [
 ] as unknown as ExpressionSpecification;
 
 /** Fill of a scheduled (simulated) vehicle; its route color moves to the edge. */
-const VEHICLE_SCHEDULED_FILL = '#ffffff';
+const VEHICLE_SCHEDULED_FILL = PAPER;
 
 const SCHEDULED: ExpressionSpecification = [
   'boolean',
@@ -282,7 +275,7 @@ const byZoom = (...stops: unknown[]): ExpressionSpecification =>
 const VEHICLE_RINGS = {
   inner: { normal: 1.5, focused: 3 },
   scheduled: { normal: 3, focused: 4 },
-  dark: 1,
+  dark: 2,
 };
 
 /** Ground spacing between the vehicles in view, by zoom. */
@@ -308,9 +301,9 @@ const VEHICLE_RING_SHARE = 0.5;
 /**
  * Ring widths around the arrow in `vehicle-arrow` image pixels, so they scale
  * with icon-size: the inner ring (wider on a scheduled vehicle), then the dark
- * ring. Baked into the ring and casing images rather than drawn as a halo.
+ * ring, then the outline. Baked into the images rather than drawn as a halo.
  */
-const ARROW_RINGS = { inner: 2, scheduled: 3.5, dark: 1.5 };
+const ARROW_RINGS = { inner: 2, scheduled: 3.5, dark: 1.5, outline: 1.5 };
 
 /** The arrow images: the fill, then each ring and casing grown out to its width. */
 const ARROW_IMAGES: Record<string, number> = {
@@ -319,6 +312,10 @@ const ARROW_IMAGES: Record<string, number> = {
   'vehicle-arrow-ring-wide': ARROW_RINGS.scheduled,
   'vehicle-arrow-casing': ARROW_RINGS.inner + ARROW_RINGS.dark,
   'vehicle-arrow-casing-wide': ARROW_RINGS.scheduled + ARROW_RINGS.dark,
+  'vehicle-arrow-outline':
+    ARROW_RINGS.inner + ARROW_RINGS.dark + ARROW_RINGS.outline,
+  'vehicle-arrow-outline-wide':
+    ARROW_RINGS.scheduled + ARROW_RINGS.dark + ARROW_RINGS.outline,
 };
 
 /**
@@ -401,6 +398,7 @@ function vehicleSizes(world: Crowd): VehicleSized[] {
       vehicleRings(world, (r) => r.inner),
     ],
     ...[
+      VEHICLES_ARROW_OUTLINE_LAYER,
       VEHICLES_ARROW_CASING_LAYER,
       VEHICLES_ARROW_RING_LAYER,
       VEHICLES_ARROW_LAYER,
@@ -489,7 +487,7 @@ export class LayerManager<
   onEmptySelect: (() => void) | null = null;
 
   /** Resolved once per theme; `refreshAccentColor` re-reads it. */
-  private accent = accentColor();
+  private accent: string;
   /** Realtime `Shape` and `Stop` entities. */
   private extras: RtExtrasLayers;
   private stationInternals: StationInternalsLayers;
@@ -503,6 +501,7 @@ export class LayerManager<
 
   constructor(map: MapLibreMap, vehicleExtra?: VehicleExtra<V, X>) {
     this.map = map;
+    this.accent = mapAccent(map);
     this.extras = new RtExtrasLayers(map, this.accent);
     this.stopAlerts = new StopAlertLayers(map);
     this.stops = new StopMarkerLayers(map, {
@@ -538,7 +537,7 @@ export class LayerManager<
    */
   refreshAccentColor(): void {
     clearThemeColorCache();
-    this.accent = accentColor();
+    this.accent = mapAccent(this.map);
     this.extras.setAccent(this.accent);
     this.stops.refreshTheme();
     if (this.map.getLayer(VEHICLES_HALO_LAYER)) {
@@ -827,7 +826,7 @@ export class LayerManager<
    */
   private applyVehicleDim(routeIds: string[] | null): void {
     const match = routeMatch(routeIds);
-    const opacity = routeSpotlightOpacity(match, SPOTLIGHT_VEHICLE_DIM);
+    const opacity = routeSpotlightOpacity(match, FADED);
 
     // Vehicles have no natural paint order — one bucket of markers all drawn at
     // once — so the lift is a plain 1-or-0 rather than an offset off a base key.
@@ -841,6 +840,11 @@ export class LayerManager<
       this.map.setPaintProperty(
         VEHICLES_CASING_LAYER,
         'circle-opacity',
+        opacity
+      );
+      this.map.setPaintProperty(
+        VEHICLES_CASING_LAYER,
+        'circle-stroke-opacity',
         opacity
       );
       this.map.setLayoutProperty(
@@ -863,6 +867,7 @@ export class LayerManager<
       );
     }
     for (const id of [
+      VEHICLES_ARROW_OUTLINE_LAYER,
       VEHICLES_ARROW_CASING_LAYER,
       VEHICLES_ARROW_RING_LAYER,
       VEHICLES_ARROW_LAYER,
@@ -890,19 +895,19 @@ export class LayerManager<
     }
 
     const match = routeMatch(routeIds);
-    const opacity = routeSpotlightOpacity(match, SPOTLIGHT_ROUTE_DIM);
+    const opacity = routeSpotlightOpacity(match, FADED);
 
     this.map.setPaintProperty(ROUTES_LINE_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(ROUTES_CASING_LAYER, 'line-opacity', opacity);
     this.map.setPaintProperty(
       ROUTES_LINE_LAYER,
       'line-width',
-      zoomWidth(ROUTE_WIDTH_STOPS, match, SPOTLIGHT_LINE_BUMP)
+      zoomWidth(ROUTE_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
     this.map.setPaintProperty(
       ROUTES_CASING_LAYER,
       'line-width',
-      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, SPOTLIGHT_CASING_BUMP)
+      zoomWidth(ROUTE_CASING_WIDTH_STOPS, match, ROUTE_SPOTLIGHT_BUMP)
     );
 
     const sortKey = routeSortKeyExpression(match, SPOTLIGHT_SORT_KEY);
@@ -1008,6 +1013,8 @@ export class LayerManager<
    * GTFS data.
    */
   rebuild(): void {
+    // The accent depends on the basemap too.
+    this.refreshAccentColor();
     this.addArrowImage();
     // Registered images are dropped with the style too, and the direction layer
     // references `route-arrow` by name, so the glyphs have to be back first.
@@ -1101,7 +1108,7 @@ export class LayerManager<
       source: ROUTES_SOURCE,
       'source-layer': ROUTES_SOURCE_LAYER,
       paint: {
-        'line-color': ['get', 'colorDark'],
+        'line-color': routeCasingColor(mapGround(this.map)),
         'line-width': zoomWidth(ROUTE_CASING_WIDTH_STOPS, null, 1),
       },
       layout: {
@@ -1169,7 +1176,7 @@ export class LayerManager<
           ROUTE_ARROW_FADE_ZOOM_MIN,
           0,
           ROUTE_ARROW_FADE_ZOOM_MAX,
-          ROUTE_ARROW_OPACITY,
+          1,
         ],
       },
     });
@@ -1264,8 +1271,9 @@ export class LayerManager<
       'case',
       SCHEDULED,
       ['get', 'color'],
-      '#ffffff',
+      PAPER,
     ] as unknown as ExpressionSpecification;
+    const outline = GROUNDS[mapGround(this.map)].dot;
     const noBearing = [
       '==',
       ['get', 'has_bearing'],
@@ -1285,9 +1293,9 @@ export class LayerManager<
       paint: {
         'circle-radius': sized(VEHICLES_HALO_LAYER, 'circle-radius'),
         'circle-color': this.accent,
-        'circle-opacity': 0.25,
+        'circle-opacity': STATE_RING.fill,
         'circle-stroke-color': this.accent,
-        'circle-stroke-width': ['case', FOCUSED, 2, 0],
+        'circle-stroke-width': ['case', FOCUSED, STATE_RING.selected, 0],
       },
     });
 
@@ -1301,6 +1309,8 @@ export class LayerManager<
       paint: {
         'circle-radius': sized(VEHICLES_CASING_LAYER, 'circle-radius'),
         'circle-color': delayRing(),
+        'circle-stroke-color': outline,
+        'circle-stroke-width': VEHICLE_OUTLINE_PX,
       },
     });
 
@@ -1328,6 +1338,7 @@ export class LayerManager<
         image,
       ] as unknown as ExpressionSpecification;
     for (const [id, image, color] of [
+      [VEHICLES_ARROW_OUTLINE_LAYER, wide('vehicle-arrow-outline'), outline],
       [VEHICLES_ARROW_CASING_LAYER, wide('vehicle-arrow-casing'), delayRing()],
       [VEHICLES_ARROW_RING_LAYER, wide('vehicle-arrow-ring'), inner],
       [VEHICLES_ARROW_LAYER, 'vehicle-arrow', fill],
@@ -1398,7 +1409,7 @@ export class LayerManager<
     }
 
     // A 48-pixel arrow centred in a canvas padded for the widest grown copy.
-    const pad = 6;
+    const pad = 8;
     const size = 48 + 2 * pad;
     const shape: [number, number][] = [
       [24, 6],

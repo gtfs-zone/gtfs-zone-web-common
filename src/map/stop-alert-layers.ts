@@ -10,6 +10,7 @@ import type {
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import { ALERT_MARKER_COLORS } from '../gtfs/map-key';
+import { FADED, INK } from '../marks/tokens';
 
 const SOURCE = 'stop-alerts';
 export const STOP_ALERTS_LAYER = 'stop-alerts';
@@ -17,7 +18,7 @@ export const STOP_ALERTS_LAYER = 'stop-alerts';
 const IMAGE = 'stop-alert-';
 const PIXEL_RATIO = 2;
 const SIZE = 18;
-const OUTLINE = '#0f172a';
+const OUTLINE = INK;
 
 type AlertSeverity = 'severe' | 'warning' | 'info';
 
@@ -85,9 +86,6 @@ function markerImage(severity: AlertSeverity): ImageData {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** Opacity of a marker off the spotlit stops. */
-const DIM_OPACITY = 0.25;
-
 export class StopAlertLayers {
   private data: GeoJSON.FeatureCollection = {
     type: 'FeatureCollection',
@@ -136,7 +134,7 @@ export class StopAlertLayers {
       'case',
       ['in', ['get', 'stop_id'], ['literal', this.litStopIds]],
       1,
-      DIM_OPACITY,
+      FADED,
     ];
   }
 

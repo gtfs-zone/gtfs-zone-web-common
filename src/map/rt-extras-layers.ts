@@ -10,6 +10,8 @@ import type {
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import type { RtExtras, RtShapeRecord, RtStopRecord } from '../gtfs/rt-types';
+import { onGround } from '../marks/contrast';
+import { mapGround } from './basemap-control';
 import { plainStopPaint } from './stop-marker-style';
 import {
   extendBBox,
@@ -21,19 +23,20 @@ import {
 const RT_SHAPES_SOURCE = 'rt-shapes';
 const RT_STOPS_SOURCE = 'rt-stops';
 const RT_SHAPES_LINE_LAYER = 'rt-shapes-line';
+const RT_STOPS_EDGE_LAYER = 'rt-stops-edge';
 const RT_STOPS_CIRCLE_LAYER = 'rt-stops-circle';
 export const RT_STOPS_CLICKAREA_LAYER = 'rt-stops-clickarea';
 
 /** Paint order, bottom first. */
 const LAYERS = [
   RT_SHAPES_LINE_LAYER,
+  RT_STOPS_EDGE_LAYER,
   RT_STOPS_CIRCLE_LAYER,
   RT_STOPS_CLICKAREA_LAYER,
 ] as const;
 
 const NEUTRAL = '#64748b';
 const CLICK_RADIUS = 15;
-
 const FOCUSED: ExpressionSpecification = ['==', ['get', 'focused'], true];
 
 export class RtExtrasLayers {
@@ -76,7 +79,7 @@ export class RtExtrasLayers {
       this.map.setPaintProperty(
         RT_STOPS_CIRCLE_LAYER,
         'circle-stroke-color',
-        plainStopPaint(this.accent, FOCUSED)['circle-stroke-color']
+        this.stopPaint().ring['circle-stroke-color']
       );
     }
   }
@@ -116,24 +119,28 @@ export class RtExtrasLayers {
           source: RT_SHAPES_SOURCE,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
+            // MapLibre rounds the dashes of each width on their own, so those
+            // of a casing would not stay around them.
             'line-color': this.lineColor(),
             'line-width': ['case', FOCUSED, 5, 3],
-            'line-dasharray': [2, 1.5],
+            'line-dasharray': [2, 2.5],
           },
         },
         before(belowShapes)
       );
     }
-    if (!this.map.getLayer(RT_STOPS_CIRCLE_LAYER)) {
-      this.map.addLayer(
-        {
-          id: RT_STOPS_CIRCLE_LAYER,
-          type: 'circle',
-          source: RT_STOPS_SOURCE,
-          paint: plainStopPaint(this.accent, FOCUSED),
-        },
-        before(belowStops)
-      );
+    const { edge, ring } = this.stopPaint();
+    const circles = [
+      [RT_STOPS_EDGE_LAYER, edge],
+      [RT_STOPS_CIRCLE_LAYER, ring],
+    ] as const;
+    for (const [id, paint] of circles) {
+      if (!this.map.getLayer(id)) {
+        this.map.addLayer(
+          { id, type: 'circle', source: RT_STOPS_SOURCE, paint },
+          before(belowStops)
+        );
+      }
     }
     if (!this.map.getLayer(RT_STOPS_CLICKAREA_LAYER)) {
       this.map.addLayer(
@@ -162,7 +169,16 @@ export class RtExtrasLayers {
   }
 
   private lineColor(): ExpressionSpecification {
-    return ['case', FOCUSED, this.accent, NEUTRAL];
+    return [
+      'case',
+      FOCUSED,
+      this.accent,
+      onGround(NEUTRAL, mapGround(this.map)),
+    ];
+  }
+
+  private stopPaint() {
+    return plainStopPaint(mapGround(this.map), this.accent, FOCUSED);
   }
 
   private push(): void {

@@ -135,7 +135,7 @@ describe('stopMarkers', () => {
     const at = ['Bus', 'E', 'D', 'C', 'B', 'Red', 'Ferry'];
     assert.equal(
       markers([['S', 1, '', at]], lines).get('S')?.badges,
-      'Red~DA291C|B~00843D|C~00843D|Ferry~008EAA|+3'
+      'Red~DA291C|B~00843D|C~00843D|Ferry~008EAA~FFFFFF|+3'
     );
   });
 
@@ -220,6 +220,24 @@ describe('stopNames', () => {
       'North',
       'Alex',
       undefined,
+    ]);
+  });
+});
+
+describe('stopLabel', () => {
+  it('has the code of a platform, and only of one inside a station', () => {
+    const stops = {
+      ids: ['S', 'P1', 'P2', 'Alone', 'Exit'],
+      types: [1, 0, 0, 0, 2],
+      parents: ['', 'S', 'S', '', 'S'],
+    };
+    const names = ['Alex', 'Alex', 'Track two', 'Bus stop', 'North'];
+    assert.deepEqual(stopNames(stops, names, ['', '3 ', '', 'B', '9']), [
+      'Alex',
+      '3',
+      'Track two',
+      'Bus stop',
+      'North',
     ]);
   });
 });

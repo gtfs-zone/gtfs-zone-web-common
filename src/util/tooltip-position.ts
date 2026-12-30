@@ -10,11 +10,15 @@
  * tooltip (up to 36rem wide) doesn't fit in the available space.
  *
  * This module sidesteps all ancestor clipping by portaling the tooltip
- * content to `document.body` as `position: fixed`, positioned from the
+ * content to a host element in `document.body` as `position: fixed`, positioned from the
  * trigger's `getBoundingClientRect()` and clamped to the viewport. It applies
  * to every element with the `.field-tooltip-trigger` class and a
  * `data-tooltip-content` attribute holding the tooltip's HTML, and to every
  * element with a `title`, so the browser's own tooltip never shows.
+ *
+ * The host stays in place for the life of the page. A tooltip added to and
+ * removed from `body` itself would move `:last-child` on the open modal each
+ * time, and with it restyle everything in the modal.
  *
  * A `title` is read at hover / focus time, so one set later by code or by a
  * MapLibre control is covered too. While its element is hovered or focused
@@ -35,12 +39,14 @@ const TIP_TEXT_ATTR = 'data-tip-text';
 // Marks an `aria-label` this module added, so release removes only its own.
 const TIP_ARIA_ATTR = 'data-tip-aria';
 const PORTAL_CLASS = 'field-tooltip-portal';
+const HOST_CLASS = 'field-tooltip-host';
 const VIEWPORT_MARGIN = 8;
 const HIDE_DELAY_MS = 100;
 // A pointer resting this long shows the tooltip; one passing over does not.
 const SHOW_DELAY_MS = 150;
 
 const shared = moduleState('util/tooltip-position', () => ({
+  host: null as HTMLDivElement | null,
   activePortal: null as HTMLDivElement | null,
   activeTrigger: null as HTMLElement | null,
   hideTimeoutId: null as ReturnType<typeof setTimeout> | null,
@@ -139,6 +145,15 @@ function clearShowTimeout(): void {
   }
 }
 
+function portalHost(): HTMLDivElement {
+  if (!shared.host?.isConnected) {
+    shared.host = document.createElement('div');
+    shared.host.className = `${HOST_CLASS} contents`;
+    document.body.appendChild(shared.host);
+  }
+  return shared.host;
+}
+
 function removePortal(): void {
   if (shared.activePortal) {
     shared.activePortal.remove();
@@ -220,7 +235,7 @@ function showPortal(trigger: HTMLElement): void {
   portal.addEventListener('pointerenter', clearHideTimeout);
   portal.addEventListener('pointerleave', scheduleHide);
 
-  document.body.appendChild(portal);
+  portalHost().appendChild(portal);
   shared.activePortal = portal;
   positionPortal(trigger, portal);
 }
@@ -340,6 +355,7 @@ export function initFieldTooltipPortal(): void {
     return;
   }
   shared.initialized = true;
+  portalHost();
   document.addEventListener('pointerover', handlePointerOver);
   document.addEventListener('pointerout', handlePointerOut);
   document.addEventListener('pointerdown', handlePointerDown, true);

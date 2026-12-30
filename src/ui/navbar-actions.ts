@@ -14,6 +14,10 @@ import { t } from '../i18n/messages';
  * the wrapper's `title` and the control's `aria-label`, and the button classes
  * come from the renderer, not the entry.
  *
+ * An action may also carry a `shortLabel`, shown under its icon. A list with at
+ * least one gets a chevron that hides and shows them, and wraps to more rows
+ * where one is too narrow. The labels are there from the `md` breakpoint up.
+ *
  * The list itself belongs to the app, not to this module. Element ids in it
  * are the contract with whatever wires the clicks up.
  */
@@ -37,6 +41,8 @@ interface TooltippedAction extends CommonAction {
   desktopOnly?: boolean;
   /** Id on the wrapper holding the `title`, for tips that change at runtime. */
   tooltipId?: string;
+  /** One or two words shown under the icon while the labels are expanded. */
+  shortLabel?: string;
 }
 
 export interface IconAction extends TooltippedAction {
@@ -100,6 +106,14 @@ export function githubAction(repo: string): LinkAction {
 
 const ICON_BTN_CLASS = 'btn btn-ghost btn-sm btn-square';
 
+const LABELS_STORAGE_KEY = 'navbar-labels';
+const LABELS_TOGGLE_ID = 'navbar-labels-toggle';
+
+/** The label under an icon; `app-shell.css` shows and hides it. */
+function renderShortLabel(text: string | undefined): string {
+  return text ? `<span class="nav-short-label">${escapeHtml(text)}</span>` : '';
+}
+
 /** Each locale's name in its own language. */
 const LOCALE_NAMES: Record<Locale, string> = {
   en: 'English',
@@ -108,7 +122,11 @@ const LOCALE_NAMES: Record<Locale, string> = {
 };
 
 /** A focus-driven daisyUI dropdown; a div trigger keeps it working in Safari. */
-function renderLocaleMenu(id: string, label: string): string {
+function renderLocaleMenu(
+  id: string,
+  label: string,
+  shortLabel: string
+): string {
   const current = getLocale();
   const options = LOCALES.filter((locale) => locale !== current)
     .map(
@@ -118,7 +136,7 @@ function renderLocaleMenu(id: string, label: string): string {
     .join('');
   return (
     `<div class="dropdown dropdown-end">` +
-    `<div id="${id}" tabindex="0" role="button" class="${ICON_BTN_CLASS} text-xs font-semibold" aria-label="${label}" aria-haspopup="menu">${current.toUpperCase()}</div>` +
+    `<div id="${id}" tabindex="0" role="button" class="${ICON_BTN_CLASS} text-xs font-semibold" aria-label="${label}" aria-haspopup="menu">${current.toUpperCase()}${shortLabel}</div>` +
     `<ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box z-50 mt-1 w-36 p-2 shadow-sm">${options}</ul>` +
     `</div>`
   );
@@ -135,24 +153,28 @@ function renderAction(action: NavbarAction): string {
     return `<button id="${action.id}" class="btn btn-sm ${action.btnClass}" aria-label="${label}"${disabled}>${action.icon}<span${labelId} class="hidden md:inline">${label}</span></button>`;
   }
 
+  const shortLabel = renderShortLabel(action.shortLabel);
   let control: string;
   if (action.kind === 'toggle') {
-    control =
-      `<label id="${action.id}" class="${ICON_BTN_CLASS} swap swap-rotate" aria-label="${label}">` +
+    const faces =
       `<input type="checkbox" class="${action.inputClass}"${action.value ? ` value="${action.value}"` : ''} />` +
-      `${action.iconOn}${action.iconOff}</label>`;
+      `${action.iconOn}${action.iconOff}`;
+    // `swap` stacks all its children in one cell, so a label goes beside it.
+    control = shortLabel
+      ? `<label id="${action.id}" class="${ICON_BTN_CLASS}" aria-label="${label}"><span class="swap swap-rotate">${faces}</span>${shortLabel}</label>`
+      : `<label id="${action.id}" class="${ICON_BTN_CLASS} swap swap-rotate" aria-label="${label}">${faces}</label>`;
   } else if (action.kind === 'locale') {
-    control = renderLocaleMenu(action.id, label);
+    control = renderLocaleMenu(action.id, label, shortLabel);
   } else if (action.kind === 'link') {
     const target = action.external
       ? ' target="_blank" rel="noopener noreferrer"'
       : '';
-    control = `<a id="${action.id}" href="${escapeHtml(action.href)}" class="${ICON_BTN_CLASS}" aria-label="${label}"${target}>${action.icon}</a>`;
+    control = `<a id="${action.id}" href="${escapeHtml(action.href)}" class="${ICON_BTN_CLASS}" aria-label="${label}"${target}>${action.icon}${shortLabel}</a>`;
   } else {
     control =
       `<button id="${action.id}" class="${ICON_BTN_CLASS}" aria-label="${label}"` +
       `${action.onclick ? ` onclick="${action.onclick}"` : ''}` +
-      `${action.disabled ? ' disabled' : ''}>${action.icon}</button>`;
+      `${action.disabled ? ' disabled' : ''}>${action.icon}${shortLabel}</button>`;
   }
 
   // The title sits on a wrapper: a disabled button gets no pointer events.
@@ -201,6 +223,42 @@ export function setNavbarBadge(
   el.classList.toggle('hidden', count === 0);
 }
 
+function renderLabelsToggle(): string {
+  return (
+    `<div class="hidden md:inline-block">` +
+    `<button type="button" id="${LABELS_TOGGLE_ID}" class="${ICON_BTN_CLASS}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>` +
+    `</button></div>`
+  );
+}
+
+/** The map follows the navbar's height by itself: MapLibre observes its box. */
+function applyLabelsState(container: HTMLElement, expanded: boolean): void {
+  container.dataset.navLabels = expanded ? 'expanded' : 'collapsed';
+  const toggle = container.querySelector(`#${LABELS_TOGGLE_ID}`);
+  const label = t(expanded ? 'nav.hideLabels' : 'nav.showLabels');
+  toggle?.setAttribute('aria-expanded', String(expanded));
+  toggle?.setAttribute('aria-label', label);
+  toggle?.parentElement?.setAttribute('title', label);
+}
+
+function wireLabels(container: HTMLElement): void {
+  applyLabelsState(
+    container,
+    localStorage.getItem(LABELS_STORAGE_KEY) !== 'collapsed'
+  );
+  container
+    .querySelector(`#${LABELS_TOGGLE_ID}`)
+    ?.addEventListener('click', () => {
+      const expanded = container.dataset.navLabels !== 'expanded';
+      applyLabelsState(container, expanded);
+      localStorage.setItem(
+        LABELS_STORAGE_KEY,
+        expanded ? 'expanded' : 'collapsed'
+      );
+    });
+}
+
 /**
  * Render every navbar action into the container, grouped clusters included.
  *
@@ -234,7 +292,18 @@ export function renderNavbarActions(
     );
   }
 
+  const hasLabels = actions.some(
+    (action) => action.kind !== 'labeled' && action.shortLabel
+  );
+  if (hasLabels) {
+    parts.push(renderLabelsToggle());
+  }
   container.innerHTML = parts.join('');
+  if (hasLabels) {
+    wireLabels(container);
+  } else {
+    delete container.dataset.navLabels;
+  }
 
   container
     .querySelectorAll<HTMLElement>('[data-locale-option]')

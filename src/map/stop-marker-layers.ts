@@ -10,8 +10,7 @@ import type {
   LayerSpecification,
   Map as MapLibreMap,
 } from 'maplibre-gl';
-import { resolveThemeColor } from '../util/theme-color';
-import { mapGround } from './basemap-control';
+import { mapAccent, mapGround } from './basemap-control';
 import {
   clearDrawnImages,
   drawMissingImages,
@@ -211,7 +210,7 @@ export class StopMarkerLayers {
       source: this.options.source,
       sourceLayer: this.options.sourceLayer,
       ground: mapGround(this.map),
-      accent: resolveThemeColor('--color-primary', '#3b82f6'),
+      accent: mapAccent(this.map),
       fade: this.fade,
       dimmed: this.dimmed,
       focused,

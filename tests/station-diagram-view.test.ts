@@ -17,7 +17,8 @@ import { DEEP } from './station-fixture';
 
 let root: HTMLElement;
 let view: DiagramView;
-const onSelect = vi.fn<(focus: StationFocus | null) => void>();
+const onSelect =
+  vi.fn<(focus: StationFocus | null, pathway_ids: string[]) => void>();
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout'] });
@@ -33,6 +34,7 @@ beforeEach(() => {
       get: () => size,
     });
   }
+  document.elementsFromPoint = () => [];
   root = document.createElement('div');
   document.body.replaceChildren(root);
   view = new DiagramView(root, { onSelect });
@@ -74,20 +76,94 @@ const MIDDLE = { x: 500, y: 350 };
 test('a click tells the host what it was on, and nothing changes here', () => {
   show();
   const before = root.innerHTML;
-  for (const [selector, focus] of [
-    ['[data-node="deep-red"]', { type: 'node', id: 'deep-red' }],
-    ['[data-pathway="deep-p4"]', { type: 'pathway', id: 'deep-p4' }],
-    ['[data-level="deep-1"]', { type: 'level', id: 'deep-1' }],
-    ['svg[role="group"]', null],
+  for (const [selector, focus, pathway_ids] of [
+    ['[data-node="deep-red"]', { type: 'node', id: 'deep-red' }, []],
+    [
+      '[data-pathway="deep-p4"]',
+      { type: 'pathway', id: 'deep-p4' },
+      ['deep-p4'],
+    ],
+    ['svg[role="group"]', null, []],
   ] as const) {
     press(selector);
-    expect(onSelect).toHaveBeenLastCalledWith(focus);
+    expect(onSelect).toHaveBeenLastCalledWith(focus, pathway_ids);
   }
   expect(root.innerHTML).toBe(before);
   const loop = { pathway_id: 'q', from_stop_id: 'deep', to_stop_id: 'far' };
   show({ rows: { ...edited(FAR), pathways: [loop] } });
   press('[data-node="deep"]');
-  expect(onSelect).toHaveBeenLastCalledWith({ type: 'station' });
+  expect(onSelect).toHaveBeenLastCalledWith({ type: 'station' }, []);
+});
+
+test.each(['layers', 'graph'] as const)(
+  'levels are buttons only for a host that takes them: %s',
+  (kind) => {
+    show({ kind });
+    expect(root.querySelector('[data-level]')).toBeNull();
+    const onSelectLevel = vi.fn<(level_id: string) => void>();
+    root = document.createElement('div');
+    document.body.replaceChildren(root);
+    view = new DiagramView(root, { onSelect, onSelectLevel });
+    show({ kind });
+    press('[data-level="deep-1"][role="button"]');
+    expect(onSelectLevel).toHaveBeenLastCalledWith('deep-1');
+    expect(onSelect).not.toHaveBeenCalled();
+  }
+);
+
+test('what is pointed at is told once, and marked from outside', () => {
+  const onHover =
+    vi.fn<(focus: StationFocus | null, pathway_ids: string[]) => void>();
+  root = document.createElement('div');
+  document.body.replaceChildren(root);
+  view = new DiagramView(root, { onSelect, onHover, hasTips: false });
+  show();
+  const point = (selector: string) =>
+    root
+      .querySelector(selector)!
+      .dispatchEvent(new Event('pointermove', { bubbles: true }));
+  point('[data-node="deep-red"]');
+  point('[data-node="deep-red"]');
+  point('svg[role="group"]');
+  expect(onHover.mock.calls).toEqual([
+    [{ type: 'node', id: 'deep-red' }, []],
+    [null, []],
+  ]);
+  expect(
+    root.querySelector('[data-part="tip"]')!.classList.contains('hidden')
+  ).toBe(true);
+  const marked = () =>
+    [...root.querySelectorAll<HTMLElement>('.is-hovered')].map(
+      ({ dataset }) => dataset.node ?? dataset.pathway
+    );
+  view.setHovered({ type: 'node', id: 'deep-red' });
+  show({ rows: edited() });
+  expect(marked()).toEqual(['deep-red']);
+  view.setHovered({ type: 'pathway', id: 'deep-p4' });
+  expect(new Set(marked())).toEqual(new Set(['deep-p4']));
+  view.setHovered(null);
+  expect(marked()).toEqual([]);
+});
+
+test('the compass lets a click through to a node under it', () => {
+  show();
+  const compass = root.querySelector('[data-part="orbit"]')!;
+  const click = (detail: number) =>
+    compass.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  document.elementsFromPoint = () => [
+    compass,
+    root.querySelector('[data-node="deep-red"]')!,
+  ];
+  click(1);
+  expect(onSelect).toHaveBeenLastCalledWith(
+    { type: 'node', id: 'deep-red' },
+    []
+  );
+  onSelect.mockReset();
+  click(0);
+  document.elementsFromPoint = () => [compass];
+  click(1);
+  expect(onSelect).not.toHaveBeenCalled();
 });
 
 test('the same station with equal rows is drawn the same', () => {

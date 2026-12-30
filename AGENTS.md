@@ -13,9 +13,10 @@ pnpm run check:exports  # flag exports no consumer imports
 
 ## Architecture
 
-Four peers by domain, not the apps' `modules/utils/types` split: `src/ui/`
+Five peers by domain, not the apps' `modules/utils/types` split: `src/ui/`
 (chrome with no GTFS), `src/gtfs/` (the transit domain, including its
-rendering), `src/map/` (everything importing maplibre-gl), `src/util/` (pure).
+rendering), `src/map/` (everything importing maplibre-gl), `src/marks/` (how
+things look), `src/util/` (pure).
 The public surface, the app shell and the four edits a consumer needs are in
 [README.md](README.md).
 
@@ -41,13 +42,35 @@ The public surface, the app shell and the four edits a consumer needs are in
   (`tests/station-half-finished.test.ts`). All but `diagram-view.ts` and
   `diagram-gestures.ts` is plain data in and strings or data out, without a DOM.
   Its rules are in [README.md](README.md#station-diagram).
+- `src/marks/` is the one source of colours, sizes, glyphs and icons of stops,
+  pathways and lines, for the map, lists, keys and the station diagram
+  ([README.md](README.md#marks)). No other module draws its own copy or has a hex
+  of its own for them. A feed's colour gets its casing from `casingFor`, any
+  other coloured line goes through `onGround`; `tests/marks-contrast.test.ts`
+  holds the contrast.
 - Stops and stations look the same on every map. `gtfs/stop-markers.ts` makes
-  the feature properties, `map/stop-marker-style.ts` holds every size, colour
-  and zoom as plain layer specs, `map/stop-marker-layers.ts` puts them on a map
+  the feature properties, `map/stop-marker-style.ts` makes plain layer specs from
+  `marks/`, `map/stop-marker-layers.ts` puts them on a map
   ([README.md](README.md#stop-markers)). No app sets a paint value of its own. A
   ramp that reads a feature or its state needs whole zooms as its stops, since
   MapLibre samples it only there (`tests/stop-marker-style.test.ts`). A map has
   one missing image resolver: register with `map/missing-images.ts`.
+- Pathways look the same on the map and in the station diagram: solid lines in
+  the colour of their category, the mode named by the icon alone
+  (`map/pathway-style.ts`). On the map (`map/station-internals.ts`) one
+  connection between two places is a straight line, two are a bowed line each
+  (`map/pathway-fan.ts`), symmetric and in the order of their ids, and from
+  three on they share one line with their number, without an icon if their modes
+  differ. A way published once per direction is one connection, except for
+  escalators and moving sidewalks (`gtfs/pathway-connections.ts`, the one rule for
+  this). A pathway that ends where it starts is in the stack of its place, a
+  number on the stop's marker. Every row is in one line or one stack
+  (`pathway_ids`), so a click can always reach it. An arrow beside the icon says
+  that all of a line is walked one way.
+- The map and the station diagram follow the same rules through the same
+  functions: `drawnLines`, `stopLabel` and `touchedBy`
+  (`gtfs/station/touching.ts`: what an open stop or pathway does not touch
+  fades). Change the function, never one view.
 - The feed catalog is not source here: `gtfs/feed-catalog.ts` fetches it from
   `https://data.gtfs.zone`, published by feed-catalog.
 
@@ -58,6 +81,8 @@ These apply here and in every consumer:
 - No `cursor-help` (the question-mark pointer), on tooltip triggers or anywhere.
 - The browser's own tooltip never shows: a `title` is drawn by the shared
   tooltip (`util/tooltip-position`, started by `initFieldTooltipPortal()`).
+  It draws in one permanent host in `body`, so opening one does not restyle
+  an open modal.
   No daisyUI `tooltip` / `data-tip`. A disabled control gets no pointer
   events, so its `title` goes on a wrapper.
 - An on/off setting is a daisyUI `toggle`, never a `checkbox`. The hidden
@@ -82,6 +107,11 @@ These apply here and in every consumer:
 - A navbar count is set through `setNavbarBadge` (`ui/navbar-actions`), or
   `setIssueNavbarBadge` (`ui/issue-list`) for a Check count: compact text,
   full count in the tooltip, never a raw `textContent`.
+- Navbar labels are opt-in: give an action a `shortLabel` (one or two words,
+  `ui/navbar-actions`) and it shows under the icon from `md` up. Give one to
+  every icon, link, toggle and locale action or to none. The row then wraps
+  instead of running into the brand, and ends in a chevron that hides the
+  labels; the choice is kept in `localStorage` (`navbar-labels`).
 - Enter in a modal runs its primary action (`showModal`: the first
   `btn-primary`, else Close where that is the only action); a destructive
   action runs on Enter only through an explicit `enterAction`. A control

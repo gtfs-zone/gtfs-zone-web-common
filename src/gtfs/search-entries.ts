@@ -6,7 +6,8 @@
  */
 
 import type { SearchEntry, SearchGroup } from '../ui/search-controller';
-import { routeMarker, stopMarker } from '../ui/search-controller';
+import { routeMarker } from '../ui/search-controller';
+import { stopIcon } from '../marks/svg';
 import { t } from '../i18n/messages';
 import type { StopPageRef } from './breadcrumbs';
 import type { RoutePageRef } from './entity-render';
@@ -30,7 +31,7 @@ export function scheduleSearchGroups(
   for (const stop of feed?.stops.values() ?? []) {
     stops.push({
       payload: { type: 'stop', stop_id: stop.id },
-      icon: stopMarker(stop.location_type),
+      icon: stopIcon(stop.location_type),
       primary: stop.name || stop.id,
       secondary: stop.raw['stop_code'] || stop.id,
       haystack: searchHaystack(

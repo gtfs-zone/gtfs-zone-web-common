@@ -19,7 +19,12 @@ import type { Point, StationLayout } from './diagram-layout';
 import { f, tip } from './diagram-svg';
 import { floorsOn } from './floor-match';
 import { shapeTip } from './station-labels';
-import { CORRIDOR_DASH, MARK_PX, SHAPE_LOOKS } from './shape-look';
+import {
+  CORRIDOR_DASH,
+  MARK_PX,
+  SHAPE_LOOKS,
+  shapePageColor,
+} from './shape-look';
 import { bySize } from './shape-relations';
 import {
   linesOf,
@@ -230,8 +235,7 @@ export function shapesOnPlates(
 
 /** The hatch of stairs that are mapped as a surface; its unit is a metre. */
 export function hatchPattern(id: string, tread: number): string {
-  const { color } = SHAPE_LOOKS.stairs;
-  return `<defs><pattern id="${id}" width="${tread * 2}" height="${tread * 2}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 ${tread / 2}H${tread * 2}" stroke="${color}" stroke-width="${tread}"/></pattern></defs>`;
+  return `<defs><pattern id="${id}" width="${tread * 2}" height="${tread * 2}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 ${tread / 2}H${tread * 2}" style="stroke:${shapePageColor('stairs')}" stroke-width="${tread}"/></pattern></defs>`;
 }
 
 export interface PlateLook {
@@ -259,21 +263,19 @@ function drawPath(
   { kind, form, d, ways }: PlatePath,
   { scale, hatch, tread, surface }: PlateLook
 ): string {
-  const { color, fill, line, width } = SHAPE_LOOKS[kind];
+  const { color, fill, width } = SHAPE_LOOKS[kind];
+  const line = shapePageColor(kind);
   const path = `<path d="${d}"`;
   if (form === 'point') {
     const mark = (size: number, paint: string) =>
-      `${path} stroke="${paint}" stroke-width="${size}" stroke-linecap="square" ${FIXED}/>`;
+      `${path} style="stroke:${paint}" stroke-width="${size}" stroke-linecap="square" ${FIXED}/>`;
     const [outer, inner] =
-      kind === 'entrance' ? [color, surface] : [surface, color];
+      kind === 'entrance' ? [line, surface] : [surface, line];
     return mark(MARK_PX, outer) + mark(MARK_PX - 3, inner);
   }
   if (form === 'area') {
-    const over =
-      kind === 'stairs'
-        ? `${path} fill="url(#${hatch})" fill-opacity="${line}"/>`
-        : '';
-    return `${path} fill="${color}" fill-opacity="${fill}" stroke="${color}" stroke-opacity="${line}" stroke-width="${width}" ${FIXED}/>${over}`;
+    const over = kind === 'stairs' ? `${path} fill="url(#${hatch})"/>` : '';
+    return `${path} fill="${color}" fill-opacity="${fill}" style="stroke:${line}" stroke-width="${width}" ${FIXED}/>${over}`;
   }
   if (kind === 'stairs') {
     const steps = ways
@@ -283,12 +285,12 @@ function drawPath(
           `M${metres(a.x)} ${metres(a.y)}L${metres(b.x)} ${metres(b.y)}`
       );
     // In metres, so that the treads lie on the plate.
-    return `<path d="${steps.join('')}" stroke="${color}" stroke-opacity="${line}" stroke-width="${tread}"/>`;
+    return `<path d="${steps.join('')}" style="stroke:${line}" stroke-width="${tread}"/>`;
   }
   const thick = kind === 'platform' ? 2 : 1;
   const dash =
     kind === 'corridor' ? ` stroke-dasharray="${CORRIDOR_DASH.join(' ')}"` : '';
-  return `${path} stroke="${color}" stroke-opacity="${line}" stroke-width="${width * thick}"${dash} ${FIXED}/>`;
+  return `${path} style="stroke:${line}" stroke-width="${width * thick}"${dash} ${FIXED}/>`;
 }
 
 /** @param plane puts metres on the plate: the group's `transform` */

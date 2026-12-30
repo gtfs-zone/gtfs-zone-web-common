@@ -25,15 +25,15 @@ import {
   type StopLine,
   type StopMarker,
 } from '../stop-markers';
+import type { RouteCasings } from '../route-colors';
 import { routeGeometries, routesAtStops } from './feed-queries';
 import { extendBBox, unionBBox, type BBox } from '../../util/bbox';
 
 export type TileLayer = 'routes' | 'stops';
 
 /** How the main thread draws a route: its resolved colors and paint order. */
-export interface RouteTileStyle {
+export interface RouteTileStyle extends RouteCasings {
   color: string;
-  colorDark: string;
   sortKey: number;
 }
 
@@ -257,7 +257,8 @@ export class MapTiles {
         properties: {
           route_id: g.routeId,
           color: style.color,
-          colorDark: style.colorDark,
+          casingLight: style.casingLight,
+          casingDark: style.casingDark,
           sortKey: style.sortKey,
         },
       };
@@ -290,6 +291,7 @@ export class MapTiles {
     this.stopGrid = null;
     const ids: string[] = [];
     const names: string[] = [];
+    const platformCodes: string[] = [];
     const types: number[] = [];
     const parents: string[] = [];
     const own = new Map<string, [number, number]>();
@@ -305,8 +307,9 @@ export class MapTiles {
           'location_type',
           'parent_station',
           'stop_name',
+          'platform_code',
         ],
-        ([id, lon, lat, type, parent, name]) => {
+        ([id, lon, lat, type, parent, name, platformCode]) => {
           if (!id) {
             missingId++;
             return;
@@ -320,6 +323,7 @@ export class MapTiles {
           }
           ids.push(id);
           names.push(name);
+          platformCodes.push(platformCode);
           types.push(parseInt(type || '0', 10) || 0);
           parents.push(parent);
         }
@@ -343,7 +347,7 @@ export class MapTiles {
 
     const served = routesAtStops(store);
     const columns = { ids, types, parents };
-    const shownNames = stopNames(columns, names);
+    const shownNames = stopNames(columns, names, platformCodes);
     const markers = stopMarkers(columns, Object.entries(lines), (id) =>
       served.get(id)
     );

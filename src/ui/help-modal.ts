@@ -90,6 +90,8 @@ export interface HelpModalOptions {
    * gated, rather than merely closing a dialog.
    */
   continueLabel?: string;
+  /** Size classes of the dialog. */
+  boxClassName?: string;
   /**
    * Called on a sidebar click instead of switching, for an app that keeps the
    * open page in its URL. The app switches through `selectRef`.
@@ -124,7 +126,7 @@ export async function showHelpModal(
       groupOrder: shared.groupOrder,
       groupLabel: groupLabel,
       initialId,
-      boxClassName: 'max-w-4xl w-11/12',
+      boxClassName: options?.boxClassName ?? 'max-w-4xl w-11/12',
       variant: 'note',
       closeLabel: options?.continueLabel,
       onSelect: options?.onSelect,

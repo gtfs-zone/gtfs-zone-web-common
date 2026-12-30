@@ -17,6 +17,8 @@ import type { LayerSpecification } from 'maplibre-gl';
 
 import { STOP_KIND } from '../src/gtfs/stop-markers';
 import {
+  signImageId,
+  stopImageId,
   stopMarkerImage,
   stopMarkerLayers as stacks,
   type StopMarkerLayerOptions,
@@ -188,7 +190,7 @@ describe('stopMarkerLayers', () => {
   it('answers a click only where the stop is drawn', () => {
     const lit = [{}, { spotlit: true }, { focused: true }, { kept: true }];
     for (const options of VARIANTS) {
-      for (const kind of [0, 1, 3, 5, 6]) {
+      for (const kind of [0, 1, 3, 5]) {
         for (const zoom of [7, 8, 9, 11, 13, 15, 16, 17, 19]) {
           for (const state of lit) {
             const at = (id: string, name: string) =>
@@ -221,7 +223,7 @@ describe('stopMarkerLayers', () => {
   it('asks only for pictures there are', () => {
     const kinds = Object.values(STOP_KIND);
     for (const options of VARIANTS) {
-      for (const id of ['stops-rings', 'stops-focus']) {
+      for (const id of ['stops-rings', 'stops-glyphs', 'stops-focus']) {
         for (const kind of kinds) {
           for (const zoom of [9, 11, 14, 17]) {
             if (id === 'stops-rings' && kind !== STOP_KIND.interchange) {
@@ -241,7 +243,13 @@ describe('stopMarkerLayers', () => {
         }
       }
     }
-    assert.ok(stopMarkerImage('stop-marker|light|exit', () => 10));
+    for (const role of ['entrance', 'boarding', 'unlocated', 'node'] as const) {
+      for (const size of ['far', 'small', 'large'] as const) {
+        const id = stopImageId('satellite', role, size, { fill: '#00d390' });
+        assert.ok(stopMarkerImage(id, () => 10));
+      }
+    }
+    assert.ok(stopMarkerImage(signImageId('light', 'changed'), () => 10));
     assert.ok(stopMarkerImage('stop-marker|light|room', () => 10));
     assert.ok(stopMarkerImage('stop-marker|dark|badges|A~DA291C|+2', () => 10));
     assert.equal(
@@ -249,7 +257,7 @@ describe('stopMarkerLayers', () => {
       null
     );
     assert.equal(
-      stopMarkerImage('stop-marker|dusk|exit', () => 10),
+      stopMarkerImage('stop-marker|dusk|room', () => 10),
       null
     );
   });

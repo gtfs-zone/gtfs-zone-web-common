@@ -19,11 +19,14 @@
 
 import uFuzzy from '@leeoniya/ufuzzy';
 import { t } from '../i18n/messages';
+import { isHexColor } from '../marks/contrast';
+import { pageCasing } from '../marks/svg';
+import { LIST_ICON_PX } from '../marks/tokens';
 
 export interface SearchEntry<T> {
   /** Handed back to `onSelect` untouched, the app's own focus descriptor. */
   payload: T;
-  /** Marker HTML, from the helpers below. */
+  /** Marker HTML, from the helpers below or `marks/svg`. */
   icon: string;
   primary: string;
   secondary?: string;
@@ -113,35 +116,17 @@ function esc(s: string): string {
 
 // ─── Markers ──────────────────────────────────────────────────────────────────
 //
-// These mirror how the map paints the same objects, see the `circle-color`
-// expressions in `layer-manager.ts`, which is the source of truth for the
-// palette. Change one, change the other. Every marker carries a hairline ring
-// because feed colors (and the white station fill) routinely collide with the
-// page background.
+// For lines and vehicles, in the colour of their route. Stops, pathways and
+// what the map does not mark have their icons in `marks/svg`, which are
+// LIST_ICON_PX wide, so these get the same room, and the casing that
+// keeps a feed's colour apart from the page.
 
-const RING = 'box-shadow:0 0 0 1px rgba(128,128,128,0.45)';
-
-/** Stop circle, colored by `location_type` exactly as the map does. */
-export function stopMarker(location_type?: string | number): string {
-  const type = Number(location_type ?? 0);
-  if (type === 1) {
-    // Station: white circle with the black inner dot from `stops-station-dot`.
-    return `<span class="inline-flex items-center justify-center shrink-0 rounded-full" style="width:11px;height:11px;background:#ffffff;${RING}"><span style="width:4px;height:4px;border-radius:9999px;background:#111111"></span></span>`;
-  }
-  const fill =
-    type === 2
-      ? '#f59e0b' // entrance
-      : type === 3
-        ? '#8b5cf6' // generic node
-        : type === 4
-          ? '#10b981' // boarding area
-          : '#ffffff'; // plain stop / platform
-  return dotMarker(fill);
-}
+const inRoom = (width: number, height: number, color: string): string =>
+  `width:${width}px;height:${height}px;margin:0 ${(LIST_ICON_PX - width) / 2}px;background:${esc(color)};box-shadow:0 0 0 1px ${isHexColor(color) ? pageCasing(color) : 'currentColor'}`;
 
 /** A plain filled circle: plain stops, and realtime vehicles in route color. */
 export function dotMarker(color: string): string {
-  return `<span class="inline-block shrink-0 rounded-full" style="width:11px;height:11px;background:${esc(color)};${RING}"></span>`;
+  return `<span class="inline-block shrink-0 rounded-full" style="${inRoom(11, 11, color)}"></span>`;
 }
 
 /** Route bar, in `route_color`, echoing the route line on the map. */
@@ -151,12 +136,7 @@ export function routeMarker(color?: string): string {
       ? color
       : `#${color}`
     : '#3b82f6';
-  return `<span class="inline-block shrink-0 rounded-sm" style="width:14px;height:5px;background:${esc(fill)};${RING}"></span>`;
-}
-
-/** For objects with no map counterpart (agencies): a neutral outlined circle. */
-export function neutralMarker(): string {
-  return `<span class="inline-block shrink-0 rounded-full" style="width:11px;height:11px;background:transparent;${RING}"></span>`;
+  return `<span class="inline-block shrink-0 rounded-sm" style="${inRoom(14, 5, fill)}"></span>`;
 }
 
 // ─── Controller ───────────────────────────────────────────────────────────────

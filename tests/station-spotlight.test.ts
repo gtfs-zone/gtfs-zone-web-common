@@ -1,4 +1,7 @@
-/** The map lights the focus and what it is directly joined to, nothing more. */
+/**
+ * A view lights the focus and what it is directly joined to, nothing more, and
+ * dims nothing where the focus would be left alone.
+ */
 
 import { expect, test } from 'vitest';
 import { buildGraph } from '../src/gtfs/station/station-graph';
@@ -34,7 +37,7 @@ test('a node lights its neighbours and the pathways to them', () => {
   });
 });
 
-test('a row that is not drawn lights the line of its pair', () => {
+test('either row of a pair lights both of them', () => {
   const pathways = [
     { pathway_id: 'there', from_stop_id: 'deep-hall', to_stop_id: 'deep-red' },
     { pathway_id: 'back', from_stop_id: 'deep-red', to_stop_id: 'deep-hall' },
@@ -42,13 +45,46 @@ test('a row that is not drawn lights the line of its pair', () => {
   const paired = buildGraph({ ...DEEP, pathways });
   expect(spotlightOf(paired, { type: 'pathway', id: 'back' })).toEqual({
     node: null,
-    pathway: 'there',
+    pathway: 'back',
     shape: null,
     lit: {
       nodes: new Set(['deep-hall', 'deep-red']),
-      pathways: new Set(['there']),
+      pathways: new Set(['there', 'back']),
     },
   });
+});
+
+test('what touches nothing dims nothing', () => {
+  const alone = buildGraph({
+    ...DEEP,
+    pathways: [
+      {
+        pathway_id: 'p',
+        from_stop_id: 'deep-hall',
+        to_stop_id: 'gone',
+      },
+    ],
+  });
+  for (const focus of [
+    { type: 'node', id: 'deep-red' },
+    { type: 'node', id: 'deep-hall' },
+    { type: 'node', id: 'deep' },
+    { type: 'pathway', id: 'p' },
+  ] as const) {
+    expect(spotlightOf(alone, focus).lit).toBeNull();
+  }
+});
+
+test('a platform and its boarding areas touch each other', () => {
+  const area = { stop_id: 'area', parent_station: 'deep-red' };
+  const other = { stop_id: 'other', parent_station: 'deep-red' };
+  const stops = [...DEEP.stops, area, other] as typeof DEEP.stops;
+  const areas = buildGraph({ ...DEEP, stops, pathways: [] });
+  const lit = (id: string) => spotlightOf(areas, { type: 'node', id }).lit;
+  expect(lit('area')!.nodes).toEqual(new Set(['area', 'deep-red']));
+  expect(lit('deep-red')!.nodes).toEqual(
+    new Set(['deep-red', 'area', 'other'])
+  );
 });
 
 test('a shape lights the nodes within it, and nothing before it is loaded', () => {
