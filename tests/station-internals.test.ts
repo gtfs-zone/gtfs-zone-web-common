@@ -4,9 +4,12 @@
  * node of its station by its radius; a pathway is drawn only between two nodes
  * of the same station; every such pathway is in exactly one line or one
  * icon in its place;
+ * stops without coordinates are at equal distances along the route between
+ * located ones, and routes that would share a line are apart;
  * one connection between two places is a line, two are a bowed line each and
- * more share one with their number; and any row can be focused by its id. Documented in src/map/station-hull.ts and
- * src/map/station-internals.ts.
+ * more share one with their number; and any row can be focused by its id.
+ * Documented in src/map/station-hull.ts, src/map/station-internals.ts and
+ * src/gtfs/unplaced-stops.ts.
  */
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
@@ -349,6 +352,112 @@ describe('buildStopCoordResolver', () => {
       }
       assert.ok(metres(at, real[0]) < 200);
     });
+  });
+
+  const at = (place: [number, number]) => [
+    place[0] * 111320,
+    place[1] * M_PER_DEG_LAT,
+  ];
+  const ends = [node('west', 0), node('east', 120)];
+  const route = (...ids: string[]) =>
+    ids.slice(1).map((id, i) => row(`${ids[i]} ${id}`, ids[i], id));
+
+  it('puts the stops of a route at about equal distances', () => {
+    // The side branches at `r1` must not draw it towards them.
+    const sides = ['s1', 's2', 's3', 's4'];
+    const resolve = buildStopCoordResolver(
+      [
+        STATION[0],
+        ...ends,
+        ...['r1', 'r2', 'r3', ...sides].map((id) => node(id)),
+      ],
+      [
+        ...route('west', 'r1', 'r2', 'r3', 'east'),
+        ...sides.flatMap((id) => route('west', id, 'r1')),
+      ]
+    );
+    ['r1', 'r2', 'r3'].forEach((id, i) => {
+      const [x, y] = at(resolve(id)!);
+      assert.ok(Math.hypot(x - 30 * (i + 1), y) < 6, `${id} is at ${x}, ${y}`);
+    });
+  });
+
+  it('draws routes between the same two stops apart', () => {
+    const resolve = buildStopCoordResolver(
+      [STATION[0], ...ends, ...['a', 'b1', 'b2', 'b3'].map((id) => node(id))],
+      [
+        ...route('west', 'a', 'east'),
+        ...route('west', 'b1', 'b2', 'b3', 'east'),
+      ]
+    );
+    for (const id of ['b1', 'b2', 'b3']) {
+      const apart = metres(resolve('a')!, resolve(id)!);
+      assert.ok(apart > 5, `${id} is ${apart} m from the other`);
+    }
+  });
+
+  it('spreads the ways to a lone exit over the distance to it', () => {
+    // The hall is what would hold the ways back at the inner end.
+    const hall = Array.from({ length: 12 }, (_, i) => `hall${i}`);
+    const far = node('far', 300);
+    const resolve = buildStopCoordResolver(
+      [
+        STATION[0],
+        ...ends,
+        far,
+        ...[...hall, 'gate', 'a', 'b1', 'b2'].map((id) => node(id)),
+      ],
+      [
+        ...hall.flatMap((id) => [
+          ...route('west', id, 'east'),
+          ...route(id, 'gate'),
+        ]),
+        ...route('gate', 'a', 'far'),
+        ...route('gate', 'b1', 'b2', 'far'),
+      ]
+    );
+    const way = (...ids: string[]) =>
+      ids.slice(1).map((id, i) => metres(resolve(ids[i])!, resolve(id)!));
+    for (const steps of [
+      way('gate', 'a', 'far'),
+      way('gate', 'b1', 'b2', 'far'),
+    ]) {
+      assert.ok(Math.max(...steps) < 1.5 * Math.min(...steps), `${steps}`);
+    }
+    assert.ok(metres(resolve('a')!, resolve('b1')!) > 5);
+  });
+
+  it('puts stops joined between located ones at most a little outside those', () => {
+    const [EAST, NORTH, OUTSIDE] = [60, 16, 17];
+    const corners = [
+      [0, 0],
+      [EAST, 0],
+      [0, NORTH],
+      [EAST, NORTH],
+    ].map(([east, north], i) => ({
+      ...node(`corner${i}`, east),
+      stop_lat: String(north / M_PER_DEG_LAT),
+    }));
+    const between = Array.from({ length: 10 }, (_, i) => node(`between${i}`));
+    const joins = between.flatMap(({ stop_id }, i) =>
+      corners.map((corner, j) =>
+        row(`${i} ${j}`, stop_id, corner.stop_id, String(1 + (i % 5)))
+      )
+    );
+    const resolve = buildStopCoordResolver(
+      [STATION[0], ...corners, ...between],
+      joins
+    );
+    for (const { stop_id } of between) {
+      const [lon, lat] = resolve(stop_id)!;
+      const [x, y] = [lon * 111320, lat * M_PER_DEG_LAT];
+      const isInside =
+        x > -OUTSIDE &&
+        x < EAST + OUTSIDE &&
+        y > -OUTSIDE &&
+        y < NORTH + OUTSIDE;
+      assert.ok(isInside, `${stop_id} is at ${x}, ${y} m`);
+    }
   });
 
   it('does not depend on the order of the rows', () => {

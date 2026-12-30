@@ -750,7 +750,7 @@ export const en = {
   'diagram.more': '+{count} more',
   'diagram.fewer': 'Show fewer',
   'diagram.legend': 'Legend',
-  'diagram.estimated': 'Position estimated from pathways',
+  'diagram.estimated': 'No coordinates, placed between connected stops',
   'diagram.northLetter': 'N',
   'diagram.gap': 'Room between levels',
   'diagram.turnLeft': 'Turn left',

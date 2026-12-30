@@ -768,7 +768,7 @@ export const fr: Translation<typeof en> = {
   'diagram.more': '+{count} autres',
   'diagram.fewer': 'Afficher moins',
   'diagram.legend': 'Légende',
-  'diagram.estimated': "Position estimée d'après les cheminements",
+  'diagram.estimated': 'Sans coordonnées, placé entre les arrêts reliés',
   'diagram.northLetter': 'N',
   'diagram.gap': 'Espace entre les niveaux',
   'diagram.turnLeft': 'Tourner à gauche',

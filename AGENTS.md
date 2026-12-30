@@ -80,10 +80,10 @@ The public surface, the app shell and the four edits a consumer needs are in
   (`tests/station-reach.test.ts`). Stops are one place only where
   the feed gives them equal coordinates, with no distance threshold (`placesOf`);
   in the layers each level has places of its own. A stop without coordinates is
-  never one place with another: `gtfs/unplaced-stops.ts` puts it somewhere apart,
-  the same in every view. An arrow beside the icon says
-  that all of a line is walked one way. Its line, icon and arrow are one thing to
-  the pointer and light up together in every view.
+  never one place with another: `gtfs/unplaced-stops.ts` puts it between the
+  stops its pathways join it to, the same in every view. An arrow beside the icon
+  says that all of a line is walked one way. Its line, icon and arrow are one
+  thing to the pointer and light up together in every view.
 - The map and the station diagram follow the same rules through the same
   functions: `joinPlaces` (`gtfs/station/places.ts`), `buildStopCoordResolver`,
   `stopLabel` and `touchedBy`
