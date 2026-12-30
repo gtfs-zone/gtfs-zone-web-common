@@ -769,7 +769,8 @@ export const de: Translation<typeof en> = {
   'diagram.more': '+{count} weitere',
   'diagram.fewer': 'Weniger zeigen',
   'diagram.legend': 'Legende',
-  'diagram.estimated': 'Lage aus Wegen geschätzt',
+  'diagram.estimated':
+    'Ohne Koordinaten, zwischen verbundenen Haltestellen platziert',
   'diagram.northLetter': 'N',
   'diagram.gap': 'Abstand der Ebenen',
   'diagram.turnLeft': 'Nach links drehen',

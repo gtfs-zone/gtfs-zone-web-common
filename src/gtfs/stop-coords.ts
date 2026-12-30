@@ -24,12 +24,9 @@ export interface CoordStop {
 export interface PathwayEdge {
   from_stop_id?: unknown;
   to_stop_id?: unknown;
-  pathway_mode?: unknown;
 }
 
 const MAX_PARENT_HOPS = 5;
-/** An absent or unknown mode is drawn as one. */
-const isWalkway = (mode: unknown): boolean => (Number(mode) || 1) === 1;
 const METERS_PER_DEG_LAT = 110540;
 const METERS_PER_DEG_LNG_EQUATOR = 111320;
 
@@ -100,25 +97,20 @@ export function buildStopCoordResolver(
       }
     }
   }
-  type Edges = Map<string, Array<[string, string]>>;
-  const edges: Edges = new Map();
-  const marked: Edges = new Map();
-  const join = (from: string, to: string, among: Edges) => {
+  const edges = new Map<string, Array<[string, string]>>();
+  const join = (from: string, to: string) => {
     const anchor = anchors.get(from) ?? from;
     if (inside.has(anchor) && (anchors.get(to) ?? to) === anchor) {
-      const own = among.get(anchor) ?? [];
+      const own = edges.get(anchor) ?? [];
       own.push([from, to]);
-      among.set(anchor, own);
+      edges.set(anchor, own);
     }
   };
   const joined = new Set<string>();
-  for (const { from_stop_id, to_stop_id, pathway_mode } of pathways) {
+  for (const { from_stop_id, to_stop_id } of pathways) {
     const [from, to] = [String(from_stop_id), String(to_stop_id)];
     if (from !== to) {
-      join(from, to, edges);
-      if (!isWalkway(pathway_mode)) {
-        join(from, to, marked);
-      }
+      join(from, to);
       joined.add(from).add(to);
     }
   }
@@ -127,7 +119,7 @@ export function buildStopCoordResolver(
     const parent = String(byId.get(id)!.parent_station);
     if (!joined.has(id) && parent !== anchor) {
       // A boarding area without a pathway is at its platform.
-      join(id, parent, edges);
+      join(id, parent);
     }
   }
 
@@ -148,7 +140,7 @@ export function buildStopCoordResolver(
           }
         : { id, x: 0, y: 0, isLoose: true };
     });
-    placeLoose(places, edges.get(anchor) ?? [], marked.get(anchor));
+    placeLoose(places, edges.get(anchor) ?? []);
     for (const { id, x, y, isLoose } of places) {
       if (isLoose) {
         laidOut.set(id, [lon + x / perLon, lat + y / METERS_PER_DEG_LAT]);

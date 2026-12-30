@@ -47,7 +47,7 @@ const sizeOf = (role: NodeRole, ring: readonly string[]): number =>
   DIAGRAM_PX[role === 'station' && ring.length > 1 ? 'interchange' : role];
 
 /**
- * A node's mark, dashed where the position is a guess. As on the map, a station
+ * A node's mark, dashed where it has no coordinates. As on the map, a station
  * with lines of several colours is larger.
  */
 export function nodeMark(node: PlacedNode, ring: readonly string[] = []): Mark {

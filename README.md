@@ -393,8 +393,12 @@ How it is made, for whoever changes it:
 - `diagram-layout.ts` places the nodes in metres around an origin, a row per
   `level_index`, and groups what walkways join, which is our own construct. Both
   drawings read it. A level without a node has no plate. Every node has the
-  position of the map, guesses included (`gtfs/stop-coords`). `layersLayout` adds
-  the station itself, on its level or else on the highest plate.
+  position of the map (`gtfs/stop-coords`), and those without coordinates are
+  laid out around the located ones by stress majorization, so that distance
+  follows the number of pathways, and the ways to a lone exit are spread over the
+  distance to it (`gtfs/unplaced-stops`).
+  `layersLayout` adds the station itself, on its level or else on the highest
+  plate.
 - `diagram-lines.ts` joins the nodes of each level to places, by the rule of the
   map: only stops that the feed gives equal coordinates share a place. A pathway
   that starts and ends at one place has no line, so its icon is there, one per
