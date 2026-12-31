@@ -2,7 +2,7 @@
  * Spec adapter: the Zod schemas, enums, field types, entity ids and foreign
  * keys are derived from the spec alone, and overlay fields get the same
  * treatment as base ones (optional when added to a base file).
- * https://github.com/gtfs-zone/gtfs-zone-editor/blob/main/docs/architecture.md#spec-overlays
+ * https://github.com/OpenRailAssociation/gtfs-zone-editor/blob/main/docs/architecture.md#spec-overlays
  */
 
 import { describe, expect, it } from 'vitest';
