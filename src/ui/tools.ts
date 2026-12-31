@@ -12,7 +12,6 @@ const TOOL_IDS = [
   'home',
   'edit',
   'viz-rt',
-  'diff',
   'sites',
   'accuracy-rt',
   'manage-rt',
@@ -65,8 +64,6 @@ export function toolDescription(id: ToolId): string {
       return t('tool.edit');
     case 'viz-rt':
       return t('tool.vizRt');
-    case 'diff':
-      return t('tool.diff');
     case 'sites':
       return t('tool.sites');
     case 'accuracy-rt':

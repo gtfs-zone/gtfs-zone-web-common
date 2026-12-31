@@ -38,7 +38,6 @@ export const de: Translation<typeof en> = {
   'tool.home': 'das Projekt und was jedes Werkzeug kann',
   'tool.edit': 'einen GTFS-Feed im Browser bearbeiten',
   'tool.vizRt': 'einen GTFS-Realtime-Feed auf der Karte ansehen',
-  'tool.diff': 'zwei GTFS-Feeds vergleichen',
   'tool.sites': 'aus GTFS erzeugte Fahrplan-Websites',
   'tool.accuracyRt': 'messen, wie genau Echtzeitprognosen sind',
   'tool.manageRt': 'einen eigenen Echtzeit-Feed betreiben (Konto nötig)',
@@ -154,7 +153,6 @@ export const de: Translation<typeof en> = {
   'about.siteNote': 'das Projekt, zu dem diese Werkzeuge gehören',
   'about.managerNote':
     'betreiben Sie Ihren eigenen Echtzeit-Feed (Konto erforderlich)',
-  'about.diffNote': 'zwei GTFS-Feeds vergleichen',
   'about.resources': 'Ressourcen',
   'about.specLabel': 'GTFS-Spezifikation',
   'about.specNote': 'offizielle Referenz der Dateien und Felder',
