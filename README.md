@@ -444,7 +444,9 @@ How it is made, for whoever changes it:
 - `station-shapes.ts` reduces an OSM element to a kind, levels and an outline.
   `osmLevels` is what OSM says, for text only; compare `levels` with
   `level_index`. `plate-shapes.ts` says which plate a shape is on: equal numbers
-  only. Stairs are a flight between two plates only when OSM names two levels
+  only. A building or an entrance that OSM gives no floor and does not call
+  underground is where OSM's floor 0 lands (`isAtStreet`); on the map it stays
+  without a level. Stairs are a flight between two plates only when OSM names two levels
   that both have a plate and `incline` says which end is up; else they lie flat.
   Stairs that are mapped as a surface never say where their ends are, so a shaft
   joins their outlines on all plates from the highest to the lowest.

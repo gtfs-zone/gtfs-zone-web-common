@@ -1,7 +1,8 @@
 /**
  * Which OSM shapes lie on which plate of the layers, and how they are drawn
  * there: a shape is on the plate whose `level_index` equals one of its levels,
- * which are where `floor-match.ts` has OSM's land, and on no other. Stairs whose
+ * which are where `floor-match.ts` has OSM's land, and on no other. Buildings and
+ * entrances without a floor are where the street lands (`isAtStreet`). Stairs whose
  * two levels both have a plate, and of which OSM says which way they rise, are a
  * flight between the two instead. Stairs that are mapped as a surface have no
  * ends to say which way they rise: their outlines on the plates are joined by a
@@ -29,6 +30,7 @@ import {
 } from './shape-look';
 import { bySize } from './shape-relations';
 import {
+  isAtStreet,
   linesOf,
   type ShapeForm,
   type ShapeKind,
@@ -136,8 +138,12 @@ export function shapesOnPlates(
   const kinds = new Set<ShapeKind>();
   /** OSM's floors of the shapes on each plate. */
   const drawn = rows.map(() => new Set<number>());
+  const landing = floors.get(0);
+  const street = landing ? landing.to : 0;
   const put = (shape: StationShape): void => {
-    const { kind, form, osmLevels, levels, ends, geometry } = shape;
+    const { kind, form, osmLevels, ends, geometry } = shape;
+    const levels =
+      street !== null && isAtStreet(shape) ? [street] : shape.levels;
     const on = rows.flatMap(({ index }, row) =>
       index !== null && levels.includes(index) ? [row] : []
     );

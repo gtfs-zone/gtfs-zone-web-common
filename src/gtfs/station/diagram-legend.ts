@@ -16,8 +16,7 @@ import {
 import { stopIcon } from '../../marks/svg';
 import { t } from '../../i18n/messages';
 import { modeName } from './station-labels';
-import { shapeLegendItems } from './shape-look';
-import type { ShapeKind } from './station-shapes';
+import { shapeLegendItems, type ShapeForms } from './shape-look';
 
 export interface LegendEntries {
   /** The `location_type`s of the nodes. */
@@ -57,7 +56,7 @@ export function legendEntries(
 export function legendMarkup(
   { types, estimated, modes }: LegendEntries,
   palette: Palette,
-  shapes: readonly ShapeKind[] = []
+  shapes: ShapeForms = new Map()
 ): string {
   const item = (sample: string, text: string) =>
     `<li class="flex items-center gap-1.5">${sample}${escapeHtml(text)}</li>`;
@@ -76,7 +75,7 @@ export function legendMarkup(
       modeName(mode)
     )
   );
-  return [nodes, lines, shapeLegendItems(shapes)]
+  return [nodes, lines, shapeLegendItems([...shapes.keys()], shapes)]
     .filter((items) => items.length)
     .map(
       (items) =>
