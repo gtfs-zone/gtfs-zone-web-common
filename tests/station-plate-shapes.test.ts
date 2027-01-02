@@ -13,11 +13,13 @@ import { pieceAt } from '../src/gtfs/station/diagram-hit';
 import { sightOf } from '../src/gtfs/station/diagram-look';
 import type { Scene } from '../src/gtfs/station/diagram-svg';
 import { shapesOnPlates } from '../src/gtfs/station/plate-shapes';
+import { shapeLegendItems } from '../src/gtfs/station/shape-look';
 import type { LevelRow, StopRow } from '../src/gtfs/station/station-rows';
 import { buildGraph } from '../src/gtfs/station/station-graph';
 import {
   kindOf,
   readShapes,
+  type ShapeForm,
   type ShapeKind,
   type StationShape,
   type StationShapes,
@@ -107,6 +109,44 @@ test('a shape whose level no plate has, or without one, is on no plate', () => {
   const result = on(platform([-2]), platform([-0.5]), platform([]));
   expect(filled(result)).toEqual([false, false, false]);
   expect(result.kinds).toEqual([]);
+});
+
+test('buildings and entrances without a floor are where the street lands', () => {
+  const bare = (kind: ShapeKind, tags = {}) => ({
+    ...platform([], 40, kind),
+    tags,
+  });
+  const street = [true, false, false];
+  const nowhere = [false, false, false];
+  expect(filled(on(bare('building')))).toEqual(street);
+  expect(filled(on(bare('entrance')))).toEqual(street);
+  expect(filled(on(bare('corridor')))).toEqual(nowhere);
+  for (const tags of [
+    { layer: '-1' },
+    { tunnel: 'yes' },
+    { location: 'underground' },
+    { level: 'unclear' },
+  ]) {
+    expect(filled(on(bare('entrance', tags)))).toEqual(nowhere);
+  }
+  const landed = (to: number | null) =>
+    filled(
+      shapesOnPlates(layout, {
+        ...setOf(bare('building')),
+        floors: new Map([[0, { to, chosen: true }]]),
+      })
+    );
+  expect(landed(-1)).toEqual([false, true, false]);
+  expect(landed(null)).toEqual(nowhere);
+});
+
+test('the legend has dashes for a corridor that is drawn as a line', () => {
+  const sample = (...forms: ShapeForm[]) =>
+    shapeLegendItems(['corridor'], new Map([['corridor', new Set(forms)]]))[0];
+  expect(sample('line')).toContain('stroke-dasharray');
+  expect(sample('line')).not.toContain('<rect');
+  expect(sample('area')).not.toContain('stroke-dasharray');
+  expect(sample('area', 'line')).toMatch(/<rect.*stroke-dasharray/);
 });
 
 test('a shape is in the metres of the nodes', () => {

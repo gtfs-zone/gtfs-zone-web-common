@@ -5,7 +5,7 @@ import { onPage } from '../../marks/svg';
 import type { MapGround } from '../../marks/tokens';
 import { escapeHtml } from '../../util/escape-html';
 import { shapeKindName } from './station-labels';
-import type { ShapeKind } from './station-shapes';
+import type { ShapeForm, ShapeKind } from './station-shapes';
 
 interface ShapeLook {
   /** Of the surface; the line or outline is `shapeLineColor`. */
@@ -53,9 +53,17 @@ export const CORRIDOR_DASH = [3, 2.5];
 /** Side of the square marks, in pixels: GTFS nodes are larger, and round. */
 export const MARK_PX = 7;
 
-/** A small sample of the kind, in a 20 by 20 box around 0, 0. */
-function sampleMarkup(kind: ShapeKind): string {
+function areaMarkup(kind: ShapeKind): string {
   const { color, fill, width } = SHAPE_LOOKS[kind];
+  const line = shapePageColor(kind);
+  return `<rect x="-9" y="-5.5" width="18" height="11" fill="${color}" fill-opacity="${fill}" style="stroke:${line}" stroke-width="${width}"/>`;
+}
+
+/** A small sample of the kind, in a 20 by 20 box around 0, 0. */
+function sampleMarkup(
+  kind: ShapeKind,
+  forms: ReadonlySet<ShapeForm> | null
+): string {
   const line = shapePageColor(kind);
   switch (kind) {
     case 'stairs':
@@ -67,19 +75,35 @@ function sampleMarkup(kind: ShapeKind): string {
     }
     case 'wall':
       return `<path d="M-9 0H9" style="stroke:${line}" stroke-width="2"/>`;
+    case 'corridor':
+      if (forms?.has('line')) {
+        const dashes = `<path d="M-9 0H9" style="stroke:${line}" stroke-width="1.5" stroke-dasharray="${CORRIDOR_DASH.join(' ')}"/>`;
+        return forms.has('area') ? areaMarkup(kind) + dashes : dashes;
+      }
+      return areaMarkup(kind);
     default:
-      return `<rect x="-9" y="-5.5" width="18" height="11" fill="${color}" fill-opacity="${fill}" style="stroke:${line}" stroke-width="${width}"/>`;
+      return areaMarkup(kind);
   }
 }
 
-export const shapeSample = (kind: ShapeKind): string =>
-  `<svg class="size-5 shrink-0" viewBox="-10 -10 20 20" aria-hidden="true">${sampleMarkup(kind)}</svg>`;
+/** @param forms what the kind is drawn as; an area unless given */
+export const shapeSample = (
+  kind: ShapeKind,
+  forms: ReadonlySet<ShapeForm> | null = null
+): string =>
+  `<svg class="size-5 shrink-0" viewBox="-10 -10 20 20" aria-hidden="true">${sampleMarkup(kind, forms)}</svg>`;
+
+/** What each kind is drawn as. */
+export type ShapeForms = ReadonlyMap<ShapeKind, ReadonlySet<ShapeForm>>;
 
 /** Items of a legend for the kinds there are. */
-export function shapeLegendItems(kinds: readonly ShapeKind[]): string[] {
+export function shapeLegendItems(
+  kinds: readonly ShapeKind[],
+  forms: ShapeForms = new Map()
+): string[] {
   return kinds.map(
     (kind) =>
-      `<li class="flex items-center gap-1.5">${shapeSample(kind)}${escapeHtml(shapeKindName(kind))}</li>`
+      `<li class="flex items-center gap-1.5">${shapeSample(kind, forms.get(kind))}${escapeHtml(shapeKindName(kind))}</li>`
   );
 }
 

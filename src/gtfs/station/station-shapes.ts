@@ -162,6 +162,20 @@ export const kindsOf = (shapes: readonly StationShape[]): ShapeKind[] => [
   ...new Set(shapes.map(({ kind }) => kind)),
 ];
 
+/**
+ * A building or an entrance that OSM gives no floor and does not call
+ * underground: it is at the street, OSM's floor 0. Other kinds without a floor
+ * can be anywhere.
+ */
+export const isAtStreet = ({ kind, stopLevels, tags }: StationShape): boolean =>
+  (kind === 'building' || kind === 'entrance') &&
+  !stopLevels &&
+  !tags.level &&
+  !tags.repeat_on &&
+  !Number(tags.layer ?? 0) &&
+  !has(tags, 'tunnel') &&
+  tags.location !== 'underground';
+
 const alone = new WeakMap<StationShape, StationShapes>();
 
 /**

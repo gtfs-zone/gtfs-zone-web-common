@@ -52,14 +52,20 @@ import {
 import { STEPS, ZoomMotion } from './diagram-zoom';
 import type { DiagramOverlay } from './diagram-overlay';
 import { t } from '../../i18n/messages';
+import { renderChevronIcon } from '../../ui/modal-utils';
 import { shapesOnPlates, type PlateShapes } from './plate-shapes';
-import { OSM_CREDIT } from './shape-look';
+import { OSM_CREDIT, type ShapeForms } from './shape-look';
 import { stopsWithin } from './shape-relations';
 import { focusedShape, sameFocus, type StationFocus } from './spotlight';
 import { buildGraph, type StationGraph } from './station-graph';
 import { diagramName } from './station-labels';
 import type { LevelRow, Place, StationRows } from './station-rows';
-import type { ShapeKind, StationShapes } from './station-shapes';
+import {
+  isAtStreet,
+  type ShapeForm,
+  type ShapeKind,
+  type StationShapes,
+} from './station-shapes';
 import type { StationTarget } from './station-views';
 
 export interface DiagramOptions {
@@ -144,6 +150,8 @@ const TURN_STEP = Math.PI / 6;
 /** Side of the compass in pixels, within its border. */
 const COMPASS = 78;
 
+const LEGEND_STORAGE_KEY = 'station-legend';
+
 type At = Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>;
 
 /** A part of the drawing that is pointed at or has the focus. */
@@ -179,7 +187,7 @@ function markup(): string {
           <input type="range" class="range range-xs w-24 ml-2" min="0.4" max="2.4" step="0.1" value="1" title="${escapeHtml(t('diagram.gap'))}" aria-label="${escapeHtml(t('diagram.gap'))}" />
         </span>
       </div>
-      <button type="button" class="btn btn-sm btn-ghost order-1 ml-auto md:order-2" data-act="legend" aria-controls="diagram-key">${escapeHtml(t('diagram.legend'))}</button>
+      <button type="button" class="group btn btn-sm btn-square btn-ghost order-1 ml-auto md:order-2" data-act="legend" aria-controls="diagram-key" title="${escapeHtml(t('diagram.legend'))}" aria-label="${escapeHtml(t('diagram.legend'))}">${renderChevronIcon('h-4 w-4 group-aria-[expanded=false]:rotate-180')}</button>
       <div id="diagram-key" class="order-2 max-h-[40vh] min-w-0 basis-full space-y-1.5 overflow-y-auto pb-1 md:order-1 md:flex-1 md:basis-0">
         <div data-part="legend" class="space-y-1"></div>
       </div>
@@ -277,7 +285,12 @@ export class DiagramView {
     });
     this.gestures = new Gestures(this.svg, this.orbitControl, this.steered());
     this.listenToTips();
-    this.setKey(window.matchMedia('(min-width: 768px)').matches);
+    const legend = localStorage.getItem(LEGEND_STORAGE_KEY);
+    this.setKey(
+      legend
+        ? legend === 'expanded'
+        : window.matchMedia('(min-width: 768px)').matches
+    );
     this.setBottomPadding(0);
     new ResizeObserver(() => {
       this.pivot = null;
@@ -541,7 +554,7 @@ export class DiagramView {
       PALETTE,
       // Also of floors without a plate: moving the floors must not make the
       // legend longer, which would leave the drawing another height.
-      shapes && this.shapes ? kindsWithLevels(this.shapes) : []
+      shapes && this.shapes ? placedForms(this.shapes) : undefined
     );
     if (legend !== this.shownLegend) {
       this.shownLegend = legend;
@@ -1107,11 +1120,16 @@ export class DiagramView {
       case 'fit':
         this.fit();
         break;
-      case 'legend':
-        this.setKey(
-          this.root.querySelector('#diagram-key')!.classList.contains('hidden')
+      case 'legend': {
+        const { classList } = this.root.querySelector('#diagram-key')!;
+        const isOpen = classList.contains('hidden');
+        this.setKey(isOpen);
+        localStorage.setItem(
+          LEGEND_STORAGE_KEY,
+          isOpen ? 'expanded' : 'collapsed'
         );
         break;
+      }
       case 'left':
       case 'right':
         this.turn((orbit) =>
@@ -1154,11 +1172,19 @@ export class DiagramView {
   }
 }
 
-const kindsWithLevels = ({ shapes, kinds }: StationShapes): ShapeKind[] => {
-  const placed = new Set(
-    shapes.flatMap(({ kind, osmLevels, stopLevels }) =>
-      osmLevels.length || stopLevels ? [kind] : []
-    )
+/** The kinds in drawing order, without what is on no floor. */
+function placedForms({ shapes, kinds }: StationShapes): ShapeForms {
+  const forms = new Map<ShapeKind, Set<ShapeForm>>();
+  for (const shape of shapes) {
+    const { kind, form, osmLevels, stopLevels } = shape;
+    if (osmLevels.length || stopLevels || isAtStreet(shape)) {
+      forms.set(kind, (forms.get(kind) ?? new Set()).add(form));
+    }
+  }
+  return new Map(
+    kinds.flatMap((kind) => {
+      const own = forms.get(kind);
+      return own ? [[kind, own] as const] : [];
+    })
   );
-  return kinds.filter((kind) => placed.has(kind));
-};
+}
