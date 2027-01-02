@@ -6,7 +6,6 @@
     "host": "viz.rt.gtfs.zone",
     "url": "https://viz.rt.gtfs.zone"
   },
-  { "id": "diff", "host": "diff.gtfs.zone", "url": "https://diff.gtfs.zone" },
   {
     "id": "sites",
     "host": "globe.gtfs.zone",

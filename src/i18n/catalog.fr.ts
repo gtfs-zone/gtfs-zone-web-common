@@ -38,7 +38,6 @@ export const fr: Translation<typeof en> = {
   'tool.home': 'le projet et le rôle de chaque outil',
   'tool.edit': 'modifier un flux GTFS dans le navigateur',
   'tool.vizRt': 'voir un flux GTFS Realtime sur la carte',
-  'tool.diff': 'comparer deux flux GTFS',
   'tool.sites': "sites d'horaires générés à partir de GTFS",
   'tool.accuracyRt': 'mesurer la précision des prévisions en temps réel',
   'tool.manageRt': 'gérer votre propre flux temps réel (compte requis)',
@@ -155,7 +154,6 @@ export const fr: Translation<typeof en> = {
   'about.siteNote': 'le projet dont font partie ces outils',
   'about.managerNote':
     'publiez votre propre flux temps réel (compte nécessaire)',
-  'about.diffNote': 'comparer deux flux GTFS',
   'about.resources': 'Ressources',
   'about.specLabel': 'Référence de la spécification GTFS',
   'about.specNote': 'référence officielle des fichiers et des champs',

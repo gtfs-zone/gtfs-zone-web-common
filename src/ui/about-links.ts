@@ -8,7 +8,6 @@ import { getTool } from './tools';
 
 const SITE = getTool('home');
 const MANAGER = getTool('manage-rt');
-const DIFF = getTool('diff');
 const SITES = getTool('sites');
 /** The gtfs-zone GitHub org; repos sit under it by name. */
 export const GITHUB_URL = 'https://github.com/gtfs-zone';
@@ -91,16 +90,14 @@ export function renderVersionAndSource(app: AboutApp, version: string): string {
 }
 
 export function renderProjectSection(app: AboutApp): string {
-  const items = [
-    `${link(SITE.url, SITE.host)}: ${t('about.siteNote')}`,
-    `${link(app.sibling.href, app.sibling.name)}: ${app.sibling.note}`,
-    `${link(MANAGER.url, MANAGER.host)}: ${t('about.managerNote')}`,
-  ];
-  // Not linked from its own About modal.
-  if (app.name !== DIFF.host) {
-    items.push(`${link(DIFF.url, DIFF.host)}: ${t('about.diffNote')}`);
-  }
-  return divider(t('about.project')) + list(items);
+  return (
+    divider(t('about.project')) +
+    list([
+      `${link(SITE.url, SITE.host)}: ${t('about.siteNote')}`,
+      `${link(app.sibling.href, app.sibling.name)}: ${app.sibling.note}`,
+      `${link(MANAGER.url, MANAGER.host)}: ${t('about.managerNote')}`,
+    ])
+  );
 }
 
 export function renderResourcesSection(): string {
