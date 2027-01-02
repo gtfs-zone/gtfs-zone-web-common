@@ -1,3 +1,9 @@
+## v15.1.0 (2027-01-02)
+
+### Feat
+
+- **station**: place OSM buildings and entrances without a floor at the street
+
 ## v15.0.0 (2026-12-30)
 
 ### BREAKING CHANGE
